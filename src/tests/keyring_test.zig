@@ -162,3 +162,33 @@ test "SMITH_KEYRING picks the backend; unset, the platform's own" {
     };
     try std.testing.expectEqual(want, std.meta.activeTag(keyring.backend(&h.ctx)));
 }
+
+test "refresh leaves a replacement token from another config directory in the shared keyring" {
+    var h: Harness = undefined;
+    var responses = [_]Harness.Mock.Route{.{
+        .method = .POST,
+        .path = "/login/oauth/access_token",
+        .body = "{\"access_token\":\"renewed\",\"expires_in\":3600,\"refresh_token\":\"rt-2\"}",
+    }};
+    try h.init(&responses, .{});
+    defer h.deinit();
+    try useFakeKeyring(&h);
+    const a = h.arena.allocator();
+    const host = try std.fmt.allocPrint(a, "127.0.0.1:{d}", .{h.mock.port});
+    try config.save(&h.ctx, .{ .hosts = &.{.{
+        .name = host,
+        .scheme = "http",
+        .user = "me",
+        .token = "stale",
+        .refresh_token = "rt-1",
+        .expires_at = Harness.now + 10,
+        .oauth_client_id = "cid",
+        .keyring = true,
+    }} });
+    const key = try std.fmt.allocPrint(a, "keyring/service=smith=host=127_0_0_1_{d}=user=me=kind=token=", .{h.mock.port});
+    responses[0].write_before_reply = .{ .sub_path = try h.path(key), .data = "replacement" };
+    try h.expectRun(1, &.{ "auth", "token" });
+    try h.expectErr("keyring login changed");
+    const back = try config.withSecrets(&h.ctx, (try config.load(&h.ctx)).hosts[0]);
+    try std.testing.expectEqualStrings("replacement", back.token.?);
+}
