@@ -2,12 +2,20 @@
 #MISE description="Line coverage of src/ under kcov: the files below 100%, the total, and an HTML report in zig-out/coverage"
 set -euo pipefail
 
-mkdir -p zig-out
-if ! zig build coverage "$@" >zig-out/coverage.log 2>&1; then
-  cat zig-out/coverage.log >&2
+prefix=zig-out
+args=("$@")
+for ((i = 0; i < ${#args[@]}; i++)); do
+  case "${args[i]}" in
+    -p|--prefix) prefix="${args[i+1]:?missing install prefix}" ;;
+    --) break ;;
+  esac
+done
+mkdir -p "${prefix}"
+if ! zig build coverage "$@" >"${prefix}/coverage.log" 2>&1; then
+  cat "${prefix}/coverage.log" >&2
   exit 1
 fi
-awk '
+awk -v report="${prefix}/coverage/index.html" '
   function value(name,  v) {
     if (!match($0, "\"" name "\": \"?[^\",]*")) return ""
     v = substr($0, RSTART, RLENGTH); sub(/^[^:]*: "?/, "", v); return v
@@ -21,6 +29,6 @@ awk '
   /^  "total_lines":/ { total = value("total_lines") }
   END {
     close("sort -n")
-    printf "total %s%% (%d/%d lines), report in zig-out/coverage/index.html\n", pct, covered, total
+    printf "total %s%% (%d/%d lines), report in %s\n", pct, covered, total, report
   }
-' zig-out/coverage/coverage.json
+' "${prefix}/coverage/coverage.json"
