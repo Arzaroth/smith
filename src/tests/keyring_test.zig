@@ -13,7 +13,7 @@ const fake_tool =
     \\key=$(printf '%s=' "$@" | tr -c 'A-Za-z0-9=\n' '_')
     \\case $cmd in
     \\  store) [ -f "$dir/refuse" ] && exit 1; cat > "$dir/$key" ;;
-    \\  lookup) cat "$dir/$key" 2>/dev/null || exit 1 ;;
+    \\  lookup) [ -f "$dir/block-lookup" ] && exit 1; cat "$dir/$key" 2>/dev/null || exit 1 ;;
     \\  clear) rm -f "$dir/$key" ;;
     \\esac
     \\
@@ -92,14 +92,16 @@ test "--insecure-storage skips the keyring" {
     try std.testing.expectError(error.FileNotFound, h.tmp.dir.access(std.testing.io, "keyring", .{}));
 }
 
-test "a renewed browser login goes back to the keyring" {
+test "a renewed login reaches the keyring even when lookups fail after the exchange" {
     var h: Harness = undefined;
-    try h.init(&.{
+    var responses = [_]Harness.Mock.Route{
         .{ .method = .POST, .path = "/login/oauth/access_token", .body = "{\"access_token\":\"fresh\",\"expires_in\":3600,\"refresh_token\":\"rt-2\"}" },
         .{ .path = "/api/v1/repos/owner/repo/issues", .body = "[]" },
-    }, .{});
+    };
+    try h.init(&responses, .{});
     defer h.deinit();
     try useFakeKeyring(&h);
+    responses[0].write_before_reply = .{ .sub_path = try h.path("keyring/block-lookup"), .data = "" };
     const host = try std.fmt.allocPrint(h.arena.allocator(), "127.0.0.1:{d}", .{h.mock.port});
     var cfg: config.Config = .{ .default_host = host, .hosts = &.{.{
         .name = host,
@@ -114,10 +116,13 @@ test "a renewed browser login goes back to the keyring" {
     try config.save(&h.ctx, cfg);
     try std.testing.expect(std.mem.indexOf(u8, try readConfig(&h), "stale") == null);
 
+    const revision = (try config.load(&h.ctx)).hosts[0].keyring_revision.?;
     try h.expectRun(0, &.{ "issue", "list", "-R", "owner/repo" });
     try std.testing.expectEqualStrings("grant_type=refresh_token&client_id=cid&refresh_token=rt-1", h.mock.lastBody(.POST, "/login/oauth/access_token").?);
     try std.testing.expect(std.mem.indexOf(u8, try readConfig(&h), "fresh") == null);
     cfg = try config.load(&h.ctx);
+    try std.testing.expect(!std.mem.eql(u8, revision, cfg.hosts[0].keyring_revision.?));
+    try h.tmp.dir.deleteFile(std.testing.io, "keyring/block-lookup");
     const back = try config.withSecrets(&h.ctx, cfg.hosts[0]);
     try std.testing.expectEqualStrings("fresh", back.token.?);
     try std.testing.expectEqualStrings("rt-2", back.refresh_token.?);
