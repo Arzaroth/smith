@@ -15,7 +15,7 @@ full routine.
   doc in the same branch.
 - The code wins: if the brain disagrees with reality, correct the brain.
 
-## Zig 0.16
+## Zig 0.17
 
 The standard library changes between Zig releases and most examples online
 target older ones (`std.io`, `GeneralPurposeAllocator`, the old `main`).
@@ -30,7 +30,7 @@ Before using a std API, read it in the pinned toolchain's source
 - Zig analyses only what is referenced: a function nothing calls is never
   compiled, errors included. `main.zig`'s test block walks every module
   (`refAll`) so `zig build test` compiles all of it.
-- Known std 0.16 traps, all worked around in `api.zig`: the HTTP client
+- Known std 0.17 traps, all worked around in `api.zig`: the HTTP client
   never sends `privileged_headers`, keeps the authorization header across a
   redirect to another host, asserts when a POST is sent without a body, and
   on releasing a request reads a DELETE's length-less 204 until the server

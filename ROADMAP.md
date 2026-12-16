@@ -14,8 +14,8 @@ API reference: `https://<host>/swagger.v1.json`. Developed against Forgejo
 
 ## P0 - Foundation
 
-- [x] Zig 0.16 project, mise toolchain and tasks, `--help`/`--version`, gate
-      (`mise run check`: fmt, shellcheck, tests, ReleaseSafe build).
+- [x] Zig 0.17 project, mise toolchain and tasks, `--help`/`--version`, gate
+      (`mise run check`: fmt, shellcheck, tests, safe build).
 - [x] Argument parsing: nested `<command> <subcommand>`, long and short flags,
       `--flag=value`, clustered short flags, repeatable and comma-separated
       values, `--` passthrough, per-command `--help`. Decided: hand-written
@@ -30,7 +30,7 @@ API reference: `https://<host>/swagger.v1.json`. Developed against Forgejo
       structs that ignore unknown fields, API error messages surfaced, a 401
       pointing at `auth login`. Decided: page/limit pagination rather than
       `Link` headers, since the Actions endpoints do not send them; std's
-      redirect handling off, same-host redirects followed by smith (std 0.16
+      redirect handling off, same-host redirects followed by smith (std 0.17
       leaks the token across hosts and never sends privileged headers).
 - [x] Repo resolution: `-R [host/]owner/repo` or `host:owner/repo`, else the git remotes
       (`upstream` before `origin`, then any), each read both as configured and

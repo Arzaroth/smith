@@ -1,6 +1,6 @@
 # Stack
 
-- **Language**: Zig 0.16.0, pinned in `.mise.toml`. The entry point takes
+- **Language**: Zig 0.17.1, pinned in `.mise.toml`. The entry point takes
   `std.process.Init` (arena, `Io`, args) and writes through buffered
   `Io.File.Writer`s that must be flushed.
 - **Dependencies**: the Zig standard library only. HTTP and TLS come from
@@ -14,11 +14,11 @@
   `mise-tasks/installer-check` (shellcheck of `install.sh`, its Zig
   version against `.mise.toml`'s, and an offline run of it),
   `mise-tasks/packaging-check` (shellcheck of the PKGBUILD templates,
-  `smith-cli`'s `zig` bounds against the minor version `.mise.toml` pins,
+  `smith-cli`'s `zig` bounds against the version `.mise.toml` pins,
   and a package changelog entry for every release in `CHANGELOG.md`),
   tests,
-  ReleaseSafe build), `release <x.y.z>` (`mise-tasks/release`), `dist`
-  (`mise-tasks/dist`: stripped ReleaseSafe archives for x86_64 and aarch64
+  safe build), `release <x.y.z>` (`mise-tasks/release`), `dist`
+  (`mise-tasks/dist`: stripped safe archives for x86_64 and aarch64
   Linux (static musl, PIE) and macOS, `smith-cli_<version>_{amd64,arm64}.deb`
   and `smith-cli-<version>-1.{x86_64,aarch64}.rpm` built by nfpm from
   `packaging/nfpm.yaml` with completions, the man page (`smith help man`)
@@ -43,8 +43,10 @@
   through the mirror, on GitHub Actions, where it also runs the tests on
   arm64 Linux, Apple silicon and Intel macOS, and x64 and arm64 Windows
   (Zig from `mlugg/setup-zig`, which reads `minimum_zig_version`; Zig
-  0.16.0 crashes when it compiles on arm64 Windows, so that runner runs a
+  0.16.0 crashed when it compiled on arm64 Windows, so that runner runs a
   test binary x86_64 Linux cross-compiled with `zig build test-exe`). The
+  arm64 runner also starts an optimized native build 20 times to catch
+  intermittent crashes before we ship an arm64 archive. The
   GitHub-only jobs give mise the job's token against the API rate limit.
   CI can be started by hand on any branch. `.github/workflows/release.yml`
   runs on GitHub only ([decision](decisions.md#releases-on-github-only-2026-10-16)),

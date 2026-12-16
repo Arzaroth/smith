@@ -6,6 +6,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Source builds and `install.sh --dev` use Zig 0.17.1. The Arch source
+  package accepts Zig 0.17.1 and later 0.17 patches.
+
 ## [0.9.0] - 2026-10-17
 
 ### Added

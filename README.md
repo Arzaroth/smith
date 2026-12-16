@@ -33,7 +33,7 @@ curl -fsSL https://raw.githubusercontent.com/Arzaroth/smith/master/install.sh | 
 ```
 
 `--dev` builds the tip of master from source (a minute or two) with Zig
-0.16.0: yours if it is on `PATH`, else through mise, else a download from
+0.17.1: yours if it is on `PATH`, else through mise, else a download from
 ziglang.org checked against its published checksum; `smith --version` then
 says `<version>-dev+<commit>`. Releases are published on GitHub only; the
 Forgejo repository keeps the ones up to 0.8.0. Other systems (FreeBSD,
@@ -263,10 +263,10 @@ smith help man > ~/.local/share/man/man1/smith.1
 Toolchain and tasks come from [mise](https://mise.jdx.dev):
 
 ```sh
-mise install          # Zig 0.16.0, shellcheck, nfpm
+mise install          # Zig 0.17.1, shellcheck, nfpm
 mise run build        # zig-out/bin/smith
 mise run test         # unit and invocation tests (-Dtest-filter=... for a subset)
-mise run check        # the gate: zig fmt --check, shellcheck, installer and packaging checks, tests, ReleaseSafe build
+mise run check        # the gate: zig fmt --check, shellcheck, installer and packaging checks, tests, safe build
 mise run dist         # release archives, .deb and .rpm packages and the source tarball in dist/
 mise run aur 0.9.0    # the Arch PKGBUILDs for a published release (0.9.0 or later), in dist/aur
 mise run coverage     # line coverage under kcov (needs kcov installed)

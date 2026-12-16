@@ -5,7 +5,7 @@
 
 - **Auth**: `authorization: token <token>` (Forgejo takes access tokens and
   OAuth access tokens alike under that prefix) through the request's standard
-  header override. Two std 0.16 behaviours shape this: `privileged_headers`
+  header override. Two std 0.17 behaviours shape this: `privileged_headers`
   are never sent at all, and the standard authorization header survives a
   redirect to any host. So std's redirect handling is off and `raw` follows
   301/302/303/307/308 itself, at most three times: with the token while the

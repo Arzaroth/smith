@@ -41,7 +41,7 @@ count to the feature (4-5 is typical):
   both paths (`defer` / `errdefer`); no slice kept past the buffer or arena it
   points into; writers flushed; integer casts that can trap on API values
   (`@intCast` on an id or count); `catch unreachable` on anything that can fail
-  at runtime; std APIs used as 0.16 defines them, not as older Zig did.
+  at runtime; std APIs used as 0.17 defines them, not as older Zig did.
 - **Security** - the token never reaches argv, logs, error messages, `--json`
   output or a URL; the config file is created 0600; git is invoked with an
   argument vector, never through a shell, and a user or API value starting with
@@ -89,7 +89,7 @@ resolves to a real file.
 
 ```bash
 mise run fmt
-mise run check        # zig fmt --check, shellcheck, tests, ReleaseSafe build
+mise run check        # zig fmt --check, shellcheck, tests, safe build
 ```
 
 ## 6. Merge

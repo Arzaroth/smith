@@ -220,8 +220,8 @@ Debian machine. The Arch packages are named `smith-cli` and `smith-cli-bin`
 because the AUR's `smith` is an unrelated editor that installs a `smith`
 binary too, so both conflict with it; they are not uploaded yet.
 `smith-cli` builds from the release's source tarball with Arch's `zig`,
-held to the pinned minor version
-(`zig>=0.16.0`, `zig<0.17.0`) since Zig breaks its standard library between
+held to the pinned patch or a newer patch in the same minor version
+(`zig>=0.17.1`, `zig<0.18.0`) since Zig breaks its standard library between
 minor versions: when Arch moves on, the package cannot be built until smith
 does, which an AUR package that downloads its own Zig would avoid, at the
 price of running a compiler Arch did not build. It runs the test suite in
