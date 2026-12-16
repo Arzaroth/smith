@@ -432,3 +432,34 @@ test "the remote for a repository named with -R is found by its URL" {
     try h.expectErr("Closed pull request #13");
     try h.expectErr("Deleted local branch pr-13");
 }
+
+test "create passes the selected hash algorithm and otherwise leaves the host default" {
+    var h: Harness = undefined;
+    const endpoint = "/api/v1/user/repos";
+    try h.init(&.{.{ .method = .POST, .path = endpoint, .status = 201, .body = fx.repo }}, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "repo", "create", "tool", "--private" });
+    try std.testing.expect(std.mem.indexOf(u8, h.mock.lastBody(.POST, endpoint).?, "object_format_name") == null);
+    try h.expectRun(0, &.{ "repo", "create", "tool", "--private", "--hash-algorithm", "sha256" });
+    const body = try std.json.parseFromSliceLeaky(std.json.Value, h.arena.allocator(), h.mock.lastBody(.POST, endpoint).?, .{});
+    try std.testing.expectEqualStrings("sha256", body.object.get("object_format_name").?.string);
+}
+
+test "create preserves the Git object format and refuses mismatches before creating anything" {
+    var h: Harness = undefined;
+    const endpoint = "/api/v1/user/repos";
+    try h.init(&.{.{ .method = .POST, .path = endpoint, .status = 201, .body = fx.repo }}, .{});
+    defer h.deinit();
+    try h.git(&.{ "init", "-q", "--object-format=sha256", "proj" });
+    const project = try h.path("proj");
+    try h.expectRun(1, &.{ "repo", "create", "tool", "--private", "--hash-algorithm", "md5" });
+    try h.expectErr("expected sha1 or sha256");
+    try h.expectRun(1, &.{ "repo", "create", "--source", "absent", "--public" });
+    try h.expectErr("cannot read the Git object format");
+    try h.expectRun(1, &.{ "repo", "create", "--source", project, "--public", "--hash-algorithm", "sha1" });
+    try h.expectErr("does not match --source (sha256)");
+    try std.testing.expectEqual(@as(usize, 0), h.mock.requests.items.len);
+    try h.expectRun(0, &.{ "repo", "create", "--source", project, "--public" });
+    const body = try std.json.parseFromSliceLeaky(std.json.Value, h.arena.allocator(), h.mock.lastBody(.POST, endpoint).?, .{});
+    try std.testing.expectEqualStrings("sha256", body.object.get("object_format_name").?.string);
+}

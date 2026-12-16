@@ -190,3 +190,37 @@ test "download reads artifacts wrapped in an object" {
     try h.expectErr("old has expired");
     try h.expectErr("no artifacts to download from run 41");
 }
+
+test "rerun posts once to the run or job endpoint without requiring a finished parent" {
+    var h: Harness = undefined;
+    const job = "/api/v1/repos/owner/repo/actions/jobs/501/rerun";
+    try h.init(&.{
+        .{ .method = .POST, .path = runs ++ "/41/rerun", .status = 204 },
+        .{ .method = .POST, .path = job, .status = 204 },
+    }, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "run", "rerun", "41", "-R", "owner/repo" });
+    try h.expectErr("Requested rerun of run 41");
+    try h.expectRun(0, &.{ "run", "rerun", "--job", "501", "-R", "owner/repo" });
+    try h.expectErr("Requested rerun of job 501");
+    try h.expectRun(0, &.{ "run", "rerun", "41", "-j", "501", "-R", "owner/repo" });
+    try h.expectErr("ignoring run ID");
+    try std.testing.expectEqual(@as(usize, 1), h.mock.count(.POST, runs ++ "/41/rerun"));
+    try std.testing.expectEqual(@as(usize, 2), h.mock.count(.POST, job));
+    try std.testing.expectEqual(@as(usize, 3), h.mock.requests.items.len);
+}
+
+test "rerun validates IDs and surfaces Forgejo's refusal" {
+    var h: Harness = undefined;
+    try h.init(&.{.{ .method = .POST, .path = runs ++ "/42/rerun", .status = 400, .body = "{\"message\":\"run is still running\"}" }}, .{});
+    defer h.deinit();
+    try h.expectRun(1, &.{ "run", "rerun" });
+    try h.expectErr("give a run id");
+    try h.expectRun(1, &.{ "run", "rerun", "oops" });
+    try h.expectErr("invalid run id");
+    try h.expectRun(1, &.{ "run", "rerun", "--job", "0" });
+    try h.expectErr("invalid job id");
+    try std.testing.expectEqual(@as(usize, 0), h.mock.requests.items.len);
+    try h.expectRun(1, &.{ "run", "rerun", "42", "-R", "owner/repo" });
+    try h.expectErr("run is still running");
+}

@@ -902,3 +902,33 @@ test "view without a selector follows the upstream, unless git cannot place its 
     try h.expectRun(1, &.{ "pr", "view" });
     try h.expectErr("no pull request found for branch \"ondisk\" of owner");
 }
+
+test "checks rejects invalid watch flags before looking up the pull request" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try h.expectRun(1, &.{ "pr", "checks", "--watch", "--json" });
+    try h.expectErr("cannot use --watch with --json");
+    try h.expectRun(1, &.{ "pr", "checks", "--watch", "-q", "." });
+    try h.expectErr("cannot use --watch with --json");
+    try h.expectRun(1, &.{ "pr", "checks", "-i", "10" });
+    try h.expectErr("--interval requires --watch");
+    try h.expectRun(1, &.{ "pr", "checks", "--fail-fast" });
+    try h.expectErr("--fail-fast requires --watch");
+    try std.testing.expectEqual(@as(usize, 0), h.mock.requests.items.len);
+}
+
+test "checks --fail-fast stops after the first failure even with another check pending" {
+    var h: Harness = undefined;
+    const status = "/api/v1/repos/owner/repo/commits/abc123/status";
+    try h.init(&.{
+        .{ .path = pulls ++ "/12", .body = fx.pr_same },
+        .{ .path = status, .body = fx.status_pending, .times = 1 },
+        .{ .path = status, .body = fx.status_mixed, .times = 1 },
+        .{ .path = status, .body = fx.status_green },
+    }, .{});
+    defer h.deinit();
+    try h.expectRun(1, &.{ "pr", "checks", "12", "-R", "owner/repo", "--watch", "--fail-fast", "-i", "0" });
+    try h.expectOut("failure\tci / test");
+    try std.testing.expectEqual(@as(usize, 2), h.mock.count(.GET, status));
+}
