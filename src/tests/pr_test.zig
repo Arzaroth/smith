@@ -115,6 +115,7 @@ test "create --fill takes the title and body from the only commit, pushed to a f
         .{ .method = .POST, .path = pulls, .status = 201, .body = fx.pr_fork },
     }, .{});
     defer h.deinit();
+    try h.env.put("GIT_DEFAULT_HASH", "sha256");
     try h.clone("work", "owner", "repo");
     const fork = try std.fmt.allocPrint(h.arena.allocator(), "{s}/alice/repo.git", .{try h.base()});
     try h.git(&.{ "-C", "work", "remote", "add", "fork", fork });
