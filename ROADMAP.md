@@ -10,7 +10,7 @@ back), command for command, so existing muscle memory works. Where Forgejo has
 no equivalent, the command is listed under Not planned rather than faked.
 
 API reference: `https://<host>/swagger.v1.json`. Developed against Forgejo
-16.0.5.
+16.0.5. Workflow and job reruns use the Forgejo 17 API.
 
 ## P0 - Foundation
 
@@ -83,7 +83,7 @@ API reference: `https://<host>/swagger.v1.json`. Developed against Forgejo
       default the repository's style, `--delete-branch`, `--auto` =
       `merge_when_checks_succeed`, `--admin`), `pr close`, `pr reopen`,
       `pr comment`, `pr ready` (drops `WIP:`), `pr edit`.
-- [x] `pr checks <n> [--watch]`: the head commit's combined status. Decided:
+- [x] `pr checks <n> [--watch [--fail-fast]]`: the head commit's combined status. Decided:
       read commit statuses rather than Actions runs, so Woodpecker, Drone and
       other external CI show up too. Exit 1 on failure, 8 while pending.
 - [x] `issue list` (`--state`, `--label`, `--assignee`, `--author`,
@@ -114,7 +114,7 @@ API reference: `https://<host>/swagger.v1.json`. Developed against Forgejo
       `pr status` (current branch with its checks, yours, review requested),
       `pr update-branch` (merge or rebase the base in), `pr list --head`
       (client-side).
-- [x] `repo create` (also `--source` a local clone and `--push`), `repo fork
+- [x] `repo create` (including `--hash-algorithm`, `--source` and `--push`), `repo fork
       [--clone | --remote]`, `repo delete` (typed confirmation), `repo edit`
       (enable/disable toggles), `repo sync` (fork or mirror), `repo archive`,
       `repo unarchive`, `repo set-default` (`remote.<name>.smith-resolved`).
@@ -126,7 +126,7 @@ API reference: `https://<host>/swagger.v1.json`. Developed against Forgejo
       `--milestone` on issues and pull requests.
 - [x] `run download` (artifacts unpacked with std.zip), `workflow list`
       (from the workflow directories) and `workflow run` (dispatch with
-      inputs). `run rerun`: see Not planned.
+      inputs). `run rerun <id>` and `run rerun --job <id>` on Forgejo 17+.
 - [x] `secret` and `variable` at repository, organization and user scope.
 - [x] `search repos|issues|prs`, `status` (assigned, review requests,
       mentions across the host), `notification list` and `read`.
@@ -157,5 +157,3 @@ API reference: `https://<host>/swagger.v1.json`. Developed against Forgejo
 - `release edit --latest` promoting an older release: Forgejo shows the
   newest full release as latest and has no field or endpoint to choose
   another, so `--latest` only clears the pre-release flag.
-- `run rerun`: Forgejo's API has no rerun endpoint (the web UI's is not part
-  of the API).

@@ -67,7 +67,12 @@ An environment token turns refreshing off for that invocation.
 
 The file is written to a temporary file with a random name, created
 exclusively with mode 0600 (a planted file or symlink makes the write fail
-rather than be followed), then renamed over `hosts.zon`.
+rather than be followed), then renamed over `hosts.zon`. Writers take an
+exclusive lock on the separate `hosts.zon.lock` file before reading the
+state they update. The lock survives replacement of `hosts.zon`. A waiting
+refresh rechecks the same host and user, including keyring credentials,
+and reuses an already renewed token. Logout cannot be undone by a stale
+refresh.
 
 ## Sources
 

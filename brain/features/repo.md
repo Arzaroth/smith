@@ -17,7 +17,10 @@
   `--private`, or a prompt on a terminal). `--add-readme`, `--gitignore`,
   `--license` initialise it; `--homepage` is a follow-up `PATCH`. `--source
   DIR` adds the new repository as a remote there (`--remote`, default
-  origin) and `--push` pushes HEAD; otherwise `--clone` clones it.
+  origin) and `--push` pushes HEAD. Otherwise `--clone` clones it.
+  `--hash-algorithm sha1|sha256` sets `object_format_name`. A source
+  repository supplies the format through `git rev-parse --show-object-format`.
+  An explicit choice must match. With neither option, the host decides.
 - **fork**: `POST .../forks` (`--org`, `--fork-name`). Inside a clone of the
   repository, `--remote` renames `origin` to `upstream` and adds the fork as
   `origin`; elsewhere `--clone` clones the fork and adds `upstream`.

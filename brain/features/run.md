@@ -11,6 +11,8 @@ current branch.
 | `run view [--log \| --log-failed] [-j id]` | `GET .../actions/runs/{id}`, `.../runs/{id}/jobs`, `.../actions/jobs/{job}/logs` |
 | `run watch` | polls `GET .../actions/runs/{id}` and its jobs every `-i` seconds (default 3) |
 | `run cancel` | `POST .../actions/runs/{id}/cancel` |
+| `run rerun <id>` | `POST .../actions/runs/{id}/rerun` |
+| `run rerun --job <id>` | `POST .../actions/jobs/{id}/rerun` |
 | `run download` | `GET .../actions/runs/{id}/artifacts`, `GET .../actions/artifacts/{id}/zip` |
 
 - Statuses: `success`; `failure` and `cancelled` count as failed; `skipped`;
@@ -27,7 +29,9 @@ current branch.
   artifacts, expired ones are skipped with a warning. A destination that
   already exists is refused rather than merged into, and artifact names must
   be plain file names.
-- No `rerun`: Forgejo's API has no endpoint for it.
+- Forgejo 17+ can rerun a completed run or a completed job and its
+  dependents, even while the parent run is active. Use the job ID printed
+  by `run view`. If both IDs are given, the job wins with a warning.
 
 ## Sources
 

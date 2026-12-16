@@ -17,7 +17,7 @@ is looked for first, then the most recently updated closed or merged one.
 | `pr close/reopen` | `PATCH .../pulls/{n}` `{state}`, `DELETE .../branches/{b}` with `-d` |
 | `pr ready [--undo]` | `PATCH .../pulls/{n}` `{title}` |
 | `pr comment`, `pr edit` | as for issues, plus `base` on edit |
-| `pr checks [--watch]` | `GET .../commits/{head sha}/status` |
+| `pr checks [--watch [--fail-fast]]` | `GET .../commits/{head sha}/status` |
 | `pr review` | `POST .../pulls/{n}/reviews` `{event, body, commit_id}` |
 | `pr update-branch [--rebase]` | `POST .../pulls/{n}/update?style=merge\|rebase` |
 | `pr status` | `GET .../pulls?state=open`, and the current branch's combined status |
@@ -67,7 +67,10 @@ is looked for first, then the most recently updated closed or merged one.
 - **checks** reads the combined commit status, so any CI that posts statuses
   shows, Forgejo Actions included; relative target URLs are made absolute.
   Exit 1 if something failed, 8 if something is pending, 0 otherwise. Piped,
-  only the rows are printed.
+  only the rows are printed. `--watch` polls until no check is pending.
+  `--fail-fast` ends the watch on the first failure. Both `--fail-fast`
+  and `--interval` require watch mode, which excludes `--json`, `--jq`
+  and `--template`.
 
 - **review** takes exactly one of `--approve`, `--request-changes`,
   `--comment`; the last two need a body (flag, file, or the editor on a

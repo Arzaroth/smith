@@ -6,10 +6,26 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `run rerun <id>` and `run rerun --job <id>` for Forgejo 17 and later.
+- `repo create --hash-algorithm sha1|sha256`. With `--source`, Smith uses
+  the local Git object format and rejects a conflicting flag.
+- `pr checks --watch --fail-fast` stops on the first failed check, even
+  while other checks are pending.
+
 ### Changed
+
+- `pr checks` rejects `--interval` without `--watch` and JSON output with
+  `--watch`.
 
 - Source builds and `install.sh --dev` use Zig 0.17.1. The Arch source
   package accepts Zig 0.17.1 and later 0.17 patches.
+
+### Fixed
+
+- Concurrent commands share a browser token renewal. `auth token` and
+  `auth status --show-token` return the renewed token.
 
 ## [0.9.0] - 2026-10-17
 

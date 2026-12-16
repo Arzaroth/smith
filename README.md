@@ -130,7 +130,7 @@ smith pr list | view | diff | create | checkout | merge | checks | review
 smith pr status | update-branch | ready | comment | close | reopen | edit
 smith issue list | view | create | close | reopen | comment | edit
 smith repo clone | view | list | create | fork | edit | sync | archive | delete | set-default
-smith run list | view | watch | cancel | download
+smith run list | view | watch | cancel | rerun | download
 smith workflow list | run
 smith release list | view | create | edit | upload | download | delete
 smith label list | create | edit | delete | clone
@@ -165,7 +165,15 @@ smith pr list -t '{{range .}}{{tablerow (printf "#%v" .number | autocolor "green
 - Drafts are Forgejo's `WIP:` title prefix; `pr ready` removes it.
 - `pr checks` reads commit statuses, so any CI that posts them shows up, not
   only Forgejo Actions. It exits 1 when a check failed and 8 while one is
-  pending.
+  pending. Use `smith pr checks 12 --watch --fail-fast` to stop as soon as
+  a check fails. `--interval` and `--fail-fast` require `--watch`, which
+  cannot be combined with JSON output.
+- On Forgejo 17 or later, `smith run rerun 41` restarts a completed run.
+  Use `smith run view 41` to find job IDs. `smith run rerun --job 501`
+  restarts that job and its dependents.
+- `smith repo create tool --private --hash-algorithm sha256` sets the Git
+  object format. With `--source`, Smith detects the local format and rejects
+  a conflicting choice before creating the remote.
 - `pr checkout` handles pull requests from forks through `refs/pull/<n>/head`,
   as `pr-<n>` when the fork's branch is named like one of yours.
 - Piped, lists print plain numbers, whole text, timestamps and a state
@@ -211,7 +219,8 @@ aliases live in `config.zon`.
 
 `~/.config/smith/` (or `$XDG_CONFIG_HOME/smith`, or `$SMITH_CONFIG_DIR`)
 holds `hosts.zon` (mode 0600: hosts and accounts, and tokens when there is no
-keyring) and `config.zon` (preferences and aliases).
+keyring) and `config.zon` (preferences and aliases). Concurrent commands
+use `hosts.zon.lock` to share a single token renewal.
 
 | Variable | Effect |
 |---|---|

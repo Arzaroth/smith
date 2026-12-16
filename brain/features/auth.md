@@ -6,7 +6,7 @@
 | `auth status` | Checks every stored token | `GET /user` per host |
 | `auth switch` | Changes the default host or the active account | none |
 | `auth logout` | Forgets an account | none |
-| `auth token` | Prints the token in use | none |
+| `auth token` | Prints the current token | refresh only |
 | `auth setup-git` | Makes git use smith's login over HTTPS | none |
 | `auth git-credential` | The credential helper `setup-git` installs | refresh only |
 
@@ -22,8 +22,9 @@ takes one of three routes:
   and a random state, waits for the redirect, checks the state, and trades
   the code at `/login/oauth/access_token`. The access token (an hour on
   Forgejo) is stored with its refresh token, expiry and client ID, and is
-  renewed within a minute of expiring by `api.Client.init`, which saves the
-  new pair. A refused refresh asks to log in again.
+  renewed within a minute of expiring by API commands, `auth token` and
+  the Git credential helper. A refused refresh rechecks the saved account
+  for a valid replacement before asking the user to log in again.
 - **Password** (`--password`; the default on a terminal otherwise). Username
   (`-u` or a prompt) and password (no echo) authenticate
   `POST /users/{user}/tokens` with basic auth to create a token named

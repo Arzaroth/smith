@@ -20,7 +20,9 @@
   temporary file through `RequestOptions.sink` and renames it into place.
   Release assets and artifacts never sit in memory.
 - **Refresh**: `Client.init` renews a browser login's access token when it
-  is within a minute of expiry (`oauth.refreshIfDue`) and saves the new pair.
+  is within a minute of expiry (`oauth.refreshIfDue`). It takes the
+  [host configuration lock](config.md) and checks again before exchanging
+  the refresh token and saving the new pair.
 - **Bodies**: JSON payloads are anonymous structs stringified with null
   optionals omitted. A method that carries a body always sends one, empty if
   need be (std asserts otherwise).
