@@ -17,8 +17,14 @@ fn host(h: *Harness) ![]const u8 {
 }
 
 fn readConfig(h: *Harness) !config.Config {
-    const bytes = try h.tmp.dir.readFileAlloc(std.testing.io, "config/hosts.zon", h.arena.allocator(), .limited(64 * 1024));
-    return std.zon.parse.fromSliceAlloc(config.Config, h.arena.allocator(), try h.arena.allocator().dupeZ(u8, bytes), null, .{});
+    const bytes = try h.tmp.dir.readFileAllocOptions(std.testing.io, "config/hosts.zon", h.arena.allocator(), .limited(64 * 1024), .of(u8), 0);
+    var diag: std.zon.parse.Diagnostics = undefined;
+    return std.zon.parse.fromSlice(config.Config, .{
+        .gpa = h.arena.allocator(),
+        .arena = h.arena.allocator(),
+        .source = bytes,
+        .diagnostics = &diag,
+    });
 }
 
 fn interactive(h: *Harness, input: []const u8) void {

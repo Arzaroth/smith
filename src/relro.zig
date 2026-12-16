@@ -12,15 +12,15 @@ const Range = struct { start: usize, len: usize };
 /// The whole pages of the running binary's RELRO segment, rounded as
 /// glibc's loader rounds them.
 fn range() ?Range {
-    const phdrs = @as([*]const elf.Phdr, @ptrFromInt(linux.getauxval(elf.AT_PHDR)))[0..linux.getauxval(elf.AT_PHNUM)];
+    const phdrs = @as([*]const elf.ElfN.Phdr, @ptrFromInt(linux.getauxval(elf.AT.PHDR)))[0..linux.getauxval(elf.AT.PHNUM)];
     const base = for (phdrs) |ph| {
-        if (ph.p_type == elf.PT_PHDR) break @intFromPtr(phdrs.ptr) - ph.p_vaddr;
+        if (ph.type == elf.PT.PHDR) break @intFromPtr(phdrs.ptr) - ph.vaddr;
     } else return null;
     const page = std.heap.pageSize();
     for (phdrs) |ph| {
-        if (ph.p_type != elf.PT_GNU_RELRO) continue;
-        const start = std.mem.alignBackward(usize, base + ph.p_vaddr, page);
-        const end = std.mem.alignBackward(usize, base + ph.p_vaddr + ph.p_memsz, page);
+        if (ph.type != elf.PT.GNU_RELRO) continue;
+        const start = std.mem.alignBackward(usize, base + ph.vaddr, page);
+        const end = std.mem.alignBackward(usize, base + ph.vaddr + ph.memsz, page);
         if (end <= start) return null;
         return .{ .start = start, .len = end - start };
     }

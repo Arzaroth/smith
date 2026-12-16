@@ -15,7 +15,7 @@ pub fn build(b: *std.Build) void {
             .root_source_file = b.path("src/main.zig"),
             .target = target,
             .optimize = optimize,
-            .strip = if (optimize == .Debug) null else true,
+            .strip = if (optimize == .debug) null else true,
             .imports = &.{
                 .{ .name = "build_options", .module = options.createModule() },
             },
@@ -26,7 +26,7 @@ pub fn build(b: *std.Build) void {
 
     const run_cmd = b.addRunArtifact(exe);
     run_cmd.step.dependOn(b.getInstallStep());
-    if (b.args) |args| run_cmd.addArgs(args);
+    run_cmd.addPassthruArgs();
     b.step("run", "Run smith").dependOn(&run_cmd.step);
 
     const filters = b.option([]const []const u8, "test-filter", "Run only the tests whose name contains this") orelse &.{};
@@ -41,7 +41,7 @@ pub fn build(b: *std.Build) void {
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/main.zig"),
             .target = target,
-            .optimize = .Debug,
+            .optimize = .debug,
             .imports = &.{
                 .{ .name = "build_options", .module = options.createModule() },
             },
@@ -50,14 +50,18 @@ pub fn build(b: *std.Build) void {
         .use_llvm = true,
     });
     const kcov = b.addSystemCommand(&.{
-        "sh",
-        "-c",
-        "rm -rf \"$1\" && mkdir -p \"$1\" && exec kcov \"$2\" \"$3\" \"$1\" \"$4\"",
+        "sh",       "-ec",
+        \\kcov --include-path="$PWD/src" --exclude-path="$PWD/src/tests,$PWD/src/testing" "$1" "$2"
+        \\cp "$1/test/coverage.json" "$1/coverage.json"
+        ,
         "coverage",
-        b.pathJoin(&.{ b.install_path, "coverage" }),
-        b.fmt("--include-path={s}", .{b.pathFromRoot("src")}),
-        b.fmt("--exclude-path={s},{s}", .{ b.pathFromRoot("src/tests"), b.pathFromRoot("src/testing") }),
     });
-    kcov.addArtifactArg(coverage_tests);
-    b.step("coverage", "Run the unit tests under kcov into zig-out/coverage").dependOn(&kcov.step);
+    const report = kcov.addOutputDirectoryArg2("coverage", .{});
+    kcov.addArtifactArg2(coverage_tests, .{});
+    const install_report = b.addInstallDirectory(.{
+        .source_dir = report,
+        .install_dir = .prefix,
+        .install_subdir = "coverage",
+    });
+    b.step("coverage", "Run the unit tests under kcov into zig-out/coverage").dependOn(&install_report.step);
 }

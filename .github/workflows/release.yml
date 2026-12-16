@@ -111,7 +111,8 @@ jobs:
         run: |
           pacman -Syu --noconfirm --needed base-devel git pacman-contrib
           case "$(pacman -Si zig | awk '/^Version/ { print $3 }')" in
-            0.16.*) pacman -S --noconfirm --needed zig ;;
+            0.17.0-*) ;;
+            0.17.*) pacman -S --noconfirm --needed zig ;;
           esac
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -398,7 +399,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Zig 0.16.0 miscompiles optimized aarch64 Windows builds (they crash
+        # Zig 0.16.0 miscompiled optimized aarch64 Windows builds (they crashed
         # with 0xC0000005), so arm64 Windows runs the x64 build under emulation.
         runs-on: [windows-latest, windows-11-arm]
     runs-on: ${{ matrix.runs-on }}

@@ -10,7 +10,7 @@ options=('!debug')
 depends=('git')
 optdepends=('libsecret: keep tokens in the Secret Service keyring'
             'xdg-utils: open pages in the browser')
-makedepends=('zig>=0.16.0' 'zig<0.17.0')
+makedepends=('zig>=0.17.1' 'zig<0.18.0')
 conflicts=('smith')
 source=("${pkgname}-${pkgver}.tar.gz::${url}/releases/download/v${pkgver}/smith-${pkgver}.tar.gz")
 sha256sums=('@SHA256_SOURCE@')
@@ -21,7 +21,7 @@ _zig() {
 
 build() {
   cd "smith-${pkgver}"
-  _zig build -Doptimize=ReleaseSafe -Dcpu=baseline --prefix "${srcdir}/out"
+  _zig build -Doptimize=safe -Dcpu=baseline --prefix "${srcdir}/out"
   for shell in bash zsh fish; do
     "${srcdir}/out/bin/smith" completion "${shell}" >"${srcdir}/smith.${shell}"
   done

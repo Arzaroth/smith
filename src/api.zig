@@ -65,7 +65,7 @@ pub const Client = struct {
         var headers: std.ArrayList(std.http.Header) = .empty;
         try headers.append(ctx.alloc, .{ .name = "accept", .value = opts.accept });
         try headers.appendSlice(ctx.alloc, opts.extra_headers);
-        // std 0.16 never sends `privileged_headers` and keeps the overridable
+        // std 0.17 never sends `privileged_headers` and keeps the overridable
         // authorization header across redirects to any host, so the token
         // is attached here only while the URL stays on the API's scheme, host
         // and port: an absolute URL from the server (a release asset) or a
@@ -98,7 +98,7 @@ pub const Client = struct {
             send(ctx, &req, opts) catch |e| return ctx.fail("cannot reach {s}: {t}", .{ c.host.name, e });
 
             var response = req.receiveHead(&.{}) catch |e| return ctx.fail("no response from {s}: {t}", .{ c.host.name, e });
-            const status = @intFromEnum(response.head.status);
+            const status = @backingInt(response.head.status);
             if (!has_body and (status == 301 or status == 302 or status == 303 or status == 307 or status == 308)) {
                 const location = response.head.location orelse return ctx.fail("HTTP {d} from {s} without a location", .{ status, url });
                 const next = try resolveRedirect(ctx.alloc, uri, location);
@@ -122,13 +122,13 @@ pub const Client = struct {
     fn sameHost(a: std.Uri, b: std.Uri) bool {
         var ab: [std.Io.net.HostName.max_len]u8 = undefined;
         var bb: [std.Io.net.HostName.max_len]u8 = undefined;
-        const ha = a.getHost(&ab) catch return false;
-        const hb = b.getHost(&bb) catch return false;
+        const ha = Io.net.HostName.fromUri(a, &ab) catch return false;
+        const hb = Io.net.HostName.fromUri(b, &bb) catch return false;
         return std.ascii.eqlIgnoreCase(ha.bytes, hb.bytes) and a.port == b.port and std.mem.eql(u8, a.scheme, b.scheme);
     }
 
     fn readResponse(ctx: *Ctx, host_name: []const u8, response: *std.http.Client.Response, sink: ?*Io.Writer) !Response {
-        const status = @intFromEnum(response.head.status);
+        const status = @backingInt(response.head.status);
         // No body follows these. Without a length, std would read the kept-alive
         // connection until the server drops it, here or when the request is
         // released (`Request.deinit` ignores the rule), so mark the body read.

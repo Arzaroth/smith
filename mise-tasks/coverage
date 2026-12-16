@@ -23,4 +23,4 @@ awk '
     close("sort -n")
     printf "total %s%% (%d/%d lines), report in zig-out/coverage/index.html\n", pct, covered, total
   }
-' zig-out/coverage/test/coverage.json
+' zig-out/coverage/coverage.json

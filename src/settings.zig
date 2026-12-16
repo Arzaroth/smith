@@ -49,16 +49,24 @@ pub fn loadLenient(ctx: *Ctx) !Settings {
 fn read(ctx: *Ctx, lenient: bool) !Settings {
     if (lenient and ctx.getenv("SMITH_CONFIG_DIR") == null and try @import("platform.zig").configRoot(ctx.alloc, ctx.env) == null) return .{};
     const p = try path(ctx);
-    const bytes = Io.Dir.cwd().readFileAlloc(ctx.io, p, ctx.alloc, .limited(1024 * 1024)) catch |e| switch (e) {
+    const bytes = Io.Dir.cwd().readFileAllocOptions(ctx.io, p, ctx.alloc, .limited(1024 * 1024), .of(u8), 0) catch |e| switch (e) {
         error.FileNotFound => return .{},
         else => return ctx.fail("cannot read {s}: {t}", .{ p, e }),
     };
-    var diag: std.zon.parse.Diagnostics = .{};
-    return std.zon.parse.fromSliceAlloc(Settings, ctx.alloc, try ctx.alloc.dupeZ(u8, bytes), &diag, .{ .ignore_unknown_fields = true }) catch
-        if (lenient) {
-            try ctx.err.print("! {s} is not valid, so its preferences and aliases are ignored: {f}\n", .{ p, diag });
+    var diag: std.zon.parse.Diagnostics = undefined;
+    return std.zon.parse.fromSlice(Settings, .{
+        .gpa = ctx.alloc,
+        .arena = ctx.alloc,
+        .source = bytes,
+        .diagnostics = &diag,
+        .ignore_unknown_fields = true,
+    }) catch |e| switch (e) {
+        error.OutOfMemory => return e,
+        error.ParseZon => if (lenient) {
+            try ctx.err.print("! {s} is not valid, so its preferences and aliases are ignored: {f}\n", .{ p, diag.fmt(p) });
             return .{};
-        } else ctx.fail("{s} is not valid; fix or delete it: {f}", .{ p, diag });
+        } else ctx.fail("{s} is not valid; fix or delete it: {f}", .{ p, diag.fmt(p) }),
+    };
 }
 
 pub fn save(ctx: *Ctx, s: Settings) !void {

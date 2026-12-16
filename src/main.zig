@@ -44,7 +44,7 @@ pub fn main(init: std.process.Init) !u8 {
 
 fn refAll(comptime T: type) void {
     inline for (comptime std.meta.declarations(T)) |d| {
-        const v = @field(T, d.name);
+        const v = @field(T, d);
         if (@TypeOf(v) == type) {
             switch (@typeInfo(v)) {
                 .@"struct", .@"enum", .@"union" => refAll(v),

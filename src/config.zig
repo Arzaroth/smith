@@ -221,14 +221,21 @@ pub fn dir(ctx: *const Ctx) ![]const u8 {
 
 pub fn load(ctx: *Ctx) !Config {
     const path = try std.fs.path.join(ctx.alloc, &.{ try dir(ctx), "hosts.zon" });
-    const bytes = Io.Dir.cwd().readFileAlloc(ctx.io, path, ctx.alloc, .limited(1024 * 1024)) catch |e| switch (e) {
+    const bytes = Io.Dir.cwd().readFileAllocOptions(ctx.io, path, ctx.alloc, .limited(1024 * 1024), .of(u8), 0) catch |e| switch (e) {
         error.FileNotFound => return .{},
         else => return ctx.fail("cannot read {s}: {t}", .{ path, e }),
     };
-    const source = try ctx.alloc.dupeZ(u8, bytes);
-    var diag: std.zon.parse.Diagnostics = .{};
-    return std.zon.parse.fromSliceAlloc(Config, ctx.alloc, source, &diag, .{ .ignore_unknown_fields = true }) catch
-        return ctx.fail("{s} is not valid: {f}", .{ path, diag });
+    var diag: std.zon.parse.Diagnostics = undefined;
+    return std.zon.parse.fromSlice(Config, .{
+        .gpa = ctx.alloc,
+        .arena = ctx.alloc,
+        .source = bytes,
+        .diagnostics = &diag,
+        .ignore_unknown_fields = true,
+    }) catch |e| switch (e) {
+        error.OutOfMemory => return e,
+        error.ParseZon => return ctx.fail("{s} is not valid: {f}", .{ path, diag.fmt(path) }),
+    };
 }
 
 /// The config as written: secrets of keyring accounts go to the keyring and

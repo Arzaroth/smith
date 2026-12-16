@@ -9,7 +9,7 @@
 set -eu
 
 repo="Arzaroth/smith"
-zig_version="0.16.0"
+zig_version="0.17.1"
 
 usage() {
   cat <<'EOF'
@@ -18,7 +18,7 @@ Install smith, the Forgejo CLI.
 Usage: install.sh [--version X.Y.Z | --dev] [--dir DIR]
 
   --version X.Y.Z  Install that release instead of the latest one
-  --dev            Build the tip of master from source, with Zig 0.16.0: the
+  --dev            Build the tip of master from source, with Zig 0.17.1: the
                    one on PATH, else mise's, else a checked download
   --dir DIR        Where to put the binary (default: $SMITH_INSTALL_DIR, or
                    ~/.local/bin)
@@ -124,10 +124,10 @@ find_zig() {
     return
   fi
   case "$arch-$os" in
-    x86_64-linux) sum="70e49664a74374b48b51e6f3fdfbf437f6395d42509050588bd49abe52ba3d00" ;;
-    aarch64-linux) sum="ea4b09bfb22ec6f6c6ceac57ab63efb6b46e17ab08d21f69f3a48b38e1534f17" ;;
-    x86_64-macos) sum="0387557ed1877bc6a2e1802c8391953baddba76081876301c522f52977b52ba7" ;;
-    aarch64-macos) sum="b23d70deaa879b5c2d486ed3316f7eaa53e84acf6fc9cc747de152450d401489" ;;
+    x86_64-linux) sum="3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a" ;;
+    aarch64-linux) sum="a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795" ;;
+    x86_64-macos) sum="9af07b20319fbd0c92ee46ad23e81d6a782b1aaea2cfb8dcbff35f1d2c7ddbb7" ;;
+    aarch64-macos) sum="75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d" ;;
   esac
   zig="zig-$arch-$os-$zig_version"
   say "Downloading Zig $zig_version to build with"
@@ -161,7 +161,7 @@ install_dev() {
   current="$(sed -n 's/^    \.version = "\([^"]*\)",$/\1/p' "$src/build.zig.zon")"
   find_zig
   say "Building smith $current-dev+$short"
-  (cd "$src" && run_zig build -Doptimize=ReleaseSafe "-Dversion=$current-dev+$short" --prefix "$tmp/out") ||
+  (cd "$src" && run_zig build -Doptimize=safe "-Dversion=$current-dev+$short" --prefix "$tmp/out") ||
     die "the build failed"
   binary="$tmp/out/bin/smith"
 }

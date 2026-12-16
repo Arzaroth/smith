@@ -197,7 +197,7 @@ fn answer(m: *Mock, req: *std.http.Server.Request) !bool {
             .{ .name = "location", .value = location orelse "" },
         };
         try req.respond(route.body, .{
-            .status = if (route.authorize_code != null) .found else @enumFromInt(route.status),
+            .status = if (route.authorize_code != null) .found else @fromBackingInt(@intCast(route.status)),
             .keep_alive = route.keep_alive,
             .extra_headers = if (location != null) &with_location else with_location[0..1],
         });

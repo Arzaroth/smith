@@ -27,7 +27,7 @@ if [[ -n "$(git status --porcelain)" ]]; then
 fi
 rm -rf dist
 mkdir -p dist/share/completions
-zig build -Doptimize=ReleaseSafe --prefix dist/build/host
+zig build -Doptimize=safe --prefix dist/build/host
 smith=dist/build/host/bin/smith
 "${smith}" completion bash >dist/share/completions/smith.bash
 "${smith}" completion zsh >dist/share/completions/_smith
@@ -45,7 +45,7 @@ fi
 
 for target in "${targets[@]}"; do
   prefix="dist/build/${target}"
-  zig build -Doptimize=ReleaseSafe -Dtarget="${target}" --prefix "${prefix}"
+  zig build -Doptimize=safe -Dtarget="${target}" --prefix "${prefix}"
   name="smith-${version}-${target}"
   mkdir -p "dist/${name}"
   if [[ "${target}" == *-windows ]]; then

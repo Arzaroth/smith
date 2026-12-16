@@ -1,7 +1,7 @@
 [tools]
 nfpm = "2.49.2"
 shellcheck = "0.12.0"
-zig = "0.16.0"
+zig = "0.17.1"
 
 [tasks.build]
 description = "Debug build into zig-out/bin/smith"
@@ -20,13 +20,13 @@ description = "Format every Zig source"
 run = "zig fmt build.zig build.zig.zon src"
 
 [tasks.check]
-description = "The gate: formatting, shellcheck, the installer and packaging checks, tests, and a ReleaseSafe build"
+description = "The gate: formatting, shellcheck, the installer and packaging checks, tests, and a safe build"
 run = [
   "zig fmt --check build.zig build.zig.zon src",
   "shellcheck mise-tasks/*",
   "mise-tasks/installer-check",
   "mise-tasks/packaging-check",
   "zig build test --summary all",
-  "zig build test -Doptimize=ReleaseSafe -Dtest-filter=relro",
-  "zig build -Doptimize=ReleaseSafe",
+  "zig build test -Doptimize=safe -Dtest-filter=relro",
+  "zig build -Doptimize=safe",
 ]
