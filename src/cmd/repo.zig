@@ -46,6 +46,7 @@ pub const command: cli.Command = .{
                 .{ .long = "license", .short = 'l', .value = "name", .help = "Start with a licence, e.g. MIT" },
                 .{ .long = "default-branch", .value = "name", .help = "Default branch name" },
                 .{ .long = "clone", .short = 'c', .help = "Clone it afterwards" },
+                .{ .long = "hash-algorithm", .value = "sha1|sha256", .help = "Git object format (defaults to the source repository's format or the host default)" },
                 .{ .long = "source", .short = 's', .value = "path", .help = "Local repository to create it from" },
                 .{ .long = "remote", .short = 'r', .value = "name", .help = "Remote to add for --source (default origin)" },
                 .{ .long = "push", .help = "Push --source's current branch" },
@@ -310,11 +311,26 @@ const edit_flags = [_]cli.Flag{
     break :blk flags;
 };
 
+fn objectFormat(ctx: *Ctx, source: ?[]const u8, requested: ?[]const u8) !?[]const u8 {
+    const format = if (source) |dir|
+        try git.capture(ctx, &.{ "-C", dir, "rev-parse", "--show-object-format" }) orelse
+            return ctx.fail("cannot read the Git object format of {s}", .{dir})
+    else
+        requested orelse return null;
+    if (!std.mem.eql(u8, format, "sha1") and !std.mem.eql(u8, format, "sha256"))
+        return ctx.fail("unsupported Git object format {s}, expected sha1 or sha256", .{format});
+    if (requested) |value| {
+        if (!std.mem.eql(u8, value, format)) return ctx.fail("--hash-algorithm {s} does not match --source ({s})", .{ value, format });
+    }
+    return format;
+}
+
 fn create(ctx: *Ctx, args: *const cli.Args) !u8 {
+    const source = args.get("source");
+    const format = try objectFormat(ctx, source, args.get("hash-algorithm"));
     const cfg = try config.load(ctx);
     const host = try repo.hostFor(ctx, cfg, args.get("hostname"));
     var client = try api.Client.init(ctx, host);
-    const source = args.get("source");
     const spec = args.arg(0) orelse if (source) |s| std.fs.path.basename(s) else (if (ctx.interactive()) try ctx.prompt("Repository name:") else return ctx.fail("name the repository", .{}));
     const slash = std.mem.indexOfScalar(u8, spec, '/');
     const org = if (slash) |i| spec[0..i] else null;
@@ -332,6 +348,7 @@ fn create(ctx: *Ctx, args: *const cli.Args) !u8 {
         description: []const u8,
         private: bool,
         auto_init: bool,
+        object_format_name: ?[]const u8,
         readme: ?[]const u8 = null,
         gitignores: ?[]const u8 = null,
         license: ?[]const u8 = null,
@@ -343,6 +360,7 @@ fn create(ctx: *Ctx, args: *const cli.Args) !u8 {
         .description = args.get("description") orelse "",
         .private = private,
         .auto_init = init_files,
+        .object_format_name = format,
         .readme = if (init_files) "Default" else null,
         .gitignores = args.get("gitignore"),
         .license = args.get("license"),
