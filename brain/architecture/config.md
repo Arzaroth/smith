@@ -74,8 +74,10 @@ also locks `refresh-<hash>.lock`, keyed by the case-insensitive host and
 user. It holds only that account lock during the HTTP request. Before and
 after the exchange it takes the shared configuration lock and reloads the
 account. Each write of keyring credentials stores a random
-`keyring_revision` in the account. Comparing revisions avoids another
-keyring lookup after the server rotates a token. This preserves concurrent switches,
+`keyring_revision` in the account. The revision distinguishes a replacement login
+from a failed lookup. Other configuration directories share the system
+keyring, so a change to either readable secret also stops the write.
+This preserves concurrent switches,
 reuses a replacement token and prevents a stale refresh from undoing logout.
 
 ## Sources
