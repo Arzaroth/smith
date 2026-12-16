@@ -72,6 +72,17 @@ pub const command: cli.Command = .{
             .run = download,
         },
         .{
+            .name = "rerun",
+            .summary = "Rerun a completed workflow or a completed job and its dependents (Forgejo 17+).",
+            .usage = "<run-id> | --job <job-id>",
+            .max_args = 1,
+            .flags = &.{
+                .{ .long = "job", .short = 'j', .value = "id", .help = "Rerun the job ID shown by run view" },
+                cli.repo_flag,
+            },
+            .run = rerun,
+        },
+        .{
             .name = "cancel",
             .summary = "Cancel a workflow run.",
             .usage = "<run-id>",
@@ -278,6 +289,21 @@ fn watch(ctx: *Ctx, args: *const cli.Args) !u8 {
         if (std.mem.eql(u8, run.status, "unknown")) return ctx.fail("Forgejo does not know the status of run {d}; stopped watching", .{id});
         try ctx.io.sleep(.fromSeconds(interval), .awake);
     }
+}
+
+fn rerun(ctx: *Ctx, args: *const cli.Args) !u8 {
+    const job = args.get("job");
+    const kind = if (job != null) "job" else "run";
+    const raw = job orelse args.arg(0) orelse return ctx.fail("give a run id or --job <job-id>", .{});
+    const id = std.fmt.parseInt(i64, std.mem.trimStart(u8, raw, "#"), 10) catch 0;
+    if (id <= 0) return ctx.fail("invalid {s} id: {s}", .{ kind, raw });
+    if (job != null and args.arg(0) != null) try ctx.err.writeAll("! both run and job IDs specified, ignoring run ID\n");
+
+    const r = try repo.resolve(ctx, args);
+    var client = try r.client(ctx);
+    _ = try client.call(.POST, try r.path(ctx.alloc, "/actions/{s}s/{d}/rerun", .{ kind, id }), .{});
+    try ctx.err.print("✓ Requested rerun of {s} {d}\n", .{ kind, id });
+    return 0;
 }
 
 fn cancel(ctx: *Ctx, args: *const cli.Args) !u8 {
