@@ -523,3 +523,43 @@ test "a rejected refresh rechecks the same account and auth status displays the 
     try std.testing.expectEqualStrings("unrelated", cfg.hosts[0].token.?);
     try std.testing.expect(!cfg.hosts[1].active);
 }
+
+test "refresh preserves a concurrent switch and cannot overwrite a new login or a logout" {
+    var h: Harness = undefined;
+    var routes = [_]Mock.Route{.{
+        .method = .POST,
+        .path = "/login/oauth/access_token",
+        .body = "{\"access_token\":\"renewed\",\"expires_in\":3600,\"refresh_token\":\"rotated\"}",
+    }};
+    try h.init(&routes, .{});
+    defer h.deinit();
+    const path = try h.path("config/hosts.zon");
+    const a = h.arena.allocator();
+    try oauthConfig(&h, 1);
+    routes[0].write_before_reply = .{ .sub_path = path, .data = try std.fmt.allocPrint(a,
+        \\.{{ .hosts = .{{
+        \\  .{{ .name = "{s}", .scheme = "http", .user = "other", .token = "unrelated" }},
+        \\  .{{ .name = "{s}", .scheme = "http", .active = false, .token = "old", .refresh_token = "rt-old", .expires_at = 1, .oauth_client_id = "cid" }},
+        \\}} }}
+    , .{ try host(&h), try host(&h) }) };
+    try h.expectRun(0, &.{ "auth", "token" });
+    try std.testing.expectEqualStrings("renewed\n", h.stdout());
+    const cfg = try readConfig(&h);
+    try std.testing.expectEqualStrings("unrelated", cfg.hosts[0].token.?);
+    try std.testing.expect(!cfg.hosts[1].active);
+    try std.testing.expectEqualStrings("rotated", cfg.hosts[1].refresh_token.?);
+
+    try oauthConfig(&h, 1);
+    routes[0].write_before_reply = .{ .sub_path = path, .data = try std.fmt.allocPrint(a,
+        \\.{{ .hosts = .{{ .{{ .name = "{s}", .scheme = "http", .token = "replacement" }} }} }}
+    , .{try host(&h)}) };
+    try h.expectRun(0, &.{ "auth", "token" });
+    try std.testing.expectEqualStrings("replacement\n", h.stdout());
+    try std.testing.expectEqualStrings("replacement", (try readConfig(&h)).hosts[0].token.?);
+
+    try oauthConfig(&h, 1);
+    routes[0].write_before_reply = .{ .sub_path = path, .data = ".{}" };
+    try h.expectRun(1, &.{ "auth", "token" });
+    try h.expectErr("no longer logged in");
+    try std.testing.expectEqual(@as(usize, 0), (try readConfig(&h)).hosts.len);
+}
