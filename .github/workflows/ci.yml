@@ -73,7 +73,7 @@ jobs:
       - name: Test
         run: zig build test
 
-  # Zig 0.16.0 crashes (0xC0000005) when it compiles on arm64 Windows, so the
+  # Zig 0.16.0 crashed (0xC0000005) when it compiled on arm64 Windows, so the
   # test binary for that runner is cross-compiled here and only run there.
   windows-arm64-tests:
     if: github.server_url == 'https://github.com'
@@ -96,12 +96,13 @@ jobs:
           mise trust
           mise install zig
           mise exec -- zig build test-exe -Dtarget=aarch64-windows
+          mise exec -- zig build -Dtarget=aarch64-windows -Doptimize=safe
 
       - name: Upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-arm64-tests
-          path: zig-out/bin/test.exe
+          path: zig-out/bin/*.exe
           if-no-files-found: error
 
   windows-arm64:
@@ -123,3 +124,11 @@ jobs:
         run: |
           & "$env:RUNNER_TEMP\test.exe"
           exit $LASTEXITCODE
+
+      - name: Check optimized arm64 startup
+        shell: pwsh
+        run: |
+          1..20 | ForEach-Object {
+            & "$env:RUNNER_TEMP\smith.exe" --version
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
