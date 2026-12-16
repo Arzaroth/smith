@@ -19,7 +19,7 @@ if [[ -n "$(git status --porcelain)" ]]; then
   echo "working tree is not clean - commit or stash first" >&2
   exit 1
 fi
-if git tag -l | grep -qx "v${version}"; then
+if git show-ref --verify --quiet "refs/tags/v${version}"; then
   echo "tag v${version} already exists" >&2
   exit 1
 fi

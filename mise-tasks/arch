@@ -12,7 +12,7 @@ trap 'rm -rf "${work}"' EXIT
 usage_version="${version}" usage_sums="${work}/SHA256SUMS" bash mise-tasks/aur >/dev/null
 
 mkdir -p "${work}/bin"
-cp -r dist/aur/smith-cli-bin/. "${work}/bin/"
+cp -R dist/aur/smith-cli-bin/. "${work}/bin/"
 cp "${dist}/smith-${version}-x86_64-linux-musl.tar.gz" "${dist}/smith-${version}-aarch64-linux-musl.tar.gz" "${work}/bin/"
 sed -e 's/^CARCH=.*/CARCH="aarch64"/' -e 's/^CHOST=.*/CHOST="aarch64-unknown-linux-gnu"/' \
   /etc/makepkg.conf >"${work}/makepkg-aarch64.conf"
@@ -22,7 +22,7 @@ sed -e 's/^CARCH=.*/CARCH="aarch64"/' -e 's/^CHOST=.*/CHOST="aarch64-unknown-lin
 pinned="$(sed -n 's/^zig = "\([0-9]*\.[0-9]*\)\..*"$/\1/p' .mise.toml)"
 if [[ "$(zig version 2>/dev/null || true)" == "${pinned}".* ]]; then
   mkdir -p "${work}/source"
-  cp -r dist/aur/smith-cli/. "${work}/source/"
+  cp -R dist/aur/smith-cli/. "${work}/source/"
   cp "${dist}/smith-${version}.tar.gz" "${work}/source/smith-cli-${version}.tar.gz"
   (cd "${work}/source" && PKGDEST="${dist}" makepkg --force --noconfirm)
 else

@@ -54,7 +54,7 @@ for target in "${targets[@]}"; do
     rm -rf "dist/${name}"
     continue
   fi
-  cp -r "${prefix}/bin/smith" dist/share/smith.1 dist/share/completions README.md LICENSE CHANGELOG.md "dist/${name}/"
+  cp -R "${prefix}/bin/smith" dist/share/smith.1 dist/share/completions README.md LICENSE CHANGELOG.md "dist/${name}/"
   tar -C dist -czf "dist/${name}.tar.gz" "${name}"
   rm -rf "dist/${name}"
   case "${target}" in
@@ -64,7 +64,7 @@ for target in "${targets[@]}"; do
   esac
   stage="dist/build/package-${arch}"
   mkdir -p "${stage}"
-  cp -r "${prefix}/bin/smith" dist/share/. README.md LICENSE CHANGELOG.md packaging/lintian-overrides "${stage}/"
+  cp -R "${prefix}/bin/smith" dist/share/. README.md LICENSE CHANGELOG.md packaging/lintian-overrides "${stage}/"
   for packager in deb rpm; do
     (cd "${stage}" && VERSION="${version}" ARCH="${arch}" nfpm package --config "nfpm-${packager}.yaml" --packager "${packager}" --target ../..)
   done
