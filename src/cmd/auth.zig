@@ -84,7 +84,7 @@ const user_flag: cli.Flag = .{ .long = "user", .short = 'u', .value = "login", .
 const Route = enum { web, password, token };
 
 fn login(ctx: *Ctx, args: *const cli.Args) !u8 {
-    var cfg = try config.load(ctx);
+    const cfg = try config.load(ctx);
     const name = args.get("hostname") orelse ctx.getenv("SMITH_HOST") orelse
         if (ctx.interactive()) try ctx.prompt("Forgejo hostname:") else return ctx.fail("--hostname is required when not running interactively", .{});
     if (name.len == 0) return ctx.fail("a hostname is required", .{});
@@ -144,7 +144,7 @@ fn login(ctx: *Ctx, args: *const cli.Args) !u8 {
         },
     }
 
-    var client = try api.Client.init(ctx, host);
+    var client: api.Client = .{ .ctx = ctx, .host = host, .base = try host.apiBase(ctx.alloc) };
     const who = try client.raw(.GET, "/user", .{});
     switch (who.status) {
         200 => host.user = (try api.decode(types.User, ctx, try client.parseValue(who.body))).login,
@@ -156,9 +156,14 @@ fn login(ctx: *Ctx, args: *const cli.Args) !u8 {
     if (host.ssh_host == null) host.ssh_host = try discoverSshHost(ctx, &client, host);
 
     host.keyring = !args.has("insecure-storage") and keyring.backend(ctx) != .none;
-    try cfg.put(ctx.alloc, host);
-    if (cfg.default_host == null) cfg.default_host = host.name;
-    try config.save(ctx, cfg);
+    {
+        const lock = try config.lockHosts(ctx);
+        defer lock.close(ctx.io);
+        var latest = try config.load(ctx);
+        try latest.put(ctx.alloc, host);
+        if (latest.default_host == null) latest.default_host = host.name;
+        try config.save(ctx, latest);
+    }
 
     try ctx.err.print("✓ Logged in to {s} ({s} {s})", .{ host.name, if (found.forgejo) "Forgejo" else "Gitea", found.version orelse "?" });
     if (host.user) |u| try ctx.err.print(" as {s}", .{u});
@@ -320,10 +325,10 @@ fn status(ctx: *Ctx, args: *const cli.Args) !u8 {
 /// One account's lines in `auth status`; false when its token does not work.
 fn account(ctx: *Ctx, cfg: config.Config, stored: config.Host, several: bool, path: []const u8, show: bool) !bool {
     const h = if (stored.active) try config.withEnv(ctx, cfg, stored) else try config.withSecrets(ctx, stored);
-    const t = h.token orelse {
+    if (h.token == null) {
         try ctx.out.print("  X no token stored{s}{s}\n", .{ if (h.user != null) " for " else "", h.user orelse "" });
         return false;
-    };
+    }
     var client = api.Client.init(ctx, h) catch |e| switch (e) {
         error.Reported => return false,
         else => return e,
@@ -352,6 +357,7 @@ fn account(ctx: *Ctx, cfg: config.Config, stored: config.Host, several: bool, pa
     if (h.refresh_token != null) try ctx.out.writeAll("  - Login: browser; the access token renews itself\n");
     try ctx.out.print("  - Git operations protocol: {t}\n", .{h.git_protocol});
     if (h.ssh_host) |s| try ctx.out.print("  - SSH host: {s}\n", .{s});
+    const t = client.host.token orelse return false;
     if (show) {
         try ctx.out.print("  - Token: {s}\n", .{t});
     } else {
@@ -371,6 +377,8 @@ fn chosenHost(ctx: *Ctx, cfg: config.Config, args: *const cli.Args) ![]const u8 
 }
 
 fn logout(ctx: *Ctx, args: *const cli.Args) !u8 {
+    const lock = try config.lockHosts(ctx);
+    defer lock.close(ctx.io);
     var cfg = try config.load(ctx);
     const name = try chosenHost(ctx, cfg, args);
     const user = args.get("user");
@@ -399,7 +407,7 @@ fn token(ctx: *Ctx, args: *const cli.Args) !u8 {
         return ctx.fail("no account {s} on {s}", .{ u, name });
     } else cfg.find(name) orelse config.Host{ .name = name };
     const h = if (stored.active) try config.withEnv(ctx, cfg, stored) else try config.withSecrets(ctx, stored);
-    const t = h.token orelse return ctx.fail("no token for {s}", .{h.name});
+    const t = (try oauth.refreshIfDue(ctx, h)).token orelse return ctx.fail("no token for {s}", .{h.name});
     try ctx.out.print("{s}\n", .{t});
     return 0;
 }
@@ -408,6 +416,8 @@ fn token(ctx: *Ctx, args: *const cli.Args) !u8 {
 /// the active one, or both. With no `--user` on a host with several
 /// accounts, the next one becomes active.
 fn switchAccount(ctx: *Ctx, args: *const cli.Args) !u8 {
+    const lock = try config.lockHosts(ctx);
+    defer lock.close(ctx.io);
     var cfg = try config.load(ctx);
     const name = try chosenHost(ctx, cfg, args);
     const accounts = try cfg.accounts(ctx.alloc, name);

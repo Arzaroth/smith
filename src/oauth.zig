@@ -13,25 +13,41 @@ const Tokens = struct {
     expires_in: ?i64 = null,
 };
 
-/// Renews the access token of a browser login within a minute of its expiry,
-/// saving the new pair. Anything else is returned unchanged.
-pub fn refreshIfDue(ctx: *Ctx, host: config.Host) !config.Host {
-    const refresh = host.refresh_token orelse return host;
-    const expires = host.expires_at orelse return host;
-    const client_id = host.oauth_client_id orelse return host;
-    if (ctx.now < expires -| 60) return host;
+fn due(ctx: *const Ctx, host: config.Host) bool {
+    const expires = host.expires_at orelse return false;
+    return host.refresh_token != null and host.oauth_client_id != null and ctx.now >= expires -| 60;
+}
 
-    const tokens = exchange(ctx, host, &.{
+fn currentAccount(ctx: *Ctx, cfg: config.Config, host: config.Host) !config.Host {
+    const stored = cfg.account(host) orelse return ctx.fail("no longer logged in to {s}", .{host.name});
+    if (!std.mem.eql(u8, stored.scheme, host.scheme)) return ctx.fail("login scheme changed for {s}, retry the command", .{host.name});
+    return config.withSecrets(ctx, stored);
+}
+
+pub fn refreshIfDue(ctx: *Ctx, host: config.Host) !config.Host {
+    if (!due(ctx, host)) return host;
+    const lock = try config.lockHosts(ctx);
+    defer lock.close(ctx.io);
+    var cfg = try config.load(ctx);
+    var h = try currentAccount(ctx, cfg, host);
+    if (!due(ctx, h)) return h;
+
+    const dir = try config.dir(ctx);
+    Io.Dir.cwd().access(ctx.io, dir, .{ .write = true }) catch |e| return ctx.fail("cannot save renewed login in {s}: {t}", .{ dir, e });
+    const tokens = exchange(ctx, h, &.{
         .{ "grant_type", "refresh_token" },
-        .{ "client_id", client_id },
-        .{ "refresh_token", refresh },
+        .{ "client_id", h.oauth_client_id.? },
+        .{ "refresh_token", h.refresh_token.? },
     }) catch |e| switch (e) {
-        error.GrantRejected => return ctx.fail("the login to {s} has expired; run `smith auth login --hostname {s}`", .{ host.name, host.name }),
+        error.GrantRejected => {
+            const latest = try currentAccount(ctx, try config.load(ctx), h);
+            if (latest.token != null and !due(ctx, latest) and (latest.expires_at orelse std.math.maxInt(i64)) > ctx.now)
+                return latest;
+            return ctx.fail("the login to {s} has expired; run `smith auth login --hostname {s}`", .{ host.name, host.name });
+        },
         else => return e,
     };
-    var h = host;
     apply(ctx, &h, tokens);
-    var cfg = try config.load(ctx);
     try cfg.put(ctx.alloc, h);
     try config.save(ctx, cfg);
     return h;

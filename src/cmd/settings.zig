@@ -105,6 +105,8 @@ fn set(ctx: *Ctx, args: *const cli.Args) !u8 {
         if (std.mem.eql(u8, c, v)) break;
     } else return ctx.fail("{s} must be {s} or {s}", .{ key.name, key.choices[0], key.choices[1] });
     if (args.get("host")) |name| {
+        const lock = try config.lockHosts(ctx);
+        defer lock.close(ctx.io);
         var cfg = try config.load(ctx);
         const hosts = try ctx.alloc.dupe(config.Host, cfg.hosts);
         for (try hostIndexes(ctx, cfg, name)) |i| hosts[i].git_protocol = std.meta.stringToEnum(config.Protocol, v).?;

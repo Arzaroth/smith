@@ -64,6 +64,11 @@ pub const Config = struct {
         return first;
     }
 
+    pub fn account(c: Config, host: Host) ?Host {
+        for (c.hosts) |h| if (sameAccount(h, host)) return h;
+        return null;
+    }
+
     /// Every account on a host, in file order.
     pub fn accounts(c: Config, alloc: Allocator, hostname: []const u8) ![]const Host {
         var list: std.ArrayList(Host) = .empty;
@@ -217,6 +222,18 @@ pub fn dir(ctx: *const Ctx) ![]const u8 {
     if (ctx.getenv("SMITH_CONFIG_DIR")) |d| return d;
     const root = try platform.configRoot(ctx.alloc, ctx.env) orelse return ctx.fail("cannot find the config directory: HOME is not set", .{});
     return std.fs.path.join(ctx.alloc, &.{ root, "smith" });
+}
+
+pub fn lockHosts(ctx: *Ctx) !Io.File {
+    const d = try dir(ctx);
+    const cwd = Io.Dir.cwd();
+    cwd.createDirPath(ctx.io, d) catch |e| return ctx.fail("cannot create {s}: {t}", .{ d, e });
+    const path = try std.fs.path.join(ctx.alloc, &.{ d, "hosts.zon.lock" });
+    return cwd.createFile(ctx.io, path, .{
+        .truncate = false,
+        .lock = .exclusive,
+        .permissions = platform.private_file,
+    }) catch |e| ctx.fail("cannot write lock file {s}: {t}", .{ path, e });
 }
 
 pub fn load(ctx: *Ctx) !Config {
