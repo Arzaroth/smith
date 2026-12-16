@@ -26,10 +26,13 @@ fn currentAccount(ctx: *Ctx, cfg: config.Config, host: config.Host) !config.Host
 
 pub fn refreshIfDue(ctx: *Ctx, host: config.Host) !config.Host {
     if (!due(ctx, host)) return host;
-    const lock = try config.lockHosts(ctx);
-    defer lock.close(ctx.io);
-    var cfg = try config.load(ctx);
-    var h = try currentAccount(ctx, cfg, host);
+    const refresh_lock = try config.lockRefresh(ctx, host);
+    defer refresh_lock.close(ctx.io);
+    const h = blk: {
+        const lock = try config.lockHosts(ctx);
+        defer lock.close(ctx.io);
+        break :blk try currentAccount(ctx, try config.load(ctx), host);
+    };
     if (!due(ctx, h)) return h;
 
     const dir = try config.dir(ctx);
@@ -39,18 +42,26 @@ pub fn refreshIfDue(ctx: *Ctx, host: config.Host) !config.Host {
         .{ "client_id", h.oauth_client_id.? },
         .{ "refresh_token", h.refresh_token.? },
     }) catch |e| switch (e) {
-        error.GrantRejected => {
-            const latest = try currentAccount(ctx, try config.load(ctx), h);
-            if (latest.token != null and !due(ctx, latest) and (latest.expires_at orelse std.math.maxInt(i64)) > ctx.now)
-                return latest;
-            return ctx.fail("the login to {s} has expired; run `smith auth login --hostname {s}`", .{ host.name, host.name });
-        },
+        error.GrantRejected => null,
         else => return e,
     };
-    apply(ctx, &h, tokens);
-    try cfg.put(ctx.alloc, h);
+
+    const lock = try config.lockHosts(ctx);
+    defer lock.close(ctx.io);
+    var cfg = try config.load(ctx);
+    var latest = try currentAccount(ctx, cfg, h);
+    if (!std.mem.eql(u8, latest.refresh_token orelse "", h.refresh_token.?) or
+        !std.mem.eql(u8, latest.oauth_client_id orelse "", h.oauth_client_id.?) or
+        !std.mem.eql(u8, latest.token orelse "", h.token orelse "") or
+        latest.expires_at != h.expires_at)
+    {
+        if (latest.token != null and (latest.expires_at orelse std.math.maxInt(i64)) > ctx.now) return latest;
+        return ctx.fail("login changed for {s}, retry the command", .{host.name});
+    }
+    apply(ctx, &latest, tokens orelse return ctx.fail("the login to {s} has expired; run `smith auth login --hostname {s}`", .{ host.name, host.name }));
+    try cfg.put(ctx.alloc, latest);
     try config.save(ctx, cfg);
-    return h;
+    return latest;
 }
 
 fn apply(ctx: *const Ctx, h: *config.Host, t: Tokens) void {

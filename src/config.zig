@@ -225,10 +225,22 @@ pub fn dir(ctx: *const Ctx) ![]const u8 {
 }
 
 pub fn lockHosts(ctx: *Ctx) !Io.File {
+    return lockFile(ctx, "hosts.zon.lock");
+}
+
+pub fn lockRefresh(ctx: *Ctx, host: Host) !Io.File {
+    const key = try std.fmt.allocPrint(ctx.alloc, "{s}\x00{s}", .{ host.name, host.user orelse "" });
+    _ = std.ascii.lowerString(key, key);
+    var digest: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(key, &digest, .{});
+    return lockFile(ctx, try std.fmt.allocPrint(ctx.alloc, "refresh-{x}.lock", .{digest}));
+}
+
+fn lockFile(ctx: *Ctx, name: []const u8) !Io.File {
     const d = try dir(ctx);
     const cwd = Io.Dir.cwd();
     cwd.createDirPath(ctx.io, d) catch |e| return ctx.fail("cannot create {s}: {t}", .{ d, e });
-    const path = try std.fs.path.join(ctx.alloc, &.{ d, "hosts.zon.lock" });
+    const path = try std.fs.path.join(ctx.alloc, &.{ d, name });
     return cwd.createFile(ctx.io, path, .{
         .truncate = false,
         .lock = .exclusive,
