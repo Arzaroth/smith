@@ -6,6 +6,7 @@ const Io = std.Io;
 const Ctx = @import("Ctx.zig");
 const api = @import("api.zig");
 const config = @import("config.zig");
+const keyring = @import("keyring.zig");
 
 const Tokens = struct {
     access_token: []const u8,
@@ -62,6 +63,13 @@ pub fn refreshIfDue(ctx: *Ctx, host: config.Host) !config.Host {
         const replacement = try config.withSecrets(ctx, latest);
         if (replacement.token != null and (replacement.expires_at orelse std.math.maxInt(i64)) > ctx.now) return replacement;
         return ctx.fail("login changed for {s}, retry the command", .{host.name});
+    }
+    if (latest.keyring) {
+        const access = try keyring.lookup(ctx, latest.name, latest.user, .token);
+        const refresh = try keyring.lookup(ctx, latest.name, latest.user, .refresh);
+        if ((access != null and !std.mem.eql(u8, access.?, h.token orelse "")) or
+            (refresh != null and !std.mem.eql(u8, refresh.?, h.refresh_token.?)))
+            return ctx.fail("keyring login changed for {s}, retry the command", .{host.name});
     }
     const renewed = tokens orelse return ctx.fail("the login to {s} has expired; run `smith auth login --hostname {s}`", .{ host.name, host.name });
     latest.refresh_token = h.refresh_token;
