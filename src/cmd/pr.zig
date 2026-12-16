@@ -192,6 +192,7 @@ pub const command: cli.Command = .{
             .max_args = 1,
             .flags = &.{
                 .{ .long = "watch", .help = "Refresh until no check is pending" },
+                .{ .long = "fail-fast", .help = "Exit --watch on the first failure" },
                 .{ .long = "interval", .short = 'i', .value = "seconds", .help = "Refresh interval with --watch (default 10)" },
                 cli.json_flag,
                 cli.web_flag,
@@ -805,6 +806,13 @@ fn absoluteUrl(ctx: *Ctx, r: repo.Repo, url: ?[]const u8) ![]const u8 {
 }
 
 fn checks(ctx: *Ctx, args: *const cli.Args) !u8 {
+    const watch = args.has("watch");
+    const fail_fast = args.has("fail-fast");
+    if (watch and args.has("json")) return ctx.fail("cannot use --watch with --json", .{});
+    if (!watch and fail_fast) return ctx.fail("--fail-fast requires --watch", .{});
+    if (!watch and args.has("interval")) return ctx.fail("--interval requires --watch", .{});
+    const interval = try args.int("interval", 10);
+
     const r = try repo.resolve(ctx, args);
     var client = try r.client(ctx);
     const pr = (try find(ctx, &client, r, args.arg(0))).pr;
@@ -812,8 +820,6 @@ fn checks(ctx: *Ctx, args: *const cli.Args) !u8 {
         try ctx.openBrowser(try std.fmt.allocPrint(ctx.alloc, "{s}/checks", .{pr.html_url}));
         return 0;
     }
-    const interval = try args.int("interval", 10);
-    const watch = args.has("watch");
     const path = try r.path(ctx.alloc, "/commits/{s}/status", .{pr.head.sha});
     var first = true;
     const outer = ctx.alloc;
@@ -823,7 +829,7 @@ fn checks(ctx: *Ctx, args: *const cli.Args) !u8 {
         ctx.alloc = poll.allocator();
         defer ctx.alloc = outer;
         const v = try client.getValue(path);
-        if (args.has("json") and !watch) {
+        if (args.has("json")) {
             try api.printJson(ctx, v);
             return 0;
         }
@@ -856,7 +862,7 @@ fn checks(ctx: *Ctx, args: *const cli.Args) !u8 {
         }
         try table.write(ctx);
 
-        if (!watch or tally.pending == 0) {
+        if (!watch or tally.pending == 0 or (fail_fast and tally.failing > 0)) {
             if (tally.failing > 0) return 1;
             if (tally.pending > 0) return 8;
             return 0;
