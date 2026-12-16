@@ -73,7 +73,9 @@ state they update. The lock survives replacement of `hosts.zon`. Each refresh
 also locks `refresh-<hash>.lock`, keyed by the case-insensitive host and
 user. It holds only that account lock during the HTTP request. Before and
 after the exchange it takes the shared configuration lock and reloads the
-account, including keyring credentials. This preserves concurrent switches,
+account. Each write of keyring credentials stores a random
+`keyring_revision` in the account. Comparing revisions avoids another
+keyring lookup after the server rotates a token. This preserves concurrent switches,
 reuses a replacement token and prevents a stale refresh from undoing logout.
 
 ## Sources
