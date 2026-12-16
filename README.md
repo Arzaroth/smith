@@ -220,7 +220,8 @@ aliases live in `config.zon`.
 `~/.config/smith/` (or `$XDG_CONFIG_HOME/smith`, or `$SMITH_CONFIG_DIR`)
 holds `hosts.zon` (mode 0600: hosts and accounts, and tokens when there is no
 keyring) and `config.zon` (preferences and aliases). Concurrent commands
-use `hosts.zon.lock` to share a single token renewal.
+coordinate updates through `hosts.zon.lock` and share one token renewal
+per account through `refresh-<hash>.lock`.
 
 | Variable | Effect |
 |---|---|

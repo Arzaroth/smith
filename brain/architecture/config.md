@@ -69,10 +69,12 @@ The file is written to a temporary file with a random name, created
 exclusively with mode 0600 (a planted file or symlink makes the write fail
 rather than be followed), then renamed over `hosts.zon`. Writers take an
 exclusive lock on the separate `hosts.zon.lock` file before reading the
-state they update. The lock survives replacement of `hosts.zon`. A waiting
-refresh rechecks the same host and user, including keyring credentials,
-and reuses an already renewed token. Logout cannot be undone by a stale
-refresh.
+state they update. The lock survives replacement of `hosts.zon`. Each refresh
+also locks `refresh-<hash>.lock`, keyed by the case-insensitive host and
+user. It holds only that account lock during the HTTP request. Before and
+after the exchange it takes the shared configuration lock and reloads the
+account, including keyring credentials. This preserves concurrent switches,
+reuses a replacement token and prevents a stale refresh from undoing logout.
 
 ## Sources
 

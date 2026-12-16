@@ -18,7 +18,6 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 - `pr checks` rejects `--interval` without `--watch` and JSON output with
   `--watch`.
-
 - Source builds and `install.sh --dev` use Zig 0.17.1. The Arch source
   package accepts Zig 0.17.1 and later 0.17 patches.
 
