@@ -98,3 +98,8 @@ pub const release =
     \\"assets":[{"id":1,"name":"smith-linux.tar.gz","size":1536,"download_count":4,"browser_download_url":"BASE/attachments/1"},
     \\{"id":2,"name":"SHA256SUMS","size":64,"download_count":1,"browser_download_url":"BASE/attachments/2"}]}
 ;
+
+pub fn repeat(comptime s: []const u8, comptime n: usize) *const [s.len * n]u8 {
+    const bytes: [n][s.len]u8 = @splat(s[0..s.len].*);
+    return @ptrCast(&bytes);
+}

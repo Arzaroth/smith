@@ -355,7 +355,7 @@ fn account(ctx: *Ctx, cfg: config.Config, stored: config.Host, several: bool, pa
     if (show) {
         try ctx.out.print("  - Token: {s}\n", .{t});
     } else {
-        try ctx.out.print("  - Token: {s}{s}\n", .{ t[0..@min(4, t.len)], "*" ** 12 });
+        try ctx.out.print("  - Token: {s}{s}\n", .{ t[0..@min(4, t.len)], @as([12]u8, @splat('*')) });
     }
     return ok;
 }

@@ -34,7 +34,7 @@ test "api with fields on GET sends them as the query" {
 
 test "api --paginate joins the pages" {
     var h: Harness = undefined;
-    const page = "[" ++ ("{\"n\":1}," ** 49) ++ "{\"n\":1}]";
+    const page = "[" ++ (fx.repeat("{\"n\":1},", 49)) ++ "{\"n\":1}]";
     try h.init(&.{
         .{ .path = "/api/v1/repos/owner/repo/branches", .query = "page=1", .body = page },
         .{ .path = "/api/v1/repos/owner/repo/branches", .query = "page=2", .body = "[{\"n\":2}]" },

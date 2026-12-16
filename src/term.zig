@@ -514,5 +514,5 @@ test glob {
     try testing.expect(glob("*", ""));
     try testing.expect(glob("a*b*c", "axxbyyc"));
     try testing.expect(!glob("a*b*c", "axxbyy"));
-    try testing.expect(!glob("*a*a*a*a*a*a*a*a*a*a*a*a*b", "a" ** 64));
+    try testing.expect(!glob("*a*a*a*a*a*a*a*a*a*a*a*a*b", &@as([64]u8, @splat('a'))));
 }

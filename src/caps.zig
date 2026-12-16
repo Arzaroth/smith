@@ -79,7 +79,7 @@ pub fn discover(ctx: *Ctx, host: config.Host) !Caps {
 /// Whether the instance knows an OAuth client, told apart by the error its
 /// token endpoint gives a made-up code: `invalid_client` only for an unknown one.
 pub fn clientKnown(ctx: *Ctx, c: *api.Client, web: []const u8, id: []const u8) !bool {
-    const form = try std.fmt.allocPrint(ctx.alloc, "grant_type=authorization_code&client_id={s}&code=probe&code_verifier={s}&redirect_uri=http%3A%2F%2F127.0.0.1%2F", .{ id, "p" ** 43 });
+    const form = try std.fmt.allocPrint(ctx.alloc, "grant_type=authorization_code&client_id={s}&code=probe&code_verifier={s}&redirect_uri=http%3A%2F%2F127.0.0.1%2F", .{ id, @as([43]u8, @splat('p')) });
     const r = try c.raw(.POST, try std.fmt.allocPrint(ctx.alloc, "{s}/login/oauth/access_token", .{web}), .{
         .body = form,
         .content_type = "application/x-www-form-urlencoded",

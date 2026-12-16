@@ -176,11 +176,12 @@ test "nesting is capped" {
     defer arena.deinit();
     const a = arena.allocator();
     var diag: Diagnostic = .{};
-    const deep = try std.mem.concat(a, u8, &.{ "{{if .}}" ** 40, "{{end}}" ** 40 });
+    const repeat = @import("tests/fixtures.zig").repeat;
+    const deep = repeat("{{if .}}", 40) ++ repeat("{{end}}", 40);
     try testing.expectError(error.TemplateSyntax, Template.parse(a, deep, &diag));
     try testing.expectEqualStrings("template: 1:259: nested deeper than 32 levels", diag.message);
-    _ = try Template.parse(a, "{{if .}}" ** 30 ++ "{{end}}" ** 30, &diag);
-    try expectFail("{{len " ++ "(" ** 40 ++ "." ++ ")" ** 40 ++ "}}", "[]", "template: 1:39: nested deeper than 32 levels");
+    _ = try Template.parse(a, repeat("{{if .}}", 30) ++ repeat("{{end}}", 30), &diag);
+    try expectFail("{{len " ++ @as([40]u8, @splat('(')) ++ "." ++ @as([40]u8, @splat(')')) ++ "}}", "[]", "template: 1:39: nested deeper than 32 levels");
 }
 
 test "pipelines, parentheses and literals" {
