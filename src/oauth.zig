@@ -21,7 +21,15 @@ fn due(ctx: *const Ctx, host: config.Host) bool {
 fn currentAccount(ctx: *Ctx, cfg: config.Config, host: config.Host) !config.Host {
     const stored = cfg.account(host) orelse return ctx.fail("no longer logged in to {s}", .{host.name});
     if (!std.mem.eql(u8, stored.scheme, host.scheme)) return ctx.fail("login scheme changed for {s}, retry the command", .{host.name});
-    return config.withSecrets(ctx, stored);
+    return stored;
+}
+
+fn sameLogin(stored: config.Host, previous: config.Host) bool {
+    if (stored.keyring != previous.keyring or stored.expires_at != previous.expires_at or
+        !std.mem.eql(u8, stored.oauth_client_id orelse "", previous.oauth_client_id orelse "")) return false;
+    if (stored.keyring) return std.mem.eql(u8, stored.keyring_revision orelse "", previous.keyring_revision orelse "");
+    return std.mem.eql(u8, stored.refresh_token orelse "", previous.refresh_token orelse "") and
+        std.mem.eql(u8, stored.token orelse "", previous.token orelse "");
 }
 
 pub fn refreshIfDue(ctx: *Ctx, host: config.Host) !config.Host {
@@ -31,7 +39,7 @@ pub fn refreshIfDue(ctx: *Ctx, host: config.Host) !config.Host {
     const h = blk: {
         const lock = try config.lockHosts(ctx);
         defer lock.close(ctx.io);
-        break :blk try currentAccount(ctx, try config.load(ctx), host);
+        break :blk try config.withSecrets(ctx, try currentAccount(ctx, try config.load(ctx), host));
     };
     if (!due(ctx, h)) return h;
 
@@ -50,15 +58,14 @@ pub fn refreshIfDue(ctx: *Ctx, host: config.Host) !config.Host {
     defer lock.close(ctx.io);
     var cfg = try config.load(ctx);
     var latest = try currentAccount(ctx, cfg, h);
-    if (!std.mem.eql(u8, latest.refresh_token orelse "", h.refresh_token.?) or
-        !std.mem.eql(u8, latest.oauth_client_id orelse "", h.oauth_client_id.?) or
-        !std.mem.eql(u8, latest.token orelse "", h.token orelse "") or
-        latest.expires_at != h.expires_at)
-    {
-        if (latest.token != null and (latest.expires_at orelse std.math.maxInt(i64)) > ctx.now) return latest;
+    if (!sameLogin(latest, h)) {
+        const replacement = try config.withSecrets(ctx, latest);
+        if (replacement.token != null and (replacement.expires_at orelse std.math.maxInt(i64)) > ctx.now) return replacement;
         return ctx.fail("login changed for {s}, retry the command", .{host.name});
     }
-    apply(ctx, &latest, tokens orelse return ctx.fail("the login to {s} has expired; run `smith auth login --hostname {s}`", .{ host.name, host.name }));
+    const renewed = tokens orelse return ctx.fail("the login to {s} has expired; run `smith auth login --hostname {s}`", .{ host.name, host.name });
+    latest.refresh_token = h.refresh_token;
+    apply(ctx, &latest, renewed);
     try cfg.put(ctx.alloc, latest);
     try config.save(ctx, cfg);
     return latest;
