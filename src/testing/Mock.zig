@@ -22,6 +22,7 @@ pub const Route = struct {
     authorize_code: ?[]const u8 = null,
     /// How many times the route answers before it stops matching.
     times: ?u32 = null,
+    write_before_reply: ?Io.Dir.WriteFileOptions = null,
     /// Keeps the connection open for the next request, as real servers do; a
     /// client that then waits for a body the answer does not have is cut off
     /// after `idle_seconds`, which a test can notice from the time taken.
@@ -177,6 +178,7 @@ fn answer(m: *Mock, req: *std.http.Server.Request) !bool {
         if (route.query) |want| if (std.mem.indexOf(u8, query, want) == null) continue;
         if (route.times) |t| if (used.* >= t) continue;
         used.* += 1;
+        if (route.write_before_reply) |file| try Io.Dir.cwd().writeFile(m.io, file);
         if (route.raw) |bytes| {
             try req.server.out.writeAll(bytes);
             try req.server.out.flush();

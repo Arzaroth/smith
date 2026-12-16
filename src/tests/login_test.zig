@@ -481,3 +481,45 @@ test "a refresh the token endpoint fails for another reason is reported as such"
     try h.expectRun(1, &.{ "issue", "list", "-R", "owner/repo" });
     try h.expectErr("did not issue a token: database is down");
 }
+
+test "a stale browser login reuses the saved token and cannot undo a logout" {
+    var h: Harness = undefined;
+    try h.init(&.{.{ .method = .POST, .path = "/login/oauth/access_token", .body = "{\"access_token\":\"new\",\"expires_in\":3600,\"refresh_token\":\"rt-new\"}" }}, .{});
+    defer h.deinit();
+    try oauthConfig(&h, Harness.now - 1);
+    const stale = (try readConfig(&h)).hosts[0];
+    try h.expectRun(0, &.{ "auth", "token" });
+    try std.testing.expectEqualStrings("new\n", h.stdout());
+    const oauth = @import("../oauth.zig");
+    const fresh = try oauth.refreshIfDue(&h.ctx, stale);
+    try std.testing.expectEqualStrings("new", fresh.token.?);
+    try std.testing.expectEqualStrings("rt-new", fresh.refresh_token.?);
+    try h.expectRun(0, &.{ "auth", "logout" });
+    try std.testing.expectError(error.Reported, oauth.refreshIfDue(&h.ctx, stale));
+    try std.testing.expectEqual(@as(usize, 0), (try readConfig(&h)).hosts.len);
+    try std.testing.expectEqual(@as(usize, 1), h.mock.count(.POST, "/login/oauth/access_token"));
+}
+
+test "a rejected refresh rechecks the same account and auth status displays the winning token" {
+    var h: Harness = undefined;
+    var routes = [_]Mock.Route{
+        .{ .method = .POST, .path = "/login/oauth/access_token", .status = 400, .body = "{\"error\":\"invalid_grant\"}" },
+        .{ .path = "/api/v1/user", .body = fx.user },
+    };
+    try h.init(&routes, .{});
+    defer h.deinit();
+    try oauthConfig(&h, Harness.now - 1);
+    const updated = try std.fmt.allocPrint(h.arena.allocator(),
+        \\.{{ .hosts = .{{
+        \\  .{{ .name = "{s}", .scheme = "http", .user = "other", .token = "unrelated" }},
+        \\  .{{ .name = "{s}", .scheme = "http", .active = false, .token = "winner", .refresh_token = "rotated", .expires_at = {d}, .oauth_client_id = "cid" }},
+        \\}} }}
+    , .{ try host(&h), try host(&h), Harness.now + 3600 });
+    routes[0].write_before_reply = .{ .sub_path = try h.path("config/hosts.zon"), .data = updated };
+    try h.expectRun(0, &.{ "auth", "status", "--show-token" });
+    try h.expectOut("Token: winner");
+    try std.testing.expectEqualStrings("token winner", h.mock.requests.items[1].authorization.?);
+    const cfg = try readConfig(&h);
+    try std.testing.expectEqualStrings("unrelated", cfg.hosts[0].token.?);
+    try std.testing.expect(!cfg.hosts[1].active);
+}
