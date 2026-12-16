@@ -65,9 +65,8 @@ the Secret Service keyring were exercised on git.arzaroth.com on 2026-09-29; the
 - **`pr checks` flags against gh**: `--watch` with `--json` prints the table
   where gh refuses the pair, `--interval` without `--watch` is accepted
   where gh refuses it, and there is no `--fail-fast`.
-- **`mise run coverage` with `-p`** reads `zig-out/coverage` whatever the
-  prefix, and the keychain backend (`security`) is never run by a test: it
-  is found on smith's `PATH` and would be the developer's real keychain.
+- **The keychain backend** (`security`) is never run by a test. It is
+  found on smith's `PATH` and would be the developer's real keychain.
 - **`--template` leftovers**: `define`/`template`/`block`, gh's `regexMatch`
   (needs a regex engine), `html`/`js`/`urlquery`; tables are not cut to the
   terminal width. `truncate` and `tablerow` count codepoints where gh counts

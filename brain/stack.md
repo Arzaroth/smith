@@ -30,7 +30,8 @@
   targets it builds only theirs, and the source tarball with `--source`),
   `arch` (`mise-tasks/arch`, on Arch as a regular user after `dist`:
   `smith-cli-bin` for x86_64 and aarch64 from the musl archives, `smith-cli`
-  from the source tarball when the system's Zig is the pinned minor, and
+  from source when pacman's Zig and the compiler on PATH meet the
+  PKGBUILD bounds, and
   `smith-<version>-pkgbuild.tar.gz` with both rendered PKGBUILDs),
   `aur <x.y.z>` (`mise-tasks/aur`: renders
   `packaging/arch/{smith-cli,smith-cli-bin}/PKGBUILD.in` and their
@@ -38,7 +39,7 @@
   local `SHA256SUMS` with `--sums`), `coverage` (`mise-tasks/coverage`:
   `zig build coverage` runs the tests under kcov, which must be installed,
   and it prints the files below 100% and the total; the HTML report lands in
-  `zig-out/coverage`).
+  `zig-out/coverage` or `<prefix>/coverage` with `-p` or `--prefix`).
 - **CI**: `.github/workflows/ci.yml` runs the gate on Forgejo Actions and,
   through the mirror, on GitHub Actions, where it also runs the tests on
   arm64 Linux, Apple silicon and Intel macOS, and x64 and arm64 Windows
