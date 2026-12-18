@@ -6,12 +6,15 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.10.1] - 2026-12-18
-
 ### Security
 
 - Apple Developer ID signing and notarization for the Intel and Apple silicon
   macOS release binaries.
+
+## [0.10.1] - 2026-12-18
+
+- Tagged but never published. The Mac signing runner could not find the
+  Developer ID identity in its keychain search list.
 
 ## [0.10.0] - 2026-12-16
 
