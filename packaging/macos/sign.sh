@@ -30,7 +30,12 @@ if [[ "$PUBLISH" == true ]]; then
   security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
   identity="$(security find-identity -v -p codesigning "$keychain" | awk '/"Developer ID Application: / {print $2}')"
   [[ "$identity" =~ ^[A-Fa-f0-9]{40}$ ]] || { echo "Expected one Developer ID Application identity" >&2; exit 1; }
-  sign=(--sign "$identity" --keychain "$keychain" --timestamp)
+  search=("$keychain")
+  while IFS= read -r path; do
+    if [[ -n "$path" && "$path" != "$keychain" ]]; then search+=("$path"); fi
+  done < <(security list-keychains -d user | sed 's/^[[:space:]]*"//;s/"$//')
+  security list-keychains -d user -s "${search[@]}"
+  sign=(--sign "$identity" --timestamp)
 fi
 
 version="$(sed -n 's/^    \.version = "\([^"]*\)",$/\1/p' build.zig.zon)"
