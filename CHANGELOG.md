@@ -6,6 +6,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-18
+
 ### Security
 
 - Apple Developer ID signing and notarization for the Intel and Apple silicon
