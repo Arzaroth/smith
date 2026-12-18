@@ -34,6 +34,17 @@ before it.
 
 ## 3. Cut it
 
+Before tagging, check `gh secret list -R Arzaroth/smith --env macos-signing`.
+The GitHub environment must allow release tags (`v*`) only. It needs all five
+secrets below. Keep the signing key and API key outside the checkout.
+
+- `SMITH_APPLE_P12` holds the base64-encoded Developer ID Application identity
+  including its private key. `SMITH_APPLE_P12_PASSWORD` unlocks the export.
+- `SMITH_APPLE_API_KEY` holds the original multiline App Store Connect team
+  key (.p8). `SMITH_APPLE_KEY_ID` and `SMITH_APPLE_ISSUER_ID` identify it.
+  The issuer ID is the App Store Connect UUID, distinct from the Apple team ID.
+
+
 ```bash
 mise run release <x.y.z> --dry-run   # preview the changelog section
 mise run release <x.y.z>             # the real thing
@@ -63,4 +74,8 @@ uncommitted: `git checkout -- CHANGELOG.md build.zig.zon`, fix the cause, re-run
 - If signing fails, check the `SMITH_GPG_KEY` and `SMITH_GPG_PASSPHRASE`
   secrets against `~/.config/smith/release-signing.*`. Branch dry runs never
   get the key, so the tag run is the first to sign. A failed run can be
-  re-dispatched with the tag: it replaces its own draft.
+  re-dispatched from the same tag with
+  `gh workflow run release.yml -R Arzaroth/smith --ref vX.Y.Z -f tag=vX.Y.Z`.
+  It replaces its own draft. For an Apple failure, inspect the **macos** job
+  for the submission ID and issues. Both **verify-macos** jobs check the
+  installed binary's signature and online ticket before publication.

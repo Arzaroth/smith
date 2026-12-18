@@ -13,7 +13,7 @@
   gate: `zig fmt --check`, `shellcheck mise-tasks/*`,
   `mise-tasks/installer-check` (shellcheck of `install.sh`, its Zig
   version against `.mise.toml`'s, and an offline run of it),
-  `mise-tasks/packaging-check` (shellcheck of the PKGBUILD templates,
+  `mise-tasks/packaging-check` (shellcheck of the Mac signing scripts and PKGBUILD templates,
   `smith-cli`'s `zig` bounds against the version `.mise.toml` pins,
   and a package changelog entry for every release in `CHANGELOG.md`),
   tests,
@@ -57,6 +57,17 @@
     elsewhere, `mise run dist <target>` (x86_64 Linux adds the source
     tarball), and the binary's `--version` against `build.zig.zon` (and the
     tag, when publishing).
+  - **macos** runs on a separate Mac after the builds. The two Mac inputs
+    use `unsigned-*` artifact names so only the repackaged `dist-macos`
+    reaches **checksums**. `packaging/macos/sign.sh` signs both executables
+    with the hardened runtime and identifier `com.arzaroth.smith`. A branch
+    dry run uses ad hoc signatures in the empty `macos-dry-run` environment.
+    On a release the `macos-signing` environment only allows `v*` tags.
+    A temporary keychain holds the Developer ID Application identity.
+    One ZIP goes to Apple for both architectures. Only an accepted submission
+    allows the original archive layout to be rebuilt. The ZIP stays private.
+    `bash packaging/macos/test.sh` runs offline with stub Apple tools on the
+    Linux release runner, covering rejection, missing credentials and cleanup.
   - **windows**: the tests, then a per-user x64 MSI
     (`packaging/windows/smith.wxs`, WiX 5) from the zip x86_64 Linux
     cross-built, installing into `%LOCALAPPDATA%\Programs\smith` and
@@ -79,7 +90,8 @@
     --verify`), the `.deb` on Debian 12, the `.rpm` on Fedora (`rpm -V`),
     the Arch package (`pacman -Qkk`), and `install.sh` against the files as
     a `file://` release. **verify-macos** (both): `install.sh` the same
-    way. **verify-windows** (x64, arm64): `install.ps1`
+    way, then verify the Developer ID signature and online ticket on releases.
+    **verify-windows** (x64, arm64): `install.ps1`
     against the files, and the MSI installed, its version and `PATH` entry
     checked, and uninstalled. Both
     install the x64 build: Zig 0.16.0's optimized aarch64 Windows builds
@@ -87,8 +99,8 @@
   - **release**: notes from `CHANGELOG.md`; a GitHub draft with every file
     (`--verify-tag`, replacing a draft a failed run left), then published,
     as latest only when no published release has a higher version. A
-    dispatch builds `refs/tags/<tag>`, so a branch of the same name cannot
-    stand in for it; a branch dry run checks out the commit that started
+    dispatch requires the workflow ref and input to name the same release tag.
+    A branch dry run checks out the commit that started
     it in every job, so a push during the run cannot mix two versions. Nothing is published on Forgejo
     ([decision](decisions.md#releases-on-github-only-2026-10-16)).
   `actions/checkout` is pinned to a commit that GitHub and Forgejo's action

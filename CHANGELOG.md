@@ -6,6 +6,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- Apple Developer ID signing and notarization for the Intel and Apple silicon
+  macOS release binaries.
+
 ## [0.10.0] - 2026-12-16
 
 ### Added

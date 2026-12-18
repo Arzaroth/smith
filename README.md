@@ -41,6 +41,19 @@ Forgejo repository keeps the ones up to 0.8.0. Other systems (FreeBSD,
 binary; `smith auth logout` first removes its tokens from the keyring, and
 `~/.config/smith` holds its settings.
 
+### macOS
+
+Starting with the release after 0.10.0, both Mac archives include a Developer ID
+signed and notarized `smith`. The install command stays the same. Standalone
+executables cannot carry a stapled ticket, so Gatekeeper may need to reach
+Apple on first launch. To check the installed release online, run
+
+```sh
+codesign --verify --strict --check-notarization -R '=identifier "com.arzaroth.smith" and notarized' "$(command -v smith)"
+```
+
+Local builds, including `--dev`, do not go through Apple's notary service.
+
 ### Windows
 
 On Windows 10 and 11 (x64, and arm64 through x64 emulation), in PowerShell:
