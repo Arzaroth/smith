@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing tag to build and release (e.g. v0.9.0)"
+        description: "Existing release tag (select the same tag as the workflow ref)"
         required: true
 
 permissions:
@@ -56,6 +56,14 @@ jobs:
         with:
           ref: ${{ env.REF }}
           persist-credentials: false
+
+      - name: Require the release tag as the workflow ref
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          if [[ "$GITHUB_REF" != "$REF" || "$REF" != refs/tags/v* ]]; then
+            echo "::error::Run this workflow from the requested release tag"
+            exit 1
+          fi
 
       - name: mise
         run: |
@@ -98,8 +106,41 @@ jobs:
       - name: Upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: dist-${{ matrix.target }}
+          name: ${{ runner.os == 'macOS' && 'unsigned' || 'dist' }}-${{ matrix.target }}
           path: dist/*
+          if-no-files-found: error
+
+  macos:
+    needs: build
+    runs-on: macos-latest
+    environment:
+      name: ${{ startsWith(github.ref, 'refs/tags/v') && 'macos-signing' || 'macos-dry-run' }}
+      deployment: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ env.REF }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: unsigned-*-macos
+          path: input
+          merge-multiple: true
+
+      - name: Sign both binaries and notarize releases
+        env:
+          SMITH_APPLE_P12: ${{ secrets.SMITH_APPLE_P12 }}
+          SMITH_APPLE_P12_PASSWORD: ${{ secrets.SMITH_APPLE_P12_PASSWORD }}
+          SMITH_APPLE_API_KEY: ${{ secrets.SMITH_APPLE_API_KEY }}
+          SMITH_APPLE_KEY_ID: ${{ secrets.SMITH_APPLE_KEY_ID }}
+          SMITH_APPLE_ISSUER_ID: ${{ secrets.SMITH_APPLE_ISSUER_ID }}
+        run: bash packaging/macos/sign.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-macos
+          path: dist/*.tar.gz
           if-no-files-found: error
 
   arch:
@@ -186,7 +227,7 @@ jobs:
           if-no-files-found: error
 
   checksums:
-    needs: [build, arch, windows]
+    needs: [build, arch, windows, macos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -393,6 +434,13 @@ jobs:
           cp dist/* "$forge/releases/download/v$version/"
           SMITH_INSTALL_URL="file://$forge" sh install.sh --version "$version" --dir "$RUNNER_TEMP/bin"
           [[ "$("$RUNNER_TEMP/bin/smith" --version)" == "smith $version" ]]
+
+      - name: Verify the installed Developer ID signature and online ticket
+        if: env.PUBLISH == 'true'
+        run: |
+          codesign --verify --strict --verbose=2 --check-notarization \
+            -R '=anchor apple generic and identifier "com.arzaroth.smith" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and notarized' \
+            "$RUNNER_TEMP/bin/smith"
 
   verify-windows:
     needs: checksums
