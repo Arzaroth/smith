@@ -88,6 +88,10 @@ jobs:
         if: matrix.gate
         run: mise run check
 
+      - name: Test Mac signing and notarization failure paths
+        if: matrix.gate
+        run: bash packaging/macos/test.sh
+
       - name: Test
         if: ${{ !matrix.gate }}
         run: mise exec -- zig build test
