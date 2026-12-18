@@ -17,6 +17,7 @@ case "$1" in
     [[ "$*" == *'--identifier com.arzaroth.smith --options runtime'* ]]
     if [[ "$PUBLISH" == true ]]; then
       [[ "$*" == *'--timestamp '* && "$3" != - ]]
+      cmp -s active-keychain first-in-search-list || { echo "no identity found" >&2; exit 1; }
     else
       [[ "$3" == - ]]
     fi
@@ -31,9 +32,20 @@ cat >bin/security <<'STUB'
 set -eu
 [[ "$PUBLISH" == true ]]
 case "$1" in
-  create-keychain) touch "${!#}" ;;
+  create-keychain)
+    touch "${!#}"
+    echo "${!#}" >active-keychain
+    ;;
+  list-keychains)
+    if [[ "$#" == 3 ]]; then
+      echo '    "/existing keychain"'
+    else
+      [[ "$4" == -s && "$6" == "/existing keychain" ]]
+      echo "$5" >first-in-search-list
+    fi
+    ;;
   find-identity) printf '1) %040d "Developer ID Application: Example"\n' 1 ;;
-  delete-keychain) touch cleaned ;;
+  delete-keychain) rm -f first-in-search-list; touch cleaned ;;
 esac
 STUB
 cat >bin/base64 <<'STUB'
@@ -85,7 +97,7 @@ if sign 2>/dev/null; then exit 1; fi
 grep -q SMITH_APPLE_P12 log
 export SMITH_APPLE_P12=test VERDICT=Invalid
 if sign 2>/dev/null; then exit 1; fi
-grep -q Invalid log
+grep -q Invalid log || { cat log >&2; exit 1; }
 [[ ! -e dist && -e cleaned && -z "$(ls -A tmp)" ]]
 export VERDICT=Accepted
 sign
