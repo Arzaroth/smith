@@ -43,7 +43,7 @@ binary; `smith auth logout` first removes its tokens from the keyring, and
 
 ### macOS
 
-Starting with the release after 0.10.0, both Mac archives include a Developer ID
+Starting with 0.10.1, both Mac archives include a Developer ID
 signed and notarized `smith`. The install command stays the same. Standalone
 executables cannot carry a stapled ticket, so Gatekeeper may need to reach
 Apple on first launch. To check the installed release online, run
