@@ -51,7 +51,11 @@ fn runRoot(ctx: *Ctx, args: *const cli.Args) !u8 {
 
 /// Runs one invocation (`argv` without the program name) and returns the exit code.
 pub fn run(ctx: *Ctx, argv: []const []const u8) u8 {
-    const code: u8 = dispatch(ctx, argv) catch |e| switch (e) {
+    return finish(ctx, dispatch(ctx, argv));
+}
+
+fn finish(ctx: *Ctx, result: anyerror!u8) u8 {
+    const code: u8 = result catch |e| switch (e) {
         error.Reported => 1,
         error.AuthRequired => 4,
         error.Usage => 1,
@@ -90,7 +94,11 @@ fn dispatch(ctx: *Ctx, argv_in: []const []const u8) !u8 {
             if (argv.len == 0) return ctx.fail("alias {s} expands to nothing", .{argv_in[0]});
         }
     }
-    const r = try cli.resolve(ctx.alloc, &root, argv);
+    return execute(ctx, &root, argv);
+}
+
+fn execute(ctx: *Ctx, tree: *const cli.Command, argv: []const []const u8) !u8 {
+    const r = try cli.resolve(ctx.alloc, tree, argv);
     const cmd = r.path[r.path.len - 1];
     const help_path = try helpPath(ctx, r.path);
 

@@ -480,20 +480,9 @@ fn helperKey(ctx: *Ctx, h: config.Host) ![]const u8 {
     return std.fmt.allocPrint(ctx.alloc, "credential.{s}.helper", .{try h.webBase(ctx.alloc)});
 }
 
-/// The helper git runs: smith by the name `PATH` finds it under when that
-/// is this binary (a symlink a package manager keeps across upgrades), else
-/// the binary's own path.
+/// The helper git runs.
 fn helperCommand(ctx: *Ctx) ![]const u8 {
-    const exe = std.process.executablePathAlloc(ctx.io, ctx.alloc) catch |e| return ctx.fail("cannot find smith's own path: {t}", .{e});
-    const cwd = std.Io.Dir.cwd();
-    var dirs = std.mem.tokenizeScalar(u8, ctx.getenv("PATH") orelse "", std.fs.path.delimiter);
-    const chosen = while (dirs.next()) |dir| {
-        if (!std.fs.path.isAbsolute(dir)) continue;
-        const candidate = try std.fs.path.join(ctx.alloc, &.{ dir, if (platform.windows) "smith.exe" else "smith" });
-        const real = cwd.realPathFileAlloc(ctx.io, candidate, ctx.alloc) catch continue;
-        if (std.mem.eql(u8, real, exe)) break candidate;
-    } else exe;
-    return std.fmt.allocPrint(ctx.alloc, "!{s} auth git-credential", .{try shellQuote(ctx.alloc, chosen)});
+    return std.fmt.allocPrint(ctx.alloc, "!{s} auth git-credential", .{try shellQuote(ctx.alloc, try ctx.ownPath())});
 }
 
 fn configureGit(ctx: *Ctx, h: config.Host, helper: []const u8) !void {

@@ -160,6 +160,21 @@ fn resolve(ctx: *const Ctx, argv: []const []const u8) ![]const []const u8 {
     return out;
 }
 
+/// Where to find smith later: the name `PATH` finds it under when that is
+/// this binary (a symlink a package manager keeps across upgrades), else the
+/// binary's own path.
+pub fn ownPath(ctx: *const Ctx) ![]const u8 {
+    const exe = std.process.executablePathAlloc(ctx.io, ctx.alloc) catch |e| return ctx.fail("cannot find smith's own path: {t}", .{e});
+    var dirs = std.mem.tokenizeScalar(u8, ctx.getenv("PATH") orelse "", std.fs.path.delimiter);
+    while (dirs.next()) |dir| {
+        if (!std.fs.path.isAbsolute(dir)) continue;
+        const candidate = try std.fs.path.join(ctx.alloc, &.{ dir, if (platform.windows) "smith.exe" else "smith" });
+        const real = Io.Dir.cwd().realPathFileAlloc(ctx.io, candidate, ctx.alloc) catch continue;
+        if (std.mem.eql(u8, real, exe)) return candidate;
+    }
+    return exe;
+}
+
 /// Whether the first word of a shell command names a program that exists.
 pub fn onPath(ctx: *const Ctx, command: []const u8) bool {
     const program = (platform.words(ctx.alloc, command) catch return false);
