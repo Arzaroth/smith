@@ -18,7 +18,7 @@ const Invocation = surface.Invocation;
 const Field = shape.Field;
 
 pub const answers = [_]Tool.Answer{
-    .{ .path = "issue list", .takes = &(common.in_repo ++ [_][]const u8{ "assignee", "author", "kind", "label", "mention", "mentions", "milestone", "no-assignee", "search", "state", "web" }), .run = issueList },
+    .{ .path = "issue list", .takes = &(common.in_repo ++ [_][]const u8{ "assignee", "author", "kind", "label", "mention", "mentions", "milestone", "no-assignee", "search", "since", "state", "until", "web" }), .run = issueList },
     .{ .path = "issue view", .takes = &(common.view_flags ++ [_][]const u8{"comments"}), .run = issueView },
     .{ .path = "pr list", .takes = &(common.in_repo ++ [_][]const u8{ "assignee", "author", "base", "draft", "head", "label", "milestone", "no-assignee", "search", "sort", "state", "web" }), .run = pullList },
     .{ .path = "pr view", .takes = &(common.view_flags ++ [_][]const u8{"comments"}), .run = pullView },
@@ -32,7 +32,7 @@ pub const answers = [_]Tool.Answer{
     .{ .path = "org list", .takes = &(common.page_flags ++ [_][]const u8{ "all", "username" }), .run = orgList },
     .{ .path = "ssh-key list", .takes = &common.page_flags, .run = sshKeyList },
     .{ .path = "gpg-key list", .takes = &common.page_flags, .run = gpgKeyList },
-    .{ .path = "notification list", .takes = &(common.page_flags ++ [_][]const u8{ "status", "type", "this-repo" }), .run = notificationList },
+    .{ .path = "notification list", .takes = &(common.page_flags ++ [_][]const u8{ "since", "status", "this-repo", "type", "until" }), .run = notificationList },
     .{ .path = "search repo", .takes = &(common.page_flags ++ [_][]const u8{ "archived", "order", "owner", "private", "sort", "topic", "type" }), .run = searchRepos },
     .{ .path = "secret list", .takes = &(common.in_repo ++ [_][]const u8{"org"}), .run = secretList },
     .{ .path = "variable list", .takes = &(common.in_repo ++ [_][]const u8{ "org", "account" }), .run = variableList },
@@ -48,6 +48,7 @@ const Unassigned = struct {
 fn issueList(ctx: *Ctx, inv: *const Invocation) !u8 {
     const p = try common.Printer.init(ctx, inv);
     const state = try common.choice(ctx, inv, "state", &.{ "open", "closed", "all" });
+    const range = try common.range(ctx, inv);
     const kind = try common.choice(ctx, inv, "kind", &.{ "issues", "pulls", "all" });
     if (inv.given("assignee") and inv.on("no-assignee")) return common.usage(ctx, "--assignee cannot be combined with --no-assignee", .{});
     if (inv.given("mention") and inv.given("mentions")) return common.usage(ctx, "--mention and --mentions are the same flag; pass one", .{});
@@ -61,6 +62,8 @@ fn issueList(ctx: *Ctx, inv: *const Invocation) !u8 {
         const values = try common.listed(ctx, inv, pair[0]);
         if (values.len > 0) try q.add(pair[1], try std.mem.join(ctx.alloc, ",", values));
     }
+    try q.add("since", range.since);
+    try q.add("before", range.until);
     try q.add("created_by", try common.person(ctx, &t.client, inv.get("author")));
     try q.add("assigned_by", try common.person(ctx, &t.client, inv.get("assignee")));
     try q.add("mentioned_by", try common.person(ctx, &t.client, inv.get("mention") orelse inv.get("mentions")));
@@ -479,6 +482,7 @@ fn gpgKeyList(ctx: *Ctx, inv: *const Invocation) !u8 {
 
 fn notificationList(ctx: *Ctx, inv: *const Invocation) !u8 {
     const p = try common.Printer.init(ctx, inv);
+    const range = try common.range(ctx, inv);
     const given = try common.listed(ctx, inv, "status");
     const statuses: []const []const u8 = if (given.len > 0) given else &.{ "unread", "pinned" };
     for (statuses) |s| if (!surface.contains(&.{ "unread", "read", "pinned" }, s)) return common.usage(ctx, "--status takes unread, read, pinned, not \"{s}\"", .{s});
@@ -494,6 +498,8 @@ fn notificationList(ctx: *Ctx, inv: *const Invocation) !u8 {
         client = try target.server(ctx, inv);
         q = try .init(ctx, "/notifications", .{});
     }
+    try q.add("since", range.since);
+    try q.add("before", range.until);
     for (statuses) |s| try q.add("status-types", s);
     for (types) |s| try q.add("subject-type", s);
     const items = try ctx.alloc.dupe(json.Value, try p.fetch(&client, q.path.items, null));
@@ -530,8 +536,10 @@ fn searchRepos(ctx: *Ctx, inv: *const Invocation) !u8 {
         const user = try client.getValue("/user");
         try q.add("priority_owner_id", try std.fmt.allocPrint(ctx.alloc, "{d}", .{shape.int(user, "id")}));
     }
-    const upto = std.math.mul(u32, p.limit, p.page) catch return common.usage(ctx, "--page is too large", .{});
-    return p.list(p.window(try client.listValues(q.path.items, upto, "data")), shapes.repository_fields, &.{ "full_name", "description", "updated_at" });
+    const upto = (std.math.mul(u32, p.limit, p.page) catch return common.usage(ctx, "--page is too large", .{})) + 1;
+    const found = try client.listValues(q.path.items, upto, "data");
+    try p.hint(found.len);
+    return p.list(p.window(found), shapes.repository_fields, &.{ "full_name", "description", "updated_at" });
 }
 
 const Scope = struct { client: api.Client, path: []const u8 };

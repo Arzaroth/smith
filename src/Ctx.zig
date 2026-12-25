@@ -32,6 +32,12 @@ stdin_data: ?[]const u8 = null,
 stdin_reader: ?*Io.File.Reader = null,
 /// `--jq` and `--template`, applied by `api.printJson`.
 jq: ?[]const u8 = null,
+/// Records writes instead of sending them.
+dry_run: ?*@import("api.zig").DryRun = null,
+/// Acts as this user, for a server administrator's token.
+sudo: ?[]const u8 = null,
+/// Prints every request to standard error.
+debug: bool = false,
 template: ?[]const u8 = null,
 /// Preferences from config.zon (`smith config`).
 editor: ?[]const u8 = null,

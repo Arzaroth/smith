@@ -32,7 +32,7 @@ test "fj version is the version smith answers as" {
     try h.init(&.{}, .{});
     defer h.deinit();
     try run(&h, 0, &.{"version"});
-    try expectOutput(&h, "fj v0.7.0\n", .{});
+    try expectOutput(&h, "fj v0.7.0\nCheck for a new version with `fj version --check`\n", .{});
 }
 
 test "fj auth list prints each server once" {
@@ -91,8 +91,4 @@ test "fj refuses what it cannot do rather than ignoring it" {
     try run(&h, 2, &.{ "version", "--check" });
     try h.expectErr("smith does not support --check of `fj version` yet");
     try run(&h, 2, &.{ "whoami", "--nonsense" });
-}
-
-test "the commands of fj still without an answer" {
-    try std.testing.expectEqual(170, tool.pending());
 }

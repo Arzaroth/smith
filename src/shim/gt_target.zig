@@ -106,6 +106,7 @@ pub fn server(ctx: *Ctx, inv: *const Invocation) !api.Client {
 
 /// The user the client acts as.
 pub fn me(ctx: *Ctx, client: *api.Client) ![]const u8 {
+    if (ctx.sudo) |user| return user;
     if (client.host.user) |u| return u;
     const user = try client.getValue("/user");
     const name = if (user == .object) user.object.get("login") orelse .null else .null;
@@ -140,6 +141,19 @@ pub fn repository(ctx: *Ctx, inv: *const Invocation, selected: ?[]const u8) !Pla
     };
     const client = try api.Client.init(ctx, try requireAt(ctx, inv, at));
     return .{ .client = client, .repo = .{ .host = client.host, .owner = spec.owner, .name = spec.name } };
+}
+
+/// The repository a command without a selection would act on, if there is one.
+pub fn current(ctx: *Ctx, inv: *const Invocation) !?[]const u8 {
+    if (!inv.given("remote")) if (ctx.getenv("GITEA_CLI_REPO")) |r| if (r.len > 0) return r;
+    var quiet: std.Io.Writer.Discarding = .init(&.{});
+    const err = ctx.err;
+    ctx.err = &quiet.writer;
+    defer ctx.err = err;
+    return discover(ctx, inv) catch |e| switch (e) {
+        error.OutOfMemory => return e,
+        else => null,
+    };
 }
 
 fn invalid(ctx: *Ctx, raw: []const u8) error{Usage} {

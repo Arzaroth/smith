@@ -6,6 +6,7 @@ const Ctx = @import("../Ctx.zig");
 const api = @import("../api.zig");
 const term = @import("../term.zig");
 const output = @import("output.zig");
+const repo = @import("../repo.zig");
 const shape = @import("shape.zig");
 const surface = @import("surface.zig");
 const target = @import("gt_target.zig");
@@ -15,6 +16,7 @@ const Field = shape.Field;
 pub const page_flags = output.flags ++ [_][]const u8{ "limit", "page", "host", "user" };
 pub const repo_flags = [_][]const u8{ "repo", "remote" };
 pub const in_repo = page_flags ++ repo_flags;
+pub const write_flags = output.flags ++ repo_flags ++ [_][]const u8{ "host", "user" };
 pub const view_flags = output.flags ++ repo_flags ++ [_][]const u8{ "host", "user", "web" };
 
 pub fn usage(ctx: *Ctx, comptime fmt: []const u8, args: anytype) error{Usage} {
@@ -94,9 +96,15 @@ pub const Printer = struct {
 
     /// The page asked for of the items `keep` accepts, or of all without it.
     pub fn fetch(p: *const Printer, client: *api.Client, path: []const u8, keep: anytype) ![]const json.Value {
-        const upto = std.math.mul(u32, p.limit, p.page) catch return &.{};
+        const upto = (std.math.mul(u32, p.limit, p.page) catch return &.{}) + 1;
         const found = if (@TypeOf(keep) == @TypeOf(null)) try client.listValues(path, upto, null) else try client.listMatching(path, upto, null, keep);
-        return window(p, found);
+        try p.hint(found.len);
+        return p.window(found);
+    }
+
+    /// Says that more than this page was found, so that a script can tell.
+    pub fn hint(p: *const Printer, found: usize) !void {
+        if (found > @as(usize, p.limit) * p.page) try p.ctx.err.print("more results available; use --page {d}\n", .{p.page + 1});
     }
 
     pub fn window(p: *const Printer, all: []const json.Value) []const json.Value {
@@ -172,11 +180,17 @@ pub fn person(ctx: *Ctx, client: *api.Client, name: ?[]const u8) !?[]const u8 {
 
 pub const Reference = struct { repo: ?[]const u8 = null, number: u64 };
 
-/// `<number>`, `#<number>` or the URL of an issue or pull request.
+/// `<number>`, `#<number>`, `OWNER/REPO#<number>` or the URL of an issue or
+/// pull request.
 pub fn reference(arg: []const u8) ?Reference {
     const bare = if (std.mem.startsWith(u8, arg, "#")) arg[1..] else arg;
     if (std.fmt.parseInt(u64, bare, 10)) |n| return if (n > 0) .{ .number = n } else null else |_| {}
-    if (std.mem.indexOf(u8, arg, "://") == null) return null;
+    if (std.mem.indexOf(u8, arg, "://") == null) {
+        const hash = std.mem.indexOfScalar(u8, arg, '#') orelse return null;
+        if (std.mem.indexOfScalar(u8, arg[0..hash], '/') == null) return null;
+        const n = std.fmt.parseInt(u64, arg[hash + 1 ..], 10) catch return null;
+        return if (n > 0) .{ .repo = arg[0..hash], .number = n } else null;
+    }
     const url = arg[0 .. std.mem.indexOfAny(u8, arg, "?#") orelse arg.len];
     for ([_][]const u8{ "/issues/", "/pulls/" }) |kind| {
         const i = std.mem.lastIndexOf(u8, url, kind) orelse continue;
@@ -185,4 +199,220 @@ pub fn reference(arg: []const u8) ?Reference {
         return .{ .repo = url[0..i], .number = n };
     }
     return null;
+}
+
+/// Feedback on a terminal; a pipe gets none, as with gt.
+pub fn done(ctx: *Ctx, inv: *const Invocation, comptime fmt: []const u8, args: anytype) !void {
+    if (!ctx.stdout_tty or inv.given("json") or ctx.dry_run != null) return;
+    try ctx.err.print("✓ " ++ fmt ++ "\n", args);
+}
+
+pub fn warn(ctx: *Ctx, comptime fmt: []const u8, args: anytype) !void {
+    try ctx.err.print("! " ++ fmt ++ "\n", args);
+}
+
+/// Asks before something is lost. `question` ends in a question mark. A no
+/// is exit code 3, and no terminal to ask on is a usage error.
+pub fn confirm(ctx: *Ctx, inv: *const Invocation, comptime fmt: []const u8, args: anytype) !void {
+    if (inv.on("yes")) return;
+    const question = try std.fmt.allocPrint(ctx.alloc, fmt, args);
+    if (!ctx.interactive()) return usage(ctx, "confirmation required to {c}{s}; rerun with --yes", .{ std.ascii.toLower(question[0]), std.mem.trimEnd(u8, question[1..], "?") });
+    if (!try ctx.confirm(question, false)) return error.Canceled;
+}
+
+/// `--body` or `--body-file` and flags like them; null when neither is given.
+pub fn written(ctx: *Ctx, inv: *const Invocation, comptime flag: []const u8, comptime file_flag: []const u8) !?[]const u8 {
+    if (inv.given(flag) and inv.given(file_flag)) return usage(ctx, "--" ++ flag ++ " cannot be combined with --" ++ file_flag, .{});
+    if (inv.get(flag)) |s| return s;
+    const path = inv.get(file_flag) orelse return null;
+    if (path.len == 0) return usage(ctx, "--" ++ file_flag ++ " must name a file or -", .{});
+    return try readInput(ctx, path);
+}
+
+/// A file's contents, or standard input for `-`.
+pub fn readInput(ctx: *Ctx, path: []const u8) ![]const u8 {
+    if (std.mem.eql(u8, path, "-")) return ctx.readStdin();
+    return std.Io.Dir.cwd().readFileAlloc(ctx.io, try inCwd(ctx, path), ctx.alloc, .limited(64 << 20)) catch |e| ctx.fail("cannot read {s}: {t}", .{ path, e });
+}
+
+/// Paths in arguments are relative to `--cwd`, like the clone.
+pub fn inCwd(ctx: *Ctx, path: []const u8) ![]const u8 {
+    const dir = ctx.cwd orelse return path;
+    return if (std.fs.path.isAbsolute(path)) path else std.fs.path.join(ctx.alloc, &.{ dir, path });
+}
+
+/// Credentials from a file lose one trailing line ending.
+pub fn secret(ctx: *Ctx, inv: *const Invocation, comptime flag: []const u8, comptime file_flag: []const u8) !?[]const u8 {
+    const value = try written(ctx, inv, flag, file_flag) orelse return null;
+    if (!inv.given(file_flag)) return value;
+    const line = if (std.mem.endsWith(u8, value, "\n")) value[0 .. value.len - 1] else value;
+    return if (std.mem.endsWith(u8, line, "\r")) line[0 .. line.len - 1] else line;
+}
+
+/// Seconds of `90s`, `15m`, `24h`, `1h30m`, `7d` or `2w`; null otherwise.
+pub fn duration(value: []const u8) ?i64 {
+    if (value.len < 2) return null;
+    var total: i64 = 0;
+    var i: usize = 0;
+    while (i < value.len) {
+        const start = i;
+        while (i < value.len and std.ascii.isDigit(value[i])) i += 1;
+        if (i == start or i == value.len) return null;
+        const n = std.fmt.parseInt(i64, value[start..i], 10) catch return null;
+        const unit: i64 = switch (value[i]) {
+            's' => 1,
+            'm' => 60,
+            'h' => 3600,
+            'd' => 86400,
+            'w' => 604800,
+            else => return null,
+        };
+        if (unit > 3600 and i + 1 < value.len) return null;
+        total = std.math.add(i64, total, std.math.mul(i64, n, unit) catch return null) catch return null;
+        i += 1;
+    }
+    return total;
+}
+
+/// When a `--since` or `--until` is: a date, a timestamp or a duration ago.
+pub fn moment(ctx: *Ctx, inv: *const Invocation, comptime flag: []const u8) !?i64 {
+    const value = inv.get(flag) orelse return null;
+    if (duration(value)) |ago| return ctx.now - ago;
+    if (value.len == 10) if (term.parseTime(try std.fmt.allocPrint(ctx.alloc, "{s}T00:00:00Z", .{value}))) |t| return t;
+    if (term.parseTime(value)) |t| return t;
+    return usage(ctx, "invalid --" ++ flag ++ " \"{s}\": use a date, RFC3339 timestamp, or duration such as 24h", .{value});
+}
+
+pub const Range = struct { since: ?[]const u8, until: ?[]const u8 };
+
+/// `--since` and `--until` as the API takes them.
+pub fn range(ctx: *Ctx, inv: *const Invocation) !Range {
+    const since = try moment(ctx, inv, "since");
+    const until = try moment(ctx, inv, "until");
+    if (since != null and until != null and since.? > until.?) return usage(ctx, "--since must not be later than --until", .{});
+    return .{
+        .since = if (since) |t| try shape.timestamp(ctx.alloc, t) else null,
+        .until = if (until) |t| try shape.timestamp(ctx.alloc, t) else null,
+    };
+}
+
+/// `--deadline`: the last second of the day it falls on. `""` when cleared.
+pub fn deadline(ctx: *Ctx, inv: *const Invocation) !?[]const u8 {
+    const value = inv.get("deadline") orelse return null;
+    if (value.len == 0) return "";
+    const seconds = when: {
+        if (value.len == 10) break :when term.parseTime(try std.fmt.allocPrint(ctx.alloc, "{s}T00:00:00Z", .{value}));
+        if (std.fmt.parseInt(i64, value, 10)) |n| {
+            break :when if (n < 100_000_000) null else if (n < 1_000_000_000_000) n else @divFloor(n, 1000);
+        } else |_| {}
+        // The day is the one written, whatever its offset.
+        break :when if (term.parseTime(value) != null) term.parseTime(try std.fmt.allocPrint(ctx.alloc, "{s}T00:00:00Z", .{value[0..10]})) else null;
+    } orelse return usage(ctx, "invalid --deadline; use YYYY-MM-DD, RFC3339 or a Unix timestamp", .{});
+    return try std.fmt.allocPrint(ctx.alloc, "{s}T23:59:59Z", .{(try shape.timestamp(ctx.alloc, seconds))[0..10]});
+}
+
+pub fn noun(item: json.Value) []const u8 {
+    return if (shape.at(item, "pull_request") == .object) "pull request" else "issue";
+}
+
+/// `owner/name#12 (Title)`, how messages name an issue or pull request.
+pub fn titled(ctx: *Ctx, r: repo.Repo, n: u64, item: json.Value) ![]const u8 {
+    return std.fmt.allocPrint(ctx.alloc, "{s}/{s}#{d} ({s})", .{ r.owner, r.name, n, try term.clean(ctx.alloc, shape.text(item, "title"), false) });
+}
+
+/// A comment posted ahead of a change, taken back when the change fails.
+pub const Posted = struct {
+    id: ?i64 = null,
+    url: []const u8 = "",
+
+    pub fn withdraw(p: Posted, ctx: *Ctx, t: *target.Place) !void {
+        const id = p.id orelse return;
+        const r = try t.client.raw(.DELETE, try t.repo.path(ctx.alloc, "/issues/comments/{d}", .{id}), .{});
+        if (!r.ok()) try ctx.err.print("the comment was posted anyway: {s}\n", .{p.url});
+    }
+};
+
+/// Posts `--comment`, if it is given.
+pub fn leaveComment(ctx: *Ctx, inv: *const Invocation, t: *target.Place, n: u64) !Posted {
+    const body = inv.get("comment") orelse return .{};
+    if (body.len == 0) return .{};
+    const c = try t.client.sendValue(.POST, try t.repo.path(ctx.alloc, "/issues/{d}/comments", .{n}), .{ .body = body });
+    return .{ .id = shape.int(c, "id"), .url = shape.text(c, "html_url") };
+}
+
+pub const Selection = struct { place: target.Place, numbers: []const u64 };
+
+/// The issues or pull requests the arguments name, all of one repository.
+pub fn references(ctx: *Ctx, inv: *const Invocation, args: []const []const u8) !Selection {
+    var numbers: std.ArrayList(u64) = .empty;
+    var selected: ?[]const u8 = null;
+    var bare: ?[]const u8 = null;
+    for (args) |arg| {
+        const ref = reference(arg) orelse return usage(ctx, "invalid number \"{s}\": use N, #N, OWNER/REPO#N or a URL", .{arg});
+        if (std.mem.indexOfScalar(u64, numbers.items, ref.number) != null) return usage(ctx, "#{d} is selected more than once; supply unique numbers", .{ref.number});
+        try numbers.append(ctx.alloc, ref.number);
+        const r = ref.repo orelse {
+            bare = bare orelse arg;
+            continue;
+        };
+        if (selected) |s| if (!try sameRepository(s, r)) return usage(ctx, "{s} and {s} are in different repositories; run one command per repository", .{ s, r });
+        if (selected == null or r.len > selected.?.len) selected = r;
+    }
+    if (bare != null and selected != null and !inv.given("repo")) if (try target.current(ctx, inv)) |here| {
+        if (!try sameRepository(here, selected.?)) return usage(ctx, "{s} means {s} here, which cannot be combined with {s}; run one command per repository", .{ bare.?, here, selected.? });
+    };
+    return .{ .place = try target.repository(ctx, inv, selected), .numbers = numbers.items };
+}
+
+fn sameRepository(a: []const u8, b: []const u8) !bool {
+    const x = repo.parseSpec(a) orelse return false;
+    const y = repo.parseSpec(b) orelse return false;
+    return std.ascii.eqlIgnoreCase(x.owner, y.owner) and std.ascii.eqlIgnoreCase(x.name, y.name) and
+        (x.host == null or y.host == null or std.ascii.eqlIgnoreCase(x.host.?, y.host.?));
+}
+
+/// One change applied to each selection, going on past the ones that fail:
+/// with `--json`, one selection prints an object and several an array.
+pub const Batch = struct {
+    printer: Printer,
+    selected: usize,
+    failed: ?u8 = null,
+    results: std.ArrayList(json.Value) = .empty,
+
+    pub fn init(ctx: *Ctx, inv: *const Invocation, selected: usize) !Batch {
+        return .{ .printer = try .init(ctx, inv), .selected = selected };
+    }
+
+    /// Records what `result` came to; call it once for each selection.
+    pub fn add(b: *Batch, label: []const u8, result: anyerror!json.Value) !void {
+        const ctx = b.printer.ctx;
+        const item = result catch |e| {
+            const code: u8 = switch (e) {
+                error.Reported => 1,
+                error.AuthRequired => 4,
+                error.Usage => 2,
+                else => return e,
+            };
+            if (b.selected > 1) try ctx.err.print("{s}: failed\n", .{label});
+            b.failed = b.failed orelse code;
+            return;
+        };
+        try b.results.append(ctx.alloc, item);
+    }
+
+    pub fn finish(b: *Batch, fields: []const Field) !u8 {
+        const p = &b.printer;
+        if (p.out != null) {
+            if (b.selected != 1) {
+                _ = try p.list(b.results.items, fields, &.{});
+            } else if (b.results.items.len == 1) _ = try p.one(b.results.items[0], fields);
+        }
+        return b.failed orelse 0;
+    }
+};
+
+test duration {
+    try std.testing.expectEqual(5400, duration("1h30m").?);
+    try std.testing.expectEqual(7 * 86400, duration("7d").?);
+    for ([_][]const u8{ "", "7", "h", "2026-01-01", "1d2h", "5y" }) |s| try std.testing.expectEqual(null, duration(s));
 }

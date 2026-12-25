@@ -32,7 +32,7 @@ test "gt issue list sends its filters and prints gt's fields" {
         \\[{"assignees":[],"author":"bob","created_at":"2026-01-02T02:04:05Z","kind":"issue","labels":[{"color":"ff0000","description":"","exclusive":false,"id":1,"is_archived":false,"name":"bug"}],"milestone":{"id":2,"title":"v1"},"number":3,"url":"http://x/o/r/issues/3"}]
         \\
     , h.stdout());
-    try std.testing.expectEqualStrings("/api/v1/repos/o/r/issues?state=open&labels=bug%2Cui%2Cx%20y&milestones=v1&created_by=me&page=1&limit=5", h.mock.requests.items[0].target);
+    try std.testing.expectEqualStrings("/api/v1/repos/o/r/issues?state=open&labels=bug%2Cui%2Cx%20y&milestones=v1&created_by=me&page=1&limit=6", h.mock.requests.items[0].target);
     try run(&h, 0, &.{ "issue", "list", "-R", "o/r" });
     try h.expectOut("3\topen\tBug\tbug\t2026-01-02T03:04:05Z\n");
 }
@@ -52,7 +52,7 @@ test "gt checks values before it sends a request" {
         &.{ "issue", "view", "-R", "o/r", "3", "--comments", "--json", "number" },
         &.{ "issue", "view", "-R", "o/r", "http://x/other/repo/issues/3" },
         &.{ "issue", "list", "-R", "a/b/c/d" },
-        &.{ "issue", "list", "-R", "o/r", "--since", "2026-01-01" },
+        &.{ "issue", "list", "-R", "o/r", "--since", "someday" },
         &.{ "search", "repo", "x", "--order", "asc" },
     }) |argv| try run(&h, 2, argv);
     try std.testing.expectEqual(0, h.mock.requests.items.len);

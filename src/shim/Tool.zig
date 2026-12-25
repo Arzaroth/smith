@@ -5,6 +5,7 @@
 const Tool = @This();
 
 const std = @import("std");
+const api = @import("../api.zig");
 const app = @import("../app.zig");
 const Ctx = @import("../Ctx.zig");
 const surface = @import("surface.zig");
@@ -17,6 +18,8 @@ grammar: surface.Grammar,
 answers: []const Answer,
 refusals: []const Refusal = &.{},
 exit: Exit,
+/// Turns the arguments of an alias the user made into what they stand for.
+expand: ?*const fn (*Ctx, []const []const u8) anyerror![]const []const u8 = null,
 /// Set to `json` in this variable, failures print as one JSON object.
 error_format: ?[]const u8 = null,
 
@@ -33,7 +36,7 @@ pub const Refusal = struct { path: []const u8, why: []const u8 };
 pub const Exit = struct { usage: u8, auth: u8, no_command: u8 };
 
 /// Flags honoured here for every command.
-const handled = [_][]const u8{ "cwd", "no-input", "style" };
+const handled = [_][]const u8{ "cwd", "no-input", "style", "sudo", "debug", "interactive", "dry-run" };
 
 pub const all = [_]*const Tool{ &@import("gt.zig").tool, &@import("fj.zig").tool };
 
@@ -82,7 +85,8 @@ fn writeFailure(err: *std.Io.Writer, code: u8, said: []const u8) !void {
     try err.writeByte('\n');
 }
 
-fn execute(tool: *const Tool, ctx: *Ctx, argv: []const []const u8) !u8 {
+fn execute(tool: *const Tool, ctx: *Ctx, given: []const []const u8) !u8 {
+    const argv = if (tool.expand) |expand| try expand(ctx, given) else given;
     if (argv.len == 1 and std.mem.eql(u8, argv[0], "--version")) return tool.execute(ctx, &.{"version"});
     const inv = surface.parse(ctx.alloc, tool.grammar, argv, ctx.err) catch |e| {
         if (e == error.Usage) try ctx.err.flush();
@@ -114,7 +118,77 @@ fn execute(tool: *const Tool, ctx: *Ctx, argv: []const []const u8) !u8 {
     };
     if (inv.get("cwd")) |dir| ctx.cwd = dir;
     if (inv.on("no-input")) ctx.prompts = false;
-    return answer.run(ctx, &inv);
+    if (inv.on("interactive") and !ctx.interactive()) {
+        try ctx.err.writeAll("--interactive needs a terminal\n");
+        return error.Usage;
+    }
+    ctx.sudo = inv.get("sudo");
+    ctx.debug = inv.on("debug");
+    return if (inv.on("dry-run")) rehearse(ctx, answer, &inv) else answer.run(ctx, &inv);
+}
+
+/// Runs the command with its writes withheld and prints those instead.
+fn rehearse(ctx: *Ctx, answer: *const Answer, inv: *const Invocation) !u8 {
+    var rehearsal: api.DryRun = .{};
+    var discard: std.Io.Writer.Discarding = .init(&.{});
+    const out = ctx.out;
+    ctx.out = &discard.writer;
+    ctx.dry_run = &rehearsal;
+    defer ctx.dry_run = null;
+    const result = answer.run(ctx, inv);
+    ctx.out = out;
+    const code = try result;
+    if (code != 0) return code;
+    if (inv.given("json") or inv.given("jq")) {
+        ctx.template = null;
+        var requests: std.json.Array = .init(ctx.alloc);
+        for (rehearsal.requests.items) |r| {
+            var item: std.json.ObjectMap = .empty;
+            if (r.body) |b| try item.put(ctx.alloc, "body", try sortKeys(ctx.alloc, b));
+            try item.put(ctx.alloc, "method", .{ .string = @tagName(r.method) });
+            try item.put(ctx.alloc, "url", .{ .string = r.url });
+            try requests.append(.{ .object = item });
+        }
+        var report: std.json.ObjectMap = .empty;
+        try report.put(ctx.alloc, "dry_run", .{ .bool = true });
+        try report.put(ctx.alloc, "requests", .{ .array = requests });
+        ctx.jq = inv.get("jq");
+        if (ctx.jq != null) {
+            try api.printJson(ctx, std.json.Value{ .object = report });
+        } else {
+            try std.json.Stringify.value(std.json.Value{ .object = report }, .{}, ctx.out);
+            try ctx.out.writeByte('\n');
+        }
+        return 0;
+    }
+    for (rehearsal.requests.items) |r| {
+        try ctx.out.print("Dry run: would send {t} {s}", .{ r.method, r.url });
+        if (r.body) |b| try ctx.out.print(" {s}", .{try std.json.Stringify.valueAlloc(ctx.alloc, b, .{})});
+        try ctx.out.writeByte('\n');
+    }
+    return 0;
+}
+
+pub fn sortKeys(alloc: std.mem.Allocator, v: std.json.Value) !std.json.Value {
+    switch (v) {
+        .object => |o| {
+            const keys = try alloc.dupe([]const u8, o.keys());
+            std.mem.sort([]const u8, keys, {}, struct {
+                fn before(_: void, a: []const u8, b: []const u8) bool {
+                    return std.mem.lessThan(u8, a, b);
+                }
+            }.before);
+            var out: std.json.ObjectMap = .empty;
+            for (keys) |k| try out.put(alloc, k, try sortKeys(alloc, o.get(k).?));
+            return .{ .object = out };
+        },
+        .array => |a| {
+            var out: std.json.Array = .init(alloc);
+            for (a.items) |item| try out.append(try sortKeys(alloc, item));
+            return .{ .array = out };
+        },
+        else => return v,
+    }
 }
 
 fn covers(prefix: []const u8, path: []const u8) bool {

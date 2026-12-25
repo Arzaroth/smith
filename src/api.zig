@@ -11,6 +11,56 @@ const oauth = @import("oauth.zig");
 const template = @import("template.zig");
 const term = @import("term.zig");
 
+/// Withholds writes, for `--dry-run`: each is recorded and answered with a
+/// success, so that a command runs through to its last write.
+pub const DryRun = struct {
+    requests: std.ArrayList(Request) = .empty,
+    /// What was read, to answer an edit of the same resource with.
+    reads: std.StringHashMapUnmanaged([]const u8) = .empty,
+
+    pub const Request = struct { method: Client.Method, url: []const u8, body: ?json.Value };
+
+    fn withhold(d: *DryRun, alloc: Allocator, method: Client.Method, url: []const u8, body: ?[]const u8) !Client.Response {
+        const sent: ?json.Value = if (body) |b| json.parseFromSliceLeaky(json.Value, alloc, b, .{}) catch null else null;
+        try d.requests.append(alloc, .{ .method = method, .url = url, .body = if (sent) |v| try mask(alloc, v, std.mem.indexOf(u8, url, "/actions/secrets/") != null) else null });
+        const path = url[0 .. std.mem.indexOfScalar(u8, url, '?') orelse url.len];
+        const last = path[(std.mem.lastIndexOfScalar(u8, path, '/') orelse 0)..];
+        const lists = (method == .PUT and std.mem.eql(u8, last, "/notifications")) or
+            ((method == .PUT or method == .POST) and std.mem.eql(u8, last, "/labels") and std.mem.indexOf(u8, path, "/issues/") != null);
+        const answer = if (method == .DELETE) "" else if (lists) "[]" else if (method == .POST) "{}" else d.reads.get(path) orelse "{}";
+        return .{ .status = if (method == .DELETE) 204 else if (method == .POST) 201 else 200, .body = answer, .head = "HTTP/1.1 200 OK\r\n\r\n" };
+    }
+
+    fn keep(d: *DryRun, alloc: Allocator, url: []const u8, body: []const u8) !void {
+        if (body.len > 0 and body[0] == '{') try d.reads.put(alloc, url, body);
+    }
+
+    const secret_words = [_][]const u8{ "password", "passwd", "secret", "token", "credential", "private_key", "api_key", "apikey", "authorization" };
+
+    /// `value` without the passwords, tokens and keys it carries.
+    fn mask(alloc: Allocator, value: json.Value, data_is_secret: bool) !json.Value {
+        switch (value) {
+            .object => |o| {
+                var out: json.ObjectMap = .empty;
+                for (o.keys(), o.values()) |k, v| {
+                    const secret = for (secret_words) |w| {
+                        if (std.ascii.findIgnoreCase(k, w) != null) break true;
+                    } else data_is_secret and std.mem.eql(u8, k, "data");
+                    const empty = v == .bool or v == .null or (v == .string and v.string.len == 0);
+                    try out.put(alloc, k, if (secret and !empty) .{ .string = "[REDACTED]" } else try mask(alloc, v, data_is_secret));
+                }
+                return .{ .object = out };
+            },
+            .array => |a| {
+                var out: json.Array = .init(alloc);
+                for (a.items) |v| try out.append(try mask(alloc, v, data_is_secret));
+                return .{ .array = out };
+            },
+            else => return value,
+        }
+    }
+};
+
 pub const Client = struct {
     ctx: *Ctx,
     host: Host,
@@ -62,6 +112,8 @@ pub const Client = struct {
         const ctx = c.ctx;
         const absolute = std.mem.startsWith(u8, path, "http://") or std.mem.startsWith(u8, path, "https://");
         const url = if (absolute) path else try std.fmt.allocPrint(ctx.alloc, "{s}{s}", .{ c.base, path });
+        if (ctx.debug) try ctx.err.print("> {t} {s}\n", .{ method, url });
+        if (ctx.dry_run) |rehearsal| if (method != .GET and method != .HEAD) return rehearsal.withhold(ctx.alloc, method, url, opts.body);
         var uri = std.Uri.parse(url) catch return ctx.fail("invalid URL: {s}", .{url});
 
         var headers: std.ArrayList(std.http.Header) = .empty;
@@ -82,6 +134,7 @@ pub const Client = struct {
             const base = std.Uri.parse(c.base) catch unreachable;
             if (!sameHost(base, uri)) auth = .omit;
         }
+        if (ctx.sudo) |user| if (auth != .omit) try headers.append(ctx.alloc, .{ .name = "sudo", .value = user });
         const has_body = opts.body != null or opts.upload != null;
 
         var redirects: u8 = 0;
@@ -259,6 +312,7 @@ pub const Client = struct {
 
     pub fn getValue(c: *Client, path: []const u8) !json.Value {
         const r = try c.call(.GET, path, .{});
+        if (c.ctx.dry_run) |rehearsal| try rehearsal.keep(c.ctx.alloc, try std.fmt.allocPrint(c.ctx.alloc, "{s}{s}", .{ c.base, path }), r.body);
         return c.parseValue(r.body);
     }
 

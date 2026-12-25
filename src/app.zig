@@ -61,6 +61,7 @@ pub fn finish(ctx: *Ctx, result: anyerror!u8, usage: u8, auth: u8) u8 {
         error.Reported => 1,
         error.AuthRequired => auth,
         error.Usage => usage,
+        error.Canceled => 3,
         error.WriteFailed => blk: {
             if (ctx.paged != null) break :blk 0;
             const closed = if (ctx.stdout_file) |f| (if (f.err) |why| why == error.BrokenPipe else false) else false;

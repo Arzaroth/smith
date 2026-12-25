@@ -47,8 +47,8 @@ pub const tool: Tool = Tool.validate(.{
         .{ .path = "auth token", .takes = &.{ "host", "user" }, .run = authToken },
         .{ .path = "config get", .takes = &(output.flags ++ [_][]const u8{"host"}), .run = configGet },
         .{ .path = "api", .takes = &.{ "host", "user", "method", "input", "field", "raw-field", "header", "include", "paginate", "silent", "jq" }, .run = request },
-    } ++ read.answers),
-    .refusals = &.{
+    } ++ read.answers ++ @import("gt_issue.zig").answers ++ @import("gt_discussion.zig").answers ++ @import("gt_label.zig").answers ++ @import("gt_milestone.zig").answers ++ @import("gt_pull.zig").answers ++ @import("gt_review.zig").answers ++ @import("gt_repo.zig").answers ++ @import("gt_branch.zig").answers ++ @import("gt_commit.zig").answers ++ @import("gt_tag.zig").answers ++ @import("gt_release.zig").answers ++ @import("gt_org.zig").answers ++ @import("gt_admin.zig").answers ++ @import("gt_user.zig").answers ++ @import("gt_time.zig").answers ++ @import("gt_package.zig").answers ++ @import("gt_run.zig").answers ++ @import("gt_runner.zig").answers ++ @import("gt_secret.zig").answers ++ @import("gt_webhook.zig").answers ++ @import("gt_wiki.zig").answers ++ @import("gt_local.zig").answers),
+    .refusals = &([_]Tool.Refusal{
         .{ .path = "extension", .why = "extensions are programs written for gt itself" },
         .{ .path = "skill", .why = "it installs agent skills for gt" },
         .{ .path = "upgrade", .why = "this is smith; upgrade it the way it was installed" },
@@ -67,7 +67,7 @@ pub const tool: Tool = Tool.validate(.{
         .{ .path = "workflow disable", .why = no_api },
         .{ .path = "workflow enable", .why = no_api },
         .{ .path = "workflow source", .why = no_api },
-    },
+    } ++ @import("gt_issue.zig").refusals ++ @import("gt_discussion.zig").refusals ++ @import("gt_label.zig").refusals ++ @import("gt_milestone.zig").refusals ++ @import("gt_pull.zig").refusals ++ @import("gt_review.zig").refusals ++ @import("gt_repo.zig").refusals ++ @import("gt_branch.zig").refusals ++ @import("gt_commit.zig").refusals ++ @import("gt_tag.zig").refusals ++ @import("gt_release.zig").refusals ++ @import("gt_org.zig").refusals ++ @import("gt_admin.zig").refusals ++ @import("gt_user.zig").refusals ++ @import("gt_time.zig").refusals ++ @import("gt_package.zig").refusals ++ @import("gt_run.zig").refusals ++ @import("gt_runner.zig").refusals ++ @import("gt_secret.zig").refusals ++ @import("gt_webhook.zig").refusals ++ @import("gt_wiki.zig").refusals ++ @import("gt_local.zig").refusals),
 });
 
 const no_api = "Forgejo's API has nothing like it";

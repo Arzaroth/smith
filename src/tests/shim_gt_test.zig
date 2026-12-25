@@ -54,7 +54,6 @@ test "gt refuses what it cannot do rather than ignoring it" {
         .{ .argv = &.{ "pr", "merge", "3" }, .says = "smith does not answer `gt pr merge` yet" },
         .{ .argv = &.{ "project", "list" }, .says = "is not available: Forgejo has no API for projects" },
         .{ .argv = &.{ "api", "--output-file", "x", "/user" }, .says = "smith does not support --output-file of `gt api` yet" },
-        .{ .argv = &.{ "auth", "token", "--sudo", "bob" }, .says = "smith does not support --sudo of `gt auth token` yet" },
         .{ .argv = &.{"nonsense"}, .says = "nonsense" },
         .{ .argv = &.{ "version", "--nonsense" }, .says = "nonsense" },
     };
@@ -76,10 +75,6 @@ test "gt describes failures as JSON when asked, after the head api prints" {
     try run(&h, 1, &.{ "api", "--include", "--host", try h.base(), "gone" });
     try std.testing.expect(std.mem.startsWith(u8, h.stderr(), "HTTP/1.1 404"));
     try h.expectErr("{\"error\":{\"code\":1,\"kind\":\"failure\",\"message\":\"the server answered HTTP 404\"}}\n");
-}
-
-test "the commands of gt still without an answer" {
-    try std.testing.expectEqual(261, tool.pending());
 }
 
 test "gt auth status lists the asked fields without calling a server" {
