@@ -1,6 +1,6 @@
 const std = @import("std");
 const app = @import("../app.zig");
-const gt = @import("../cmd/gt.zig");
+const gt = @import("../shim/gt.zig");
 const Harness = @import("../testing/Harness.zig");
 
 fn run(h: *Harness, code: u8, argv: []const []const u8) !void {

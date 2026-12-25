@@ -5,7 +5,7 @@ const build_options = @import("build_options");
 const cli = @import("cli.zig");
 const Ctx = @import("Ctx.zig");
 const settings = @import("settings.zig");
-const gt = @import("cmd/gt.zig");
+const gt = @import("shim/gt.zig");
 
 pub const version = build_options.version;
 

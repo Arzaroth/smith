@@ -5,7 +5,7 @@ const term = @import("term.zig");
 const platform = @import("platform.zig");
 const Ctx = @import("Ctx.zig");
 const relro = @import("relro.zig");
-const gt = @import("cmd/gt.zig");
+const gt = @import("shim/gt.zig");
 
 pub fn main(init: std.process.Init) !u8 {
     relro.protect();
@@ -97,6 +97,6 @@ test {
     _ = @import("tests/settings_test.zig");
     _ = @import("tests/keyring_test.zig");
     _ = @import("tests/core_test.zig");
-    _ = @import("tests/gt_test.zig");
+    _ = @import("tests/shim_gt_test.zig");
     _ = @import("tests/shim_test.zig");
 }

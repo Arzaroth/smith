@@ -34,6 +34,6 @@ refused: links need elevation there, and a copy would go stale on upgrade.
 
 ## Sources
 
-- `src/cmd/gt.zig`
+- `src/shim/gt.zig`
 - `src/cmd/shim.zig`
 - `src/main.zig`
