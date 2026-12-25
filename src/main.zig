@@ -79,8 +79,10 @@ test {
     refAll(Tool);
     refAll(@import("shim/surface.zig"));
     refAll(@import("shim/output.zig"));
+    refAll(@import("shim/shape.zig"));
     refAll(@import("shim/gt.zig"));
     refAll(@import("shim/gt_target.zig"));
+    refAll(@import("shim/gt_read.zig"));
     refAll(@import("shim/fj.zig"));
 }
 
@@ -103,6 +105,7 @@ test {
     _ = @import("tests/keyring_test.zig");
     _ = @import("tests/core_test.zig");
     _ = @import("tests/shim_gt_test.zig");
+    _ = @import("tests/shim_gt_read_test.zig");
     _ = @import("tests/shim_fj_test.zig");
     _ = @import("tests/shim_test.zig");
 }

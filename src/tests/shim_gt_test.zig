@@ -79,7 +79,7 @@ test "gt describes failures as JSON when asked, after the head api prints" {
 }
 
 test "the commands of gt still without an answer" {
-    try std.testing.expectEqual(280, tool.pending());
+    try std.testing.expectEqual(261, tool.pending());
 }
 
 test "gt auth status lists the asked fields without calling a server" {

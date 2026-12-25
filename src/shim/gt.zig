@@ -7,6 +7,8 @@ const api = @import("../api.zig");
 const api_command = @import("../cmd/api.zig");
 const surface = @import("surface.zig");
 const output = @import("output.zig");
+const read = @import("gt_read.zig");
+const shape = @import("shape.zig");
 const target = @import("gt_target.zig");
 const Tool = @import("Tool.zig");
 const Invocation = surface.Invocation;
@@ -39,13 +41,13 @@ pub const tool: Tool = Tool.validate(.{
     },
     .exit = .{ .usage = 2, .auth = 4, .no_command = 0 },
     .error_format = "GITEA_CLI_ERROR_FORMAT",
-    .answers = &.{
+    .answers = &([_]Tool.Answer{
         .{ .path = "version", .run = version },
         .{ .path = "auth status", .takes = &(output.flags ++ [_][]const u8{ "active", "verify", "host", "user" }), .run = authStatus },
         .{ .path = "auth token", .takes = &.{ "host", "user" }, .run = authToken },
         .{ .path = "config get", .takes = &(output.flags ++ [_][]const u8{"host"}), .run = configGet },
         .{ .path = "api", .takes = &.{ "host", "user", "method", "input", "field", "raw-field", "header", "include", "paginate", "silent", "jq" }, .run = request },
-    },
+    } ++ read.answers),
     .refusals = &.{
         .{ .path = "extension", .why = "extensions are programs written for gt itself" },
         .{ .path = "skill", .why = "it installs agent skills for gt" },
@@ -98,7 +100,7 @@ fn authStatus(ctx: *Ctx, inv: *const Invocation) !u8 {
         try item.put(ctx.alloc, "method", .{ .string = if (oauth) "oauth" else "token" });
         try item.put(ctx.alloc, "credential_store", .{ .string = if (h.keyring) "keyring" else "file" });
         if (out.?.wants("credential_available")) try item.put(ctx.alloc, "credential_available", .{ .bool = (try target.withToken(ctx, cfg, h)).token != null });
-        if (h.expires_at) |at| try item.put(ctx.alloc, "expires_at", .{ .string = try timestamp(ctx, at) });
+        if (h.expires_at) |at| try item.put(ctx.alloc, "expires_at", .{ .string = try shape.timestamp(ctx.alloc, at) });
         if (inv.on("verify")) try item.put(ctx.alloc, "verified", .{ .bool = problem == null });
         if (problem) |p| try item.put(ctx.alloc, "error", .{ .string = p });
         try items.append(ctx.alloc, item);
@@ -110,14 +112,6 @@ fn authStatus(ctx: *Ctx, inv: *const Invocation) !u8 {
     if (cfg.hosts.len > 0) return 0;
     try ctx.err.writeAll("not logged in; run `smith auth login`\n");
     return error.AuthRequired;
-}
-
-fn timestamp(ctx: *Ctx, seconds: i64) ![]const u8 {
-    const e: std.time.epoch.EpochSeconds = .{ .secs = @max(0, seconds) };
-    const day = e.getEpochDay().calculateYearDay();
-    const month = day.calculateMonthDay();
-    const t = e.getDaySeconds();
-    return std.fmt.allocPrint(ctx.alloc, "{d:0>4}-{d:0>2}-{d:0>2}T{d:0>2}:{d:0>2}:{d:0>2}Z", .{ day.year, month.month.numeric(), month.day_index + 1, t.getHoursIntoDay(), t.getMinutesIntoHour(), t.getSecondsIntoMinute() });
 }
 
 /// Why a login does not work, or null when it does. As in gt, "cannot
