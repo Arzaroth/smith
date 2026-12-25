@@ -98,4 +98,5 @@ test {
     _ = @import("tests/keyring_test.zig");
     _ = @import("tests/core_test.zig");
     _ = @import("tests/gt_test.zig");
+    _ = @import("tests/shim_test.zig");
 }
