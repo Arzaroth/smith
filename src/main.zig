@@ -82,6 +82,8 @@ test {
     refAll(@import("shim/shape.zig"));
     refAll(@import("shim/gt.zig"));
     refAll(@import("shim/gt_target.zig"));
+    refAll(@import("shim/gt_shapes.zig"));
+    refAll(@import("shim/gt_common.zig"));
     refAll(@import("shim/gt_read.zig"));
     refAll(@import("shim/fj.zig"));
 }
