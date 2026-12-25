@@ -74,6 +74,23 @@ and a copy would go stale on upgrade.
 
 `shim run <gt|fj> -- <args>` answers once, without a link.
 
+## Writing
+
+Batches (`gt_common.Batch`) go on past a selection that fails and exit with its
+code. A comment left with a change is posted first and taken back when the
+change fails. `--dry-run` reads for real, withholds every other request and
+reports it (`api.DryRun`), and `--sudo` sends the header on every request.
+Losing something asks first: without a terminal and `--yes` that is a usage
+error, and a no is exit code 3.
+
+## Compared with the real tools
+
+`mise run compare` starts two Forgejo servers with the same contents for each
+file in `tools/compare/`, runs its lines through the real gt or fj on one and
+through smith on the other, and prints the lines whose output, exit code or
+effect on the server differ. The real tools run in a sandbox, away from the
+developer's home and logins.
+
 ## The upstream check
 
 `mise run upstream` downloads the latest gh, gt and fj, reads their surface in
@@ -98,7 +115,11 @@ Forgejo has no API for it, `none` not a forge command.
 - `src/shim/shape.zig`
 - `src/shim/gt.zig`
 - `src/shim/gt_target.zig`
-- `src/shim/gt_read.zig`
+- `src/shim/gt_common.zig`, `src/shim/gt_shapes.zig`
+- `src/shim/gt_*.zig`: gt's commands by subject
 - `src/shim/fj.zig`
+- `src/shim/fj_common.zig`, `src/shim/fj_render.zig`
+- `src/shim/fj_*.zig`: fj's commands by subject
+- `tools/compare.py`
 - `src/cmd/shim.zig`
 - `tools/surface.py`

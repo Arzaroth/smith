@@ -27,6 +27,11 @@ run = "python3 -I tools/surface.py check"
 description = "Record a tool's command surface again: upstream-pin <gh|gt|fj> [version]"
 run = "python3 -I tools/surface.py pin"
 
+[tasks.compare]
+description = "Run gt and fj commands through the real tool and through smith on throwaway servers (needs podman, bubblewrap and network)"
+depends = ["build"]
+run = "python3 tools/compare.py"
+
 [tasks.check]
 description = "The gate: formatting, shellcheck, the installer and packaging checks, tests, and a safe build"
 run = [
