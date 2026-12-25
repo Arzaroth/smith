@@ -17,12 +17,20 @@ run = "zig build test --summary all"
 
 [tasks.fmt]
 description = "Format every Zig source"
-run = "zig fmt build.zig build.zig.zon src"
+run = "zig fmt build.zig build.zig.zon src tools"
+
+[tasks.upstream]
+description = "What newer releases of gh, gt and fj add or change (needs bubblewrap and network)"
+run = "python3 -I tools/surface.py check"
+
+[tasks.upstream-pin]
+description = "Record a tool's command surface again: upstream-pin <gh|gt|fj> [version]"
+run = "python3 -I tools/surface.py pin"
 
 [tasks.check]
 description = "The gate: formatting, shellcheck, the installer and packaging checks, tests, and a safe build"
 run = [
-  "zig fmt --check build.zig build.zig.zon src",
+  "zig fmt --check build.zig build.zig.zon src tools",
   "shellcheck mise-tasks/*",
   "mise-tasks/installer-check",
   "mise-tasks/packaging-check",

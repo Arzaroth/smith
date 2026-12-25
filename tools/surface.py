@@ -1,0 +1,301 @@
+"""Records the command surface of gh, gt and fj from their releases' --help.
+
+  surface.py pin <tool> [<version>]   rewrite the tool's recorded surface
+  surface.py check [<tool>...]        compare the latest releases with it
+
+`check` exits 1 when a newer release adds, removes or changes anything. Only
+names, flags, arity and JSON field names are kept, never help text. The
+downloaded programs run in bubblewrap, without network or a real home.
+"""
+
+import concurrent.futures
+import hashlib
+import json
+import lzma
+import pathlib
+import re
+import subprocess
+import sys
+import tarfile
+import tempfile
+import urllib.request
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+GH = "https://api.github.com/repos/cli/cli/releases"
+GT = "https://gitea.com/api/v1/repos/gitea/cli/releases"
+FJ = "https://codeberg.org/api/v1/repos/forgejo-contrib/forgejo-cli/releases"
+TOOLS = {
+    "gh": (GH, r"linux_amd64\.tar\.gz$", r"checksums\.txt$", ROOT / "tools/gh.zon"),
+    "gt": (GT, r"linux-amd64\.xz$", r"linux-amd64\.xz\.sha256$", ROOT / "src/shim/gt.zon"),
+    # fj publishes no checksums.
+    "fj": (FJ, r"x86_64-linux\.tar\.gz$", None, ROOT / "src/shim/fj.zon"),
+}
+FLAG = re.compile(r"^\s+(?:-(\w), )?--([\w-]+)(?:[ ]?(\[?[^\s]+))?(?:\s{2,}.*|\s*)$")
+
+
+def fetch(url):
+    request = urllib.request.Request(url, headers={"User-Agent": "surface-check"})
+    with urllib.request.urlopen(request, timeout=120) as response:
+        return response.read()
+
+
+def release(tool, version=None):
+    base = TOOLS[tool][0]
+    return json.loads(fetch(f"{base}/tags/v{version}" if version else f"{base}/latest"))
+
+
+def download(tool, info, directory):
+    _, wanted, sums, _ = TOOLS[tool]
+    assets = {a["name"]: a["browser_download_url"] for a in info["assets"]}
+    name = next(n for n in assets if re.search(wanted, n))
+    data = fetch(assets[name])
+    if sums:
+        text = fetch(assets[next(n for n in assets if re.search(sums, n))]).decode()
+        listed = next(line.split()[0] for line in text.splitlines() if line.split()[-1].lstrip("*") == name)
+        if hashlib.sha256(data).hexdigest() != listed:
+            sys.exit(f"{name}: checksum mismatch")
+    else:
+        print(f"note: {tool} publishes no checksum for {name}", file=sys.stderr)
+    program = directory / tool
+    if name.endswith(".xz"):
+        program.write_bytes(lzma.decompress(data))
+    else:
+        archive = directory / "archive"
+        archive.write_bytes(data)
+        with tarfile.open(archive) as tar:
+            member = next(m for m in tar.getmembers() if m.isfile() and pathlib.PurePath(m.name).name == tool)
+            program.write_bytes(tar.extractfile(member).read())
+        archive.unlink()
+    program.chmod(0o755)
+    return program
+
+
+def run(program, *args):
+    sandbox = ["bwrap", "--unshare-all", "--die-with-parent", "--clearenv", "--ro-bind", "/usr", "/usr"]
+    sandbox += ["--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64", "--proc", "/proc", "--dev", "/dev"]
+    sandbox += ["--tmpfs", "/tmp", "--ro-bind", str(program), "/program", "--setenv", "HOME", "/tmp", "--chdir", "/tmp"]
+    sandbox += ["--setenv", "TERM", "dumb", "--setenv", "LANG", "en_US.UTF-8", "--setenv", "PATH", "/usr/bin"]
+    result = subprocess.run([*sandbox, "/program", *args], capture_output=True, text=True, timeout=60)
+    if result.returncode:
+        raise RuntimeError(f"{' '.join(args)} failed: {result.stderr.strip()}")
+    return result.stdout
+
+
+def help_of(program, path):
+    try:
+        return run(program, *path, "--help")
+    except RuntimeError:
+        # `gh extension exec` hands --help to the extension.
+        if path[-2:] == ("extension", "exec"):
+            return ""
+        raise
+
+
+def flag(short, name, value):
+    if not value:
+        kind = "none"
+    elif value.startswith("[") or "[=" in value:
+        kind = "optional"
+    else:
+        kind = "value"
+    return {"long": name, "short": short or "", "kind": kind}
+
+
+def words(usage):
+    """Splits a usage line at spaces outside brackets."""
+    out, depth = [""], 0
+    for char in usage:
+        depth += char in "<[{"
+        depth -= char in ">]}"
+        if char == " " and depth == 0:
+            out.append("")
+        else:
+            out[-1] += char
+    return [w for w in out if w]
+
+
+def arity(parts):
+    low = high = 0
+    many = skip = False
+    for i, part in enumerate(parts):
+        if skip:
+            skip = False
+            continue
+        if part.startswith("--"):
+            skip = i + 1 < len(parts) and parts[i + 1].startswith("<")
+            continue
+        if part in ("[flags]", "[OPTIONS]", "<COMMAND>", "[COMMAND]", "<command>") or part.startswith("[--"):
+            continue
+        many = many or part.endswith("...")
+        flag_instead = "|--" in part or "| --" in part
+        low += not part.startswith("[") and not flag_instead
+        # `{<base>...<head> | <base> <head>}`
+        choices = part.strip("{}").split(" | ") if part.startswith("{") else [part]
+        high += max(len(words(c)) for c in choices)
+    return low, None if many else high
+
+
+def cobra(text, path):
+    sections, current = {}, ""
+    for line in text.splitlines():
+        if re.match(r"^[A-Z][A-Z ]+$", line):
+            current = line
+            sections[current] = []
+        else:
+            sections.setdefault(current, []).append(line)
+    subs = []
+    for title, lines in sections.items():
+        if "COMMANDS" in title and "ALIAS" not in title and "EXTENSION" not in title:
+            subs += [m[1] for m in (re.match(r"^  ([a-z][\w-]*):\s", line) for line in lines) if m]
+    usage = [line.strip() for line in sections.get("USAGE", []) if line.strip()]
+    own = [u for u in usage if "<command>" not in u]
+    low, high = arity(words(own[0])[1 + len(path):]) if own else (0, 0)
+    aliases = re.findall(r"\w+ ((?:[\w-]+ ?)+)", ", ".join(x.strip() for x in sections.get("ALIASES", []) if x.strip()))
+    flags = [flag(*m.groups()) for m in map(FLAG.match, sections.get("FLAGS", [])) if m]
+    inherited = [m[2] for m in map(FLAG.match, sections.get("INHERITED FLAGS", [])) if m]
+    fields = re.findall(r"[\w]+", " ".join(sections.get("JSON FIELDS", [])))
+    return subs, {
+        "aliases": sorted({a.split()[-1] for a in aliases} - set(path[-1:])),
+        "runs": bool(own) and bool(path),
+        "min": low,
+        "max": high,
+        "flags": [f for f in flags if f["long"] not in ("help", "version")],
+        "inherits": sorted(set(inherited) - {"help"}),
+        "json": sorted(fields),
+        "gitflags": bool(own) and "[-- " in own[0],
+    }
+
+
+def clap(text, path):
+    head, _, options = text.partition("Options:\n")
+    subs = []
+    if "Commands:\n" in head:
+        block = head.split("Commands:\n")[1]
+        subs = [m[1] for m in (re.match(r"^  ([a-z][\w-]*)", line) for line in block.splitlines()) if m]
+        subs = [s for s in subs if s != "help"]
+    usage = re.search(r"Usage: (.*)", text)[1]
+    parts = words(usage)[1:]
+    if path:
+        parts = parts[parts.index(path[-1]) + 1:]
+    required = re.findall(r"(?<![|\w<-])--([\w-]+) <", " ".join(p for p in parts if "|" not in p))
+    low, high = arity(parts)
+    flags = [flag(*m.groups()) for m in map(FLAG.match, options.splitlines()) if m]
+    return subs, {
+        "aliases": [],
+        "runs": bool(path) and "<COMMAND>" not in parts,
+        "min": low,
+        "max": high,
+        "flags": [f for f in flags if f["long"] not in ("help", "host", "cwd", "style")],
+        "required": required,
+    }
+
+
+def crawl(tool, program):
+    parse = clap if tool == "fj" else cobra
+    nodes, level = {}, [()]
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        while level:
+            following = []
+            for path, text in zip(level, pool.map(lambda p: help_of(program, p), level)):
+                subs, node = parse(text, list(path))
+                nodes[path] = node
+                following += [(*path, sub) for sub in subs]
+            level = following
+    del nodes[()]
+    if tool == "gt":
+        # Its help describes some field lists in prose.
+        for command in json.loads(run(program, "schema"))["commands"]:
+            nodes[tuple(command["command"].split()[1:])]["json"] = sorted(f["name"] for f in command.get("fields") or [])
+    return nodes
+
+
+def zon(value):
+    if isinstance(value, bool):
+        return str(value).lower()
+    if value is None:
+        return "null"
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, str):
+        return json.dumps(value)
+    if isinstance(value, list):
+        return ".{ " + ", ".join(map(zon, value)) + " }" if value else ".{}"
+    literal = {"kind": lambda v: f".{v}", "short": lambda v: f"'{v}'"}
+    fields = [f".{k} = {literal.get(k, zon)(v)}" for k, v in value.items() if v not in ("", [], False)]
+    return ".{ " + ", ".join(fields) + " }"
+
+
+def render(version, nodes):
+    lines = [zon({"path": " ".join(p), **n}) for p, n in sorted(nodes.items())]
+    return ".{\n    .version = \"%s\",\n    .commands = .{\n%s    },\n}\n" % (version, "".join(f"        {l},\n" for l in lines))
+
+
+def describe(line):
+    path = re.search(r'\.path = "([^"]*)"', line)[1]
+    flags = {m[1]: m[0] for m in re.finditer(r'\.\{ \.long = "([^"]*)"[^}]*\}', line)}
+    fields = re.search(r"\.json = \.\{([^}]*)\}", line)
+    rest = re.sub(r"\.flags = \.\{( \.\{[^}]*\},?)* \}|\.json = \.\{[^}]*\}", "", line)
+    return path, flags, set(re.findall(r'"([^"]*)"', fields[1])) if fields else set(), rest
+
+
+def commands(text):
+    return {d[0]: d[1:] for d in map(describe, (l for l in text.splitlines() if ".path = " in l))}
+
+
+def differences(before, after):
+    old, new = commands(before), commands(after)
+    for path in sorted(old.keys() | new.keys()):
+        if path not in old:
+            yield f"+ {path}: new command"
+        elif path not in new:
+            yield f"- {path}: removed"
+        else:
+            (flags, fields, rest), (flags2, fields2, rest2) = old[path], new[path]
+            for name in sorted(flags.keys() | flags2.keys()):
+                if flags.get(name) != flags2.get(name):
+                    what = "new flag" if name not in flags else "removed" if name not in flags2 else "changed"
+                    yield f"  {path} --{name}: {what}"
+            for name in sorted(fields ^ fields2):
+                yield f"  {path} JSON {name}: {'removed' if name in fields else 'new field'}"
+            if rest != rest2:
+                yield f"  {path}: arguments, aliases or inherited flags changed"
+
+
+def surface(tool, info):
+    with tempfile.TemporaryDirectory() as directory:
+        return render(info["tag_name"].lstrip("v"), crawl(tool, download(tool, info, pathlib.Path(directory))))
+
+
+def pin(tool, version=None):
+    text = surface(tool, release(tool, version))
+    TOOLS[tool][3].write_text(text)
+    subprocess.run(["zig", "fmt", str(TOOLS[tool][3])], check=True, stdout=subprocess.DEVNULL)
+    print(f"{tool}: {text.count('.path = ')} commands recorded in {TOOLS[tool][3].relative_to(ROOT)}")
+
+
+def compare(tool):
+    recorded = TOOLS[tool][3].read_text()
+    pinned = re.search(r'\.version = "([^"]*)"', recorded)[1]
+    info = release(tool)
+    latest = info["tag_name"].lstrip("v")
+    if latest == pinned:
+        return False, f"{tool} {pinned}: up to date"
+    found = list(differences(recorded, surface(tool, info)))
+    return bool(found), "\n  ".join([f"{tool} {pinned} -> {latest}: {len(found)} differences", *found])
+
+
+def check(tools):
+    with concurrent.futures.ThreadPoolExecutor() as pool:
+        results = list(pool.map(compare, tools or TOOLS))
+    print("\n".join(text for _, text in results))
+    return int(any(changed for changed, _ in results))
+
+
+if __name__ == "__main__":
+    match sys.argv[1:]:
+        case ["pin", tool, *version] if tool in TOOLS and len(version) < 2:
+            pin(tool, *version)
+        case ["check", *tools] if all(t in TOOLS for t in tools):
+            sys.exit(check(tools))
+        case _:
+            sys.exit(__doc__)

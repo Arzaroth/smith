@@ -1,0 +1,339 @@
+command	class	smith	flags	note
+browse	improve-flags	browse	--actions:same --blame:new --branch:same --commit:→positional sha --no-browser:same --projects:server --releases:new --settings:same --wiki:new	
+activity	improve		--date:new --limit:layer --only-performed-by:new --page:layer	
+api	improve-flags	api	--dry-run:layer --field:same --header:same --include:new --input:same --max-pages:new --method:same --output-file:new --paginate:same --raw-field:same --silent:new --slurp:new --verbose:new	T3 Code contract; --include goes to standard error
+doctor	improve			
+schema	improve			
+status	improve-flags	status	--exclude:new --limit:layer --org:new --runs:new	
+upgrade	none		--dry-run:layer --force:new --nightly:new --version:new	would replace the program; smith is upgraded by its package manager
+version	improve			T3 Code contract
+auth login	improve-flags	auth login	--client-cert:new --client-id:same --client-key:new --credential-store:new --insecure:new --oauth:→web --scopes:new --ssh-agent-key:new --ssh-agent-principal:new --ssh-key:new --with-token:same	
+auth logout	direct	auth logout		
+auth refresh	improve			
+auth setup-git	improve-flags	auth setup-git	--all:new --keep-helpers:new --local:new	
+auth status	improve-flags	auth status	--active:new --verify:new	T3 Code contract
+auth switch	direct	auth switch		
+auth token	direct	auth token		
+issue close	direct	issue close	--comment:same --dry-run:layer	several numbers: object for one, array for several
+issue comment	improve-flags	issue comment	--attachment:new --body:same --body-file:same --create-if-none:new --delete-last:new --dry-run:layer --edit-last:new --editor:layer	
+issue create	improve-flags	issue create	--assignee:same --attachment:new --blocked-by:new --blocking:new --body:same --body-file:same --deadline:new --dry-run:layer --editor:layer --label:same --milestone:same --project:server --ref:new --template:layer --title:same --web:layer	
+issue delete	improve		--dry-run:layer	
+issue edit	improve-flags	issue edit	--add-assignee:same --add-blocked-by:new --add-blocking:new --add-label:same --add-project:server --body:same --body-file:same --deadline:new --dry-run:layer --editor:layer --milestone:same --ref:new --remove-assignee:same --remove-blocked-by:new --remove-blocking:new --remove-label:same --remove-milestone:new --remove-project:server --set-assignees:new --set-labels:new --title:same	
+issue list	improve-flags	issue list	--assignee:same --author:same --kind:new --label:same --limit:layer --mention:same --mentions:new --milestone:same --no-assignee:new --page:layer --search:same --select:new --since:new --state:same --until:new --web:layer	
+issue lock	improve		--dry-run:layer --reason:new	
+issue move	server		--dry-run:layer --project:new	needs the projects API
+issue pin	improve		--dry-run:layer	
+issue reopen	direct	issue reopen	--comment:same --dry-run:layer	
+issue timeline	improve		--limit:layer --page:layer	
+issue unlock	improve		--dry-run:layer	
+issue unpin	improve		--dry-run:layer	
+issue view	direct	issue view	--comments:same --web:layer	
+org create	improve		--description:new --dry-run:layer --full-name:new --location:new --repo-admins-can-change-team-access:new --visibility:new --website:new	
+org delete	improve		--dry-run:layer	
+org edit	improve		--description:new --dry-run:layer --full-name:new --location:new --repo-admins-can-change-team-access:new --visibility:new --website:new	
+org list	improve-flags	org list	--all:new --limit:layer --page:layer --query:server --username:new	
+org view	improve			
+pr backport	improve		--branch:new --continue:new --keep:new --milestone:new --to:new	
+pr checkout	improve-flags	pr checkout	--branch:same --detach:new --force:same --update:new	
+pr checks	improve-flags	pr checks	--interval:same --required:new --timeout:new --watch:same --web:layer	exits 8 while pending
+pr clean	improve		--ignore-sha:new	
+pr close	direct	pr close	--comment:same --delete-branch:same --dry-run:layer	
+pr comment	improve-flags	pr comment	--attachment:new --body:same --body-file:same --create-if-none:new --delete-last:new --dry-run:layer --edit-last:new --editor:layer	
+pr create	improve-flags	pr create	--agit:new --assignee:same --attachment:new --base:same --body:same --body-file:same --deadline:new --draft:same --editor:layer --fill:same --fill-first:new --fill-verbose:new --head:same --label:same --milestone:same --no-maintainer-edit:new --project:server --reviewer:same --title:same --topic:new --web:layer	
+pr delete	improve		--dry-run:layer	
+pr diff	improve-flags	pr diff	--color:new --exclude:new --name-only:same --name-status:new --patch:same --path:new --stat:new --web:layer	
+pr edit	improve-flags	pr edit	--add-assignee:same --add-blocked-by:new --add-blocking:new --add-label:same --add-project:server --add-reviewer:new --allow-maintainer-edit:new --base:same --body:same --body-file:same --deadline:new --draft:new --dry-run:layer --editor:layer --milestone:new --ready:new --remove-assignee:same --remove-blocked-by:new --remove-blocking:new --remove-label:same --remove-milestone:new --remove-project:server --remove-reviewer:new --set-assignees:new --set-labels:new --title:same	
+pr list	improve-flags	pr list	--assignee:new --author:same --base:same --draft:new --head:same --label:same --limit:layer --local:new --milestone:new --no-assignee:new --page:layer --search:new --select:new --sort:new --state:same --web:layer	
+pr lock	improve		--dry-run:layer --reason:new	
+pr merge	improve-flags	pr merge	--admin:same --auto:same --body:same --body-file:same --commit:new --delete-branch:same --disable-auto:new --dry-run:layer --editor:layer --match-head-commit:new --merge:same --method:→merge/squash/rebase --rebase:same --squash:same --subject:same	
+pr pin	improve		--dry-run:layer	
+pr ready	direct	pr ready	--dry-run:layer --undo:same	
+pr reopen	direct	pr reopen	--comment:same --dry-run:layer	
+pr review	improve-flags	pr review	--approve:same --body:same --body-file:same --comment:same --comments-file:new --commit:new --dry-run:layer --editor:layer --pending:new --request-changes:same	
+pr status	direct	pr status	--limit:layer	
+pr timeline	improve		--limit:layer --page:layer	
+pr unlock	improve		--dry-run:layer	
+pr unpin	improve		--dry-run:layer	
+pr update-branch	direct	pr update-branch	--dry-run:layer --rebase:same	
+pr view	direct	pr view	--comments:same --web:layer	
+release create	improve-flags	release create	--asset:new --draft:same --dry-run:layer --editor:layer --latest:server --notes:same --notes-file:same --notes-from-tag:new --prerelease:same --target:same --title:same --verify-tag:new	
+release delete	translate	release delete	--delete-tag:→cleanup-tag --dry-run:layer	
+release delete-asset	direct	release delete-asset	--dry-run:layer	
+release download	improve-flags	release download	--archive:new --clobber:same --dir:same --output:new --pattern:same --skip-existing:new	
+release edit	improve-flags	release edit	--draft:same --dry-run:layer --editor:layer --latest:server --notes:same --notes-file:same --prerelease:same --tag:same --target:new --title:same	
+release list	improve-flags	release list	--exclude-drafts:new --exclude-pre-releases:new --limit:layer --order:new --page:layer --select:new	
+release publish	translate	release edit	--dry-run:layer	
+release upload	improve-flags	release upload	--clobber:same --dry-run:layer --name:new	
+release view	direct	release view	--web:layer	
+repo activity	improve		--date:new --limit:layer --page:layer	
+repo archive	direct	repo archive	--dry-run:layer	
+repo clone	improve-flags	repo clone	--depth:new --find-instance:new --no-upstream:new --upstream-remote-name:same	
+repo create	improve-flags	repo create	--as-template:new --auto-init:→add-readme --clone:same --copy-avatar:new --copy-content:new --copy-git-hooks:new --copy-labels:new --copy-topics:new --copy-webhooks:new --default-branch:same --description:same --dry-run:layer --gitignores:→gitignore --label-template:new --license:same --object-format:→hash-algorithm --org:→positional owner --private:same --public:same --push:same --readme:→add-readme --remote-name:→remote --source:same --team:new --template:layer --trust-model:new	
+repo delete	direct	repo delete	--dry-run:layer	
+repo edit	improve-flags	repo edit	--add-topic:new --allow-manual-merge:new --allow-merge-commit:new --allow-rebase:new --allow-squash:new --as-template:new --autodetect-manual-merge:new --default-branch:same --default-merge-style:→merge-style --delete-branch-on-merge:same --description:same --dry-run:layer --enable-actions:same --enable-issues:→enable-issues --enable-projects:same --enable-pull-requests:same --enable-wiki:same --issue-creation:server --pull-request-creation:server --remove-topic:new --squash-message:server --visibility:same --website:→homepage	
+repo fork	improve-flags	repo fork	--add-remote:→remote --clone:same --fork-name:same --org:same --remote-name:new	
+repo list	improve-flags	repo list	--archived:same --language:same --limit:layer --no-archived:same --page:layer --select:new --starred:new --topic:same --type:new --visibility:same --watched:new	
+repo migrate	improve		--auth-password:new --auth-password-file:new --auth-token:new --auth-token-file:new --auth-user:new --description:new --dry-run:layer --issues:new --labels:new --lfs:new --lfs-endpoint:new --milestones:new --mirror:new --mirror-interval:new --name:new --owner:new --private:new --pull-requests:new --releases:new --server-path:new --service:new --timeout:new --wiki:new	
+repo rename	improve		--dry-run:layer	
+repo set-default	direct	repo set-default	--unset:same --view:same	
+repo sync	direct	repo sync	--branch:same	real gt calls merge-upstream, which Forgejo lacks; smith uses sync_fork
+repo transfer	improve		--dry-run:layer --team:new	
+repo unarchive	direct	repo unarchive	--dry-run:layer	
+repo view	improve-flags	repo view	--branch:new --web:layer	
+run cancel	direct	run cancel	--dry-run:layer --force:server	
+run delete	improve		--dry-run:layer	
+run download	improve-flags	run download	--clobber:new --dir:same --name:same --output:new --pattern:new --skip-existing:new --zip:new	
+run jobs	improve		--limit:layer --page:layer	real gt fails on Forgejo 17
+run list	improve-flags	run list	--actor:new --branch:same --commit:same --event:same --limit:layer --page:layer --since:new --status:same --until:new --workflow:same	
+run logs	improve-flags	run view	--clobber:new --dir:new --failed:→log-failed --follow:new --interval:new --output:new --skip-existing:new --tail:new --timeout:new --timestamps:new	real gt fails on Forgejo 17
+run rerun	direct	run rerun	--dry-run:layer --failed:server	
+run view	improve-flags	run view	--attempt:server --exit-status:same --log:same --log-failed:same --no-jobs:new --web:layer	real gt fails on Forgejo 17
+run watch	improve-flags	run watch	--expect-head:new --interval:same --timeout:new	exits 5 on a failed run without any flag
+runner delete	improve		--account:new --dry-run:layer --global:new --org:new	
+runner disable	server		--account:new --dry-run:layer --global:new --org:new	Forgejo runners have no enable/disable endpoint
+runner enable	server		--account:new --dry-run:layer --global:new --org:new	Forgejo runners have no enable/disable endpoint
+runner list	improve		--account:new --disabled:new --enabled:new --global:new --group:server --limit:layer --org:new --page:layer	real gt fails on Forgejo 17
+runner token	improve		--account:new --dry-run:layer --global:new --org:new	real gt fails on Forgejo (POST); Forgejo wants GET
+runner view	improve		--account:new --global:new --org:new	
+secret delete	translate	secret delete	--account:→user --dry-run:layer --org:same	
+secret list	direct	secret list	--limit:layer --org:same --page:layer	
+secret set	improve-flags	secret set	--account:→user --body:same --body-file:new --description:new --dry-run:layer --env-file:new --org:same	
+variable delete	translate	variable delete	--account:→user --dry-run:layer --global:server --org:same	
+variable get	translate	variable get	--account:→user --global:server --org:same	
+variable list	translate	variable list	--account:→user --global:server --limit:layer --org:same --page:layer	
+variable set	improve-flags	variable set	--account:→user --body:same --body-file:new --description:new --dry-run:layer --env-file:new --global:server --org:same	
+variable view	improve		--account:new --global:server --org:new	
+workflow disable	server		--dry-run:layer	Forgejo has no endpoint; real gt fails
+workflow enable	server		--dry-run:layer	Forgejo has no endpoint; real gt fails
+workflow list	direct	workflow list		real gt fails on Forgejo; smith lists from the repository files
+workflow run	improve-flags	workflow run	--dry-run:layer --field:→raw-field --follow:new --interval:new --ref:same --timeout:new	-f is --field; in smith -f is --raw-field
+workflow view	improve		--ref:new --web:layer --yaml:new	
+alias delete	translate	alias delete	--all:→all	
+alias list	direct	alias list		
+alias set	direct	alias set	--clobber:same	
+branch create	improve		--dry-run:layer --source:new	
+branch delete	improve		--dry-run:layer	
+branch list	improve		--limit:layer --page:layer	
+branch protect	improve		--allow-delete:server --allow-push:new --block-on-rejected-reviews:new --dismiss-stale-approvals:new --dry-run:layer --merge-queue-check-timeout:server --merge-queue-grouping:server --merge-queue-max-build:server --merge-queue-max-merge:server --merge-queue-method:server --merge-queue-min-merge:server --merge-queue-wait:server --pattern:new --require-merge-queue:server --required-approvals:new --status-check:new	
+branch rename	improve		--dry-run:layer	
+branch unprotect	improve		--dry-run:layer	
+branch view	improve		--web:layer	
+commit compare	improve			
+commit diff	improve		--color:new --exclude:new --name-only:new --name-status:new --patch:new --path:new --stat:new --web:layer	
+commit list	improve		--limit:layer --not:new --page:layer --path:new	
+commit pr	improve			
+commit status	improve			
+commit view	improve		--web:layer	
+completion bash	improve-flags	completion	--no-descriptions:new	
+completion fish	improve-flags	completion	--no-descriptions:new	
+completion powershell	improve		--no-descriptions:new	
+completion zsh	improve-flags	completion	--no-descriptions:new	
+config get	improve-flags	config get	--show-source:new	T3 Code contract
+config list	direct	config list		
+config path	improve			
+config set	direct	config set		
+extension browse	none		--index:new	gt plugins: they are programs written against gt itself
+extension create	none		--precompiled:new	gt plugins: they are programs written against gt itself
+extension exec	none			gt plugins: they are programs written against gt itself
+extension install	none		--allow-credentials:new --compat-gh:new --force:new --pin:new	gt plugins: they are programs written against gt itself
+extension list	none			gt plugins: they are programs written against gt itself
+extension remove	none			gt plugins: they are programs written against gt itself
+extension search	none		--index:new	gt plugins: they are programs written against gt itself
+extension upgrade	none		--all:new --dry-run:layer --force:new	gt plugins: they are programs written against gt itself
+gpg-key create	improve-flags	gpg-key add	--dry-run:layer --signature-file:new	
+gpg-key delete	direct	gpg-key delete	--dry-run:layer	
+gpg-key list	direct	gpg-key list	--limit:layer --page:layer	
+gpg-key token	improve			
+gpg-key verify	improve		--dry-run:layer	
+gpg-key view	improve			
+label clone	improve-flags	label clone	--dry-run:layer --force:same --org:new	
+label create	improve-flags	label create	--archived:new --color:same --description:same --dry-run:layer --exclusive:same --force:new --org:new	
+label delete	improve-flags	label delete	--by-name:new --dry-run:layer --org:new	
+label edit	improve-flags	label edit	--archived:new --by-name:new --color:same --description:same --dry-run:layer --exclusive:new --name:same --org:new	
+label export	improve		--org:new --output:new	
+label import	improve		--dry-run:layer --force:new --org:new	
+label list	improve-flags	label list	--limit:layer --order:new --org:new --page:layer --search:new --sort:new --web:layer	
+milestone close	improve-flags	milestone close	--by-name:new --dry-run:layer	
+milestone create	improve-flags	milestone create	--deadline:→due --description:same --description-file:new --dry-run:layer --editor:layer --force:new --state:new --title:→positional title	
+milestone delete	improve-flags	milestone delete	--by-name:new --dry-run:layer	
+milestone edit	improve-flags	milestone edit	--by-name:new --deadline:→due --description:same --description-file:new --dry-run:layer --editor:layer --title:same	
+milestone list	direct	milestone list	--limit:layer --page:layer --state:same	
+milestone reopen	improve-flags	milestone reopen	--by-name:new --dry-run:layer	
+milestone view	improve-flags	milestone view	--by-name:new --web:layer	
+notification list	improve-flags	notification list	--all-accounts:new --limit:layer --page:layer --since:new --status:new --this-repo:new --type:new --until:new	
+notification mark-read	improve-flags	notification read	--all:→all --dry-run:layer --status:new --this-repo:new --until:new	
+notification mark-unread	improve		--all:new --dry-run:layer --status:new --this-repo:new --until:new	
+notification pin	improve		--all:new --dry-run:layer --status:new --this-repo:new --until:new	
+notification unpin	improve		--all:new --dry-run:layer --status:new --this-repo:new --until:new	
+notification view	improve		--this-repo:new	
+notification watch	improve		--interval:new --limit:layer --page:layer --since:new --status:new --this-repo:new --timeout:new --type:new --until:new	
+package delete	improve		--all:new --dry-run:layer --owner:new	
+package link	improve		--dry-run:layer --owner:new	
+package list	improve		--limit:layer --owner:new --page:layer --search:new --type:new	
+package unlink	improve		--dry-run:layer --owner:new	
+package upload	improve		--dry-run:layer --owner:new	
+package versions	improve		--limit:layer --owner:new --page:layer	
+package view	improve		--owner:new	
+project close	server		--account:new --by-name:new --dry-run:layer --org:new	Forgejo has no projects API; real gt fails with 404
+project create	server		--account:new --card-type:new --description:new --dry-run:layer --force:new --org:new --template:layer --title:new	Forgejo has no projects API; real gt fails with 404
+project delete	server		--account:new --by-name:new --dry-run:layer --org:new	Forgejo has no projects API; real gt fails with 404
+project edit	server		--account:new --by-name:new --card-type:new --description:new --dry-run:layer --org:new --title:new	Forgejo has no projects API; real gt fails with 404
+project list	server		--account:new --limit:layer --org:new --page:layer --state:new	Forgejo has no projects API; real gt fails with 404
+project reopen	server		--account:new --by-name:new --dry-run:layer --org:new	Forgejo has no projects API; real gt fails with 404
+project view	server		--account:new --by-name:new --org:new --web:layer	Forgejo has no projects API; real gt fails with 404
+search code	server		--limit:layer --page:layer --ref:new	real gt refuses on Forgejo: "requires Gitea 29"
+search issue	improve-flags	search issues	--assignee:new --author:new --include-prs:new --label:new --limit:layer --mentions:new --milestone:new --owner:same --page:layer --since:new --state:same --team:new --until:new	
+search pr	improve-flags	search prs	--assignee:new --author:new --label:new --limit:layer --mentions:new --merged:new --milestone:new --owner:same --page:layer --review-requested:new --reviewed:new --since:new --state:same --team:new --until:new	
+search repo	improve-flags	search repos	--archived:same --limit:layer --order:new --owner:same --page:layer --private:new --sort:new --topic:new --type:new	
+skill install	none		--agent:new --all:new --allow-hidden-dirs:new --dir:new --force:new --from-local:new --pin:new --scope:new	gt agent-skill installer, unrelated to the forge
+skill list	none		--agent:new --dir:new --scope:new	gt agent-skill installer, unrelated to the forge
+skill preview	none		--allow-hidden-dirs:new	gt agent-skill installer, unrelated to the forge
+skill update	none		--all:new --dir:new --dry-run:layer --force:new --unpin:new	gt agent-skill installer, unrelated to the forge
+ssh-key create	translate	ssh-key add	--dry-run:layer --title:same	
+ssh-key delete	direct	ssh-key delete	--dry-run:layer	
+ssh-key list	direct	ssh-key list	--limit:layer --page:layer	
+ssh-key view	improve			
+tag create	improve		--dry-run:layer --message:new --target:new	
+tag delete	improve		--dry-run:layer	
+tag list	improve		--limit:layer --page:layer	
+tag protect	improve		--allow-team:new --allow-user:new --dry-run:layer	
+tag unprotect	improve		--dry-run:layer	
+tag view	improve		--web:layer	
+team create	improve		--all-repositories:new --can-create-repo:new --description:new --dry-run:layer --name:new --permission:new --unit:new	
+team delete	improve		--dry-run:layer --force:new	
+team edit	improve		--all-repositories:new --can-create-repo:new --description:new --dry-run:layer --name:new --permission:new --unit:new --unit-replace:new	
+team list	improve		--limit:layer --page:layer	
+team view	improve			
+time cancel	improve		--dry-run:layer	
+time create	improve		--dry-run:layer	
+time delete	improve		--dry-run:layer	
+time list	improve		--issue:new --limit:layer --mine:new --page:layer --since:new --total:new --until:new --username:new	
+time reset	improve		--dry-run:layer	
+time start	improve		--dry-run:layer	
+time status	improve			
+time stop	improve		--dry-run:layer	
+webhook create	improve		--account:new --active:new --authorization-header:new --authorization-header-file:new --branch-filter:new --clear-authorization:new --config:new --dry-run:layer --events:new --global:new --name:new --org:new --secret:new --secret-file:new --type:new --url:new	
+webhook delete	improve		--account:new --dry-run:layer --global:new --org:new	
+webhook edit	improve		--account:new --active:new --authorization-header:new --authorization-header-file:new --branch-filter:new --clear-authorization:new --config:new --dry-run:layer --events:new --global:new --name:new --org:new --url:new	
+webhook list	improve		--account:new --global:new --limit:layer --org:new --page:layer	
+webhook test	improve		--account:new --dry-run:layer --global:new --org:new	
+webhook view	improve		--account:new --global:new --org:new --reveal-url:new	
+wiki create	improve		--body:new --body-file:new --dry-run:layer --editor:layer --message:new --title:new	
+wiki delete	improve		--dry-run:layer	
+wiki edit	improve		--body:new --body-file:new --dry-run:layer --editor:layer --message:new --title:new	
+wiki list	improve		--limit:layer --page:layer	
+wiki revisions	improve		--page:layer	
+wiki view	improve		--web:layer	
+issue attachment delete	improve		--dry-run:layer	
+issue attachment download	improve		--clobber:new --dir:new --output:new --skip-existing:new	
+issue attachment edit	improve		--dry-run:layer --name:new	
+issue attachment list	improve		--limit:layer --page:layer	
+issue attachment upload	improve		--dry-run:layer --name:new	
+issue attachment view	improve			
+issue comment create	improve-flags	issue comment	--attachment:new --body:same --body-file:same --dry-run:layer --editor:layer	
+issue comment delete	improve		--dry-run:layer	
+issue comment edit	improve		--body:new --body-file:new --dry-run:layer --editor:layer	
+issue comment list	improve		--limit:layer --page:layer	
+issue comment view	improve			
+org member conceal	improve		--dry-run:layer	
+org member list	improve		--limit:layer --page:layer --public:new	
+org member publicize	improve		--dry-run:layer	
+org member remove	improve		--dry-run:layer	
+pr attachment delete	improve		--dry-run:layer	
+pr attachment download	improve		--clobber:new --dir:new --output:new --skip-existing:new	
+pr attachment edit	improve		--dry-run:layer --name:new	
+pr attachment list	improve		--limit:layer --page:layer	
+pr attachment upload	improve		--dry-run:layer --name:new	
+pr attachment view	improve			
+pr comment create	improve-flags	pr comment	--attachment:new --body:same --body-file:same --dry-run:layer --editor:layer	
+pr comment delete	improve		--dry-run:layer	
+pr comment edit	improve		--body:new --body-file:new --dry-run:layer --editor:layer	
+pr comment list	improve		--limit:layer --page:layer	
+pr comment view	improve			
+pr queue add	server		--dry-run:layer --jump:new --match-head-commit:new	real gt refuses on Forgejo: "requires Gitea 29"
+pr queue clear	server		--dry-run:layer	real gt refuses on Forgejo: "requires Gitea 29"
+pr queue list	server		--limit:layer --page:layer	real gt refuses on Forgejo: "requires Gitea 29"
+pr queue remove	server		--dry-run:layer	real gt refuses on Forgejo: "requires Gitea 29"
+pr queue view	server			real gt refuses on Forgejo: "requires Gitea 29"
+pr review cancel-request	improve		--dry-run:layer --reviewer:new	
+pr review comments	improve		--limit:layer --page:layer --review:new	
+pr review create	improve-flags	pr review	--approve:same --body:same --body-file:same --comment:same --comments-file:new --commit:new --dry-run:layer --editor:layer --pending:new --request-changes:same	
+pr review delete	improve		--dry-run:layer	
+pr review dismiss	improve		--body:new --body-file:new --dry-run:layer --editor:layer	
+pr review edit	server		--body:new --body-file:new --dry-run:layer --editor:layer	real gt refuses on Forgejo: "requires Gitea 29"
+pr review list	improve		--limit:layer --page:layer	
+pr review reply	improve		--body:new --body-file:new --dry-run:layer --editor:layer	no reply endpoint on Forgejo; post to the same review and line
+pr review request	improve		--dry-run:layer --reviewer:new	
+pr review resolve	server		--dry-run:layer	Forgejo has no resolve endpoint
+pr review submit	improve		--approve:new --body:new --body-file:new --comment:new --dry-run:layer --editor:layer --request-changes:new	
+pr review undismiss	improve		--dry-run:layer	
+pr review unresolve	server		--dry-run:layer	Forgejo has no resolve endpoint
+pr review view	improve			
+release asset delete	improve-flags	release delete-asset	--by-name:new --dry-run:layer	
+release asset download	improve-flags	release download	--archive:new --clobber:same --dir:same --output:new --pattern:same --skip-existing:new	
+release asset edit	improve		--dry-run:layer --name:new	
+release asset list	improve		--limit:layer --page:layer	
+release asset upload	improve-flags	release upload	--clobber:same --dry-run:layer --name:new	
+repo deploy-key add	improve		--allow-write:new --dry-run:layer --title:new	
+repo deploy-key delete	improve		--dry-run:layer	
+repo deploy-key list	improve		--limit:layer --page:layer	
+repo gitignore list	improve			
+repo gitignore view	improve			
+repo license list	improve			
+repo license view	improve			
+run artifact list	improve		--limit:layer --page:layer	real gt fails on Forgejo 17
+runner group list	server		--account:new --global:new --limit:layer --org:new --page:layer	real gt refuses on Forgejo: "requires Gitea 29"
+runner group token	server		--account:new --dry-run:layer --global:new --org:new	real gt refuses on Forgejo: "requires Gitea 29"
+runner group view	server		--account:new --global:new --org:new	real gt refuses on Forgejo: "requires Gitea 29"
+workflow source add	server		--account:new --dry-run:layer --global:new --org:new	real gt refuses on Forgejo: "requires Gitea 29"
+workflow source list	server		--account:new --global:new --limit:layer --org:new --page:layer	real gt refuses on Forgejo: "requires Gitea 29"
+workflow source remove	server		--account:new --dry-run:layer --global:new --org:new	real gt refuses on Forgejo: "requires Gitea 29"
+admin cron list	improve		--limit:layer --page:layer	
+admin cron run	improve		--dry-run:layer	
+admin email list	improve		--limit:layer --page:layer --query:new	
+admin org create	improve		--description:new --dry-run:layer --full-name:new --location:new --owner:new --repo-admins-can-change-team-access:new --visibility:new --website:new	
+admin org list	improve		--limit:layer --page:layer	
+admin user create	improve		--admin:new --dry-run:layer --email:new --full-name:new --must-change-password:new --password:new --password-file:new --prohibit-login:new --restricted:new --username:new --visibility:new	
+admin user delete	improve		--dry-run:layer --purge:new	
+admin user edit	improve		--active:new --admin:new --allow-create-organization:new --allow-git-hook:new --allow-import-local:new --description:new --dry-run:layer --email:new --full-name:new --location:new --max-repo-creation:new --must-change-password:new --password:new --password-file:new --prohibit-login:new --restricted:new --visibility:new --website:new	
+admin user list	improve		--limit:layer --page:layer --query:new	
+admin user rename	improve		--dry-run:layer	
+admin user view	improve			
+branch protection list	improve			
+branch protection view	improve			
+milestone issue add	improve		--by-name:new --dry-run:layer	
+milestone issue list	improve		--by-name:new --kind:new --limit:layer --page:layer --state:new	
+milestone issue remove	improve		--by-name:new --dry-run:layer	
+project workflow create	server		--account:new --add-label:new --by-name:new --column:new --disabled:new --dry-run:layer --event:new --from-column:new --issue-state:new --issue-type:new --label:new --org:new --remove-label:new --to-column:new	Forgejo has no projects API; real gt fails with 404
+project workflow delete	server		--account:new --by-name:new --dry-run:layer --org:new	Forgejo has no projects API; real gt fails with 404
+project workflow disable	server		--account:new --by-name:new --dry-run:layer --org:new	Forgejo has no projects API; real gt fails with 404
+project workflow edit	server		--account:new --add-label:new --by-name:new --column:new --dry-run:layer --from-column:new --issue-state:new --issue-type:new --label:new --org:new --remove-label:new --to-column:new	Forgejo has no projects API; real gt fails with 404
+project workflow enable	server		--account:new --by-name:new --dry-run:layer --org:new	Forgejo has no projects API; real gt fails with 404
+project workflow list	server		--account:new --all:new --by-name:new --limit:layer --org:new --page:layer	Forgejo has no projects API; real gt fails with 404
+project workflow view	server		--account:new --by-name:new --org:new	Forgejo has no projects API; real gt fails with 404
+tag protection list	improve			
+team member add	improve		--dry-run:layer	
+team member list	improve		--limit:layer --page:layer	
+team member remove	improve		--dry-run:layer	
+team repo add	improve		--dry-run:layer	
+team repo list	improve		--limit:layer --page:layer	
+team repo remove	improve		--dry-run:layer	
+webhook delivery list	server		--account:new --global:new --limit:layer --org:new --page:layer --reveal-url:new	real gt refuses on Forgejo: "requires Gitea 29"
+webhook delivery view	server		--account:new --global:new --org:new --reveal-url:new	real gt refuses on Forgejo: "requires Gitea 29"
+issue comment attachment delete	improve		--dry-run:layer	
+issue comment attachment download	improve		--clobber:new --dir:new --output:new --skip-existing:new	
+issue comment attachment edit	improve		--dry-run:layer --name:new	
+issue comment attachment list	improve		--limit:layer --page:layer	
+issue comment attachment upload	improve		--dry-run:layer --name:new	
+issue comment attachment view	improve			
+pr comment attachment delete	improve		--dry-run:layer	
+pr comment attachment download	improve		--clobber:new --dir:new --output:new --skip-existing:new	
+pr comment attachment edit	improve		--dry-run:layer --name:new	
+pr comment attachment list	improve		--limit:layer --page:layer	
+pr comment attachment upload	improve		--dry-run:layer --name:new	
+pr comment attachment view	improve			
+admin user badge add	server		--dry-run:layer	Forgejo has no badges API; real gt fails
+admin user badge delete	server		--dry-run:layer	Forgejo has no badges API; real gt fails
+admin user badge list	server			Forgejo has no badges API; real gt fails
+admin user key create	improve		--dry-run:layer --title:new	
+admin user key delete	improve		--dry-run:layer	
