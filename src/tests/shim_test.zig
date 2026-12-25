@@ -25,13 +25,13 @@ test "shim install links gt next to smith, by smith's PATH name, and again over 
     try setUp(&h);
     defer h.deinit();
     for (0..2) |_| {
-        try h.expectRun(0, &.{ "shim", "install" });
+        try h.expectRun(0, &.{ "shim", "install", "gt" });
         try std.testing.expectEqualStrings(try h.path("bin/smith"), try linkTarget(&h, "bin/gt"));
         try std.testing.expectEqualStrings("", h.stderr());
     }
-    try h.expectRun(0, &.{ "shim", "uninstall" });
+    try h.expectRun(0, &.{ "shim", "uninstall", "gt" });
     try std.testing.expectError(error.FileNotFound, h.tmp.dir.access(io, "bin/gt", .{ .follow_symlinks = false }));
-    try h.expectRun(1, &.{ "shim", "uninstall" });
+    try h.expectRun(1, &.{ "shim", "uninstall", "gt" });
     try h.expectErr("no gt shim at");
 }
 
@@ -40,13 +40,13 @@ test "shim install --dir says when the directory is not on PATH, and replaces a 
     try setUp(&h);
     defer h.deinit();
     const dir = try h.path("new/bin");
-    try h.expectRun(0, &.{ "shim", "install", "--dir", dir });
+    try h.expectRun(0, &.{ "shim", "install", "gt", "--dir", dir });
     try h.expectErr("is not on your PATH");
     try h.tmp.dir.deleteFile(io, "new/bin/gt");
     try h.tmp.dir.symLink(io, "/gone/smith", "new/bin/gt", .{});
-    try h.expectRun(0, &.{ "shim", "install", "--dir", dir });
+    try h.expectRun(0, &.{ "shim", "install", "gt", "--dir", dir });
     try std.testing.expectEqualStrings(try h.path("bin/smith"), try linkTarget(&h, "new/bin/gt"));
-    try h.expectRun(0, &.{ "shim", "uninstall", "--dir", dir });
+    try h.expectRun(0, &.{ "shim", "uninstall", "gt", "--dir", dir });
 }
 
 test "shim never touches another gt" {
@@ -54,17 +54,47 @@ test "shim never touches another gt" {
     try setUp(&h);
     defer h.deinit();
     const other = try h.script("bin/gt", "#!/bin/sh\n");
-    for ([_][]const []const u8{ &.{ "shim", "install", "--force" }, &.{ "shim", "uninstall", "--dir", try h.path("bin") } }) |argv| {
+    for ([_][]const []const u8{ &.{ "shim", "install", "gt", "--force" }, &.{ "shim", "uninstall", "gt", "--dir", try h.path("bin") } }) |argv| {
         try h.expectRun(1, argv);
         try h.expectErr("not smith's");
     }
     const dir = try h.path("mine");
-    try h.expectRun(1, &.{ "shim", "install", "--dir", dir });
+    try h.expectRun(1, &.{ "shim", "install", "gt", "--dir", dir });
     try h.expectErr("another gt is installed");
-    try h.expectRun(0, &.{ "shim", "install", "--dir", dir, "--force" });
+    try h.expectRun(0, &.{ "shim", "install", "gt", "--dir", dir, "--force" });
     try h.env.put("PATH", try std.mem.concat(h.arena.allocator(), u8, &.{ try h.path("bin"), ":", dir }));
-    try h.expectRun(0, &.{ "shim", "install", "--dir", dir, "--force" });
+    try h.expectRun(0, &.{ "shim", "install", "gt", "--dir", dir, "--force" });
     try h.expectErr("comes first on your PATH");
     try h.tmp.dir.access(io, "bin/gt", .{});
     try std.testing.expectEqualStrings("#!/bin/sh\n", try Dir.cwd().readFileAlloc(io, other, h.arena.allocator(), .limited(64)));
+}
+
+test "shim install fj waits until fj's own logins are out of the way" {
+    var h: Harness = undefined;
+    try setUp(&h);
+    defer h.deinit();
+    try h.env.put("XDG_DATA_HOME", try h.path("data"));
+    try h.tmp.dir.createDirPath(io, "data/forgejo-cli");
+    for ([_][]const u8{ "{\"hosts\":{\"x.test\":{\"type\":\"Application\"}}}", "not json" }) |keys| {
+        try h.tmp.dir.writeFile(io, .{ .sub_path = "data/forgejo-cli/keys.json", .data = keys });
+        try h.expectRun(1, &.{ "shim", "install", "fj", "--force" });
+        try h.expectErr("still holds fj's own logins");
+        try std.testing.expectError(error.FileNotFound, h.tmp.dir.access(io, "bin/fj", .{ .follow_symlinks = false }));
+    }
+    try h.tmp.dir.writeFile(io, .{ .sub_path = "data/forgejo-cli/keys.json", .data = "{\"hosts\":{}}" });
+    try h.expectRun(0, &.{ "shim", "install", "fj" });
+    try std.testing.expectEqualStrings(try h.path("bin/smith"), try linkTarget(&h, "bin/fj"));
+    try h.expectRun(1, &.{ "shim", "uninstall", "gt" });
+    try h.expectRun(0, &.{ "shim", "uninstall", "fj" });
+}
+
+test "shim run answers without installing, and knows only gt and fj" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "shim", "run", "fj", "--", "version" });
+    try h.expectOut("fj v0.7.0\n");
+    try h.expectRun(2, &.{ "shim", "run", "gt", "--", "pr", "merge", "--nonsense" });
+    try h.expectRun(1, &.{ "shim", "run", "gh", "--", "version" });
+    try h.expectErr("not gh");
 }

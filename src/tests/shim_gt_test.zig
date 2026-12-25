@@ -1,12 +1,13 @@
 const std = @import("std");
 const app = @import("../app.zig");
-const gt = @import("../shim/gt.zig");
+const Tool = @import("../shim/Tool.zig");
+const tool = Tool.byName("gt").?;
 const Harness = @import("../testing/Harness.zig");
 
 fn run(h: *Harness, code: u8, argv: []const []const u8) !void {
     h.out.clearRetainingCapacity();
     h.err.clearRetainingCapacity();
-    const got = app.runAsGt(&h.ctx, argv);
+    const got = tool.run(&h.ctx, argv);
     if (got == code) return;
     std.debug.print("gt exited {d}, expected {d}\nstdout:\n{s}\nstderr:\n{s}\n", .{ got, code, h.stdout(), h.stderr() });
     return error.TestUnexpectedExitCode;
@@ -29,19 +30,56 @@ fn writeHosts(h: *Harness, default: []const u8) !void {
     try h.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "config/hosts.zon", .data = zon });
 }
 
-test "smith is gt when called gt" {
-    for ([_][]const u8{ "gt", "/home/me/.local/bin/gt", "gt.exe" }) |name| try std.testing.expect(gt.isCalled(name));
-    for ([_][]const u8{ "smith", "/opt/gt/smith", "gtk" }) |name| try std.testing.expect(!gt.isCalled(name));
+test "smith is gt or fj when called so" {
+    for ([_][]const u8{ "gt", "/home/me/.local/bin/gt", "gt.exe" }) |name| try std.testing.expectEqual(tool, Tool.called(name).?);
+    try std.testing.expectEqualStrings("fj", Tool.called("/usr/bin/fj").?.name);
+    for ([_][]const u8{ "smith", "/opt/gt/smith", "gtk" }) |name| try std.testing.expectEqual(null, Tool.called(name));
 }
 
-test "gt version names both programs; what gt cannot answer fails" {
+test "gt version names both programs" {
     var h: Harness = undefined;
     try h.init(&.{}, .{});
     defer h.deinit();
-    try run(&h, 0, &.{"version"});
-    try expectOutput(&h, "gt version 2.0.0 (smith {s})\n", .{app.version});
-    try run(&h, 1, &.{ "pr", "list" });
-    try h.expectErr("unknown command \"pr\" for \"gt\"");
+    for ([_][]const u8{ "version", "--version" }) |how| {
+        try run(&h, 0, &.{how});
+        try expectOutput(&h, "gt version 2.3.0 (smith {s})\n", .{app.version});
+    }
+}
+
+test "gt refuses what it cannot do rather than ignoring it" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    const cases = [_]struct { argv: []const []const u8, says: []const u8 }{
+        .{ .argv = &.{ "pr", "merge", "3" }, .says = "smith does not answer `gt pr merge` yet" },
+        .{ .argv = &.{ "project", "list" }, .says = "is not available: Forgejo has no API for projects" },
+        .{ .argv = &.{ "api", "--output-file", "x", "/user" }, .says = "smith does not support --output-file of `gt api` yet" },
+        .{ .argv = &.{ "auth", "token", "--sudo", "bob" }, .says = "smith does not support --sudo of `gt auth token` yet" },
+        .{ .argv = &.{"nonsense"}, .says = "nonsense" },
+        .{ .argv = &.{ "version", "--nonsense" }, .says = "nonsense" },
+    };
+    for (cases) |c| {
+        try run(&h, 2, c.argv);
+        try h.expectErr(c.says);
+    }
+    try std.testing.expectEqual(0, h.mock.requests.items.len);
+}
+
+test "gt describes failures as JSON when asked, after the head api prints" {
+    var h: Harness = undefined;
+    try h.init(&.{.{ .path = "/api/v1/gone", .status = 404, .body = "{}" }}, .{});
+    defer h.deinit();
+    try writeHosts(&h, "");
+    try h.env.put("GITEA_CLI_ERROR_FORMAT", "json");
+    try run(&h, 2, &.{ "pr", "merge", "3" });
+    try h.expectErr("{\"error\":{\"code\":2,\"kind\":\"usage\",\"message\":\"smith does not answer");
+    try run(&h, 1, &.{ "api", "--include", "--host", try h.base(), "gone" });
+    try std.testing.expect(std.mem.startsWith(u8, h.stderr(), "HTTP/1.1 404"));
+    try h.expectErr("{\"error\":{\"code\":1,\"kind\":\"failure\",\"message\":\"the server answered HTTP 404\"}}\n");
+}
+
+test "the commands of gt still without an answer" {
+    try std.testing.expectEqual(280, tool.pending());
 }
 
 test "gt auth status lists the asked fields without calling a server" {
@@ -52,13 +90,13 @@ test "gt auth status lists the asked fields without calling a server" {
     const base = try h.base();
     try run(&h, 0, &.{ "auth", "status", "--json", "host,user,active" });
     try expectOutput(&h,
-        \\[{{"host":"{s}","user":"bot","active":false}},{{"host":"{s}","user":"me","active":true}},{{"host":"http://127.0.0.1:1","user":"me","active":true}}]
+        \\[{{"active":false,"host":"{s}","user":"bot"}},{{"active":true,"host":"{s}","user":"me"}},{{"active":true,"host":"http://127.0.0.1:1","user":"me"}}]
         \\
     , .{ base, base });
     try std.testing.expectEqual(0, h.mock.requests.items.len);
     try run(&h, 0, &.{ "auth", "status", "--json", "user,verified" });
     try h.expectOut("{\"user\":\"bot\",\"verified\":null}");
-    try run(&h, 1, &.{ "auth", "status", "--json", "host,token" });
+    try run(&h, 2, &.{ "auth", "status", "--json", "host,token" });
     try h.expectErr("unknown field \"token\"");
 }
 
@@ -80,7 +118,7 @@ test "gt auth status --verify tells a rejected token from a server that gave no 
     defer h.deinit();
     try writeHosts(&h, "");
     try run(&h, 0, &.{ "auth", "status", "--verify", "--json", "verified,error" });
-    try h.expectOut("[{\"verified\":false,\"error\":\"the token is invalid or expired; run `smith auth login`\"},{\"verified\":true,\"error\":null},{\"verified\":false,\"error\":\"cannot reach 127.0.0.1:1: ");
+    try h.expectOut("[{\"error\":\"the token is invalid or expired; run `smith auth login`\",\"verified\":false},{\"error\":null,\"verified\":true},{\"error\":\"cannot reach 127.0.0.1:1: ");
     try std.testing.expectEqualStrings("token b0t", h.mock.requests.items[0].authorization.?);
     try std.testing.expectEqualStrings("token t0ken", h.mock.requests.items[1].authorization.?);
     try std.testing.expectEqualStrings("", h.stderr());
@@ -146,4 +184,39 @@ test "gt api exits 4 without a login and refuses a URL off its server" {
     try run(&h, 1, &.{ "api", "--host", base, "https://other.test/api/v1/user" });
     try h.expectErr("expected a URL under");
     try std.testing.expectEqual(0, h.mock.requests.items.len);
+}
+
+test "gt api takes a relative endpoint, builds a body from fields and filters" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = "/api/v1/user", .body = "{\"login\":\"me\"}" },
+        .{ .method = .POST, .path = "/api/v1/repos/o/r/labels", .status = 201, .body = "{\"id\":4}" },
+    }, .{});
+    defer h.deinit();
+    try writeHosts(&h, "");
+    try h.env.put("GITEA_CLI_HOST", try h.base());
+    for ([_][]const u8{ "user", "/user", "/api/v1/user" }) |endpoint| {
+        try run(&h, 0, &.{ "api", endpoint, "-q", ".login" });
+        try expectOutput(&h, "me\n", .{});
+    }
+    try run(&h, 0, &.{ "api", "repos/o/r/labels", "--field", "exclusive=true", "--raw-field", "name=1", "--silent" });
+    try expectOutput(&h, "", .{});
+    try std.testing.expectEqualStrings("{\"exclusive\":true,\"name\":\"1\"}", h.mock.lastBody(.POST, "/api/v1/repos/o/r/labels").?);
+}
+
+test "GITEA_TOKEN only goes to the server the environment names" {
+    var h: Harness = undefined;
+    try h.init(&.{.{ .path = "/api/v1/user", .body = "{}" }}, .{});
+    defer h.deinit();
+    try writeHosts(&h, "");
+    try h.env.put("GITEA_TOKEN", "env");
+    const base = try h.base();
+    try run(&h, 0, &.{ "api", "--host", base, "user" });
+    try std.testing.expectEqualStrings("token t0ken", h.mock.requests.items[0].authorization.?);
+    try h.env.put("GITEA_INSTANCE_URL", base);
+    try run(&h, 0, &.{ "api", "user" });
+    try std.testing.expectEqualStrings("token env", h.mock.requests.items[1].authorization.?);
+    try h.env.put("GITEA_INSTANCE_URL", "https://other.test");
+    try run(&h, 0, &.{ "api", "--host", base, "user" });
+    try std.testing.expectEqualStrings("token t0ken", h.mock.requests.items[2].authorization.?);
 }

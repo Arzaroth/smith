@@ -5,7 +5,7 @@ const term = @import("term.zig");
 const platform = @import("platform.zig");
 const Ctx = @import("Ctx.zig");
 const relro = @import("relro.zig");
-const gt = @import("shim/gt.zig");
+const Tool = @import("shim/Tool.zig");
 
 pub fn main(init: std.process.Init) !u8 {
     relro.protect();
@@ -40,7 +40,7 @@ pub fn main(init: std.process.Init) !u8 {
         .now = Io.Clock.real.now(io).toSeconds(),
         .http = &http,
     };
-    if (argv.len > 0 and gt.isCalled(argv[0])) return app.runAsGt(&ctx, argv[1..]);
+    if (argv.len > 0) if (Tool.called(argv[0])) |tool| return tool.run(&ctx, argv[1..]);
     return app.run(&ctx, argv[1..]);
 }
 
@@ -76,7 +76,11 @@ test {
     refAll(@import("localtime.zig"));
     refAll(@import("platform.zig"));
     refAll(app);
-    refAll(gt);
+    refAll(Tool);
+    refAll(@import("shim/surface.zig"));
+    refAll(@import("shim/output.zig"));
+    refAll(@import("shim/gt.zig"));
+    refAll(@import("shim/fj.zig"));
 }
 
 test {
@@ -98,5 +102,6 @@ test {
     _ = @import("tests/keyring_test.zig");
     _ = @import("tests/core_test.zig");
     _ = @import("tests/shim_gt_test.zig");
+    _ = @import("tests/shim_fj_test.zig");
     _ = @import("tests/shim_test.zig");
 }

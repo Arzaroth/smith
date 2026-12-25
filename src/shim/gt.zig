@@ -1,107 +1,190 @@
-//! smith standing in for `gt`, Gitea's CLI: the few commands tools such as
-//! T3 Code run, answered from smith's logins in gt's output format. `main`
-//! picks this tree over smith's own when the program is called `gt`.
+//! smith answering as `gt`, Gitea's CLI, from smith's own logins.
 const std = @import("std");
 const app = @import("../app.zig");
-const cli = @import("../cli.zig");
 const Ctx = @import("../Ctx.zig");
 const config = @import("../config.zig");
 const api = @import("../api.zig");
+const api_command = @import("../cmd/api.zig");
+const surface = @import("surface.zig");
+const output = @import("output.zig");
+const Tool = @import("Tool.zig");
+const Invocation = surface.Invocation;
 
-/// The gt release whose output is imitated.
-const gt_version = "2.0.0";
+const recorded: surface.Surface = @import("gt.zon");
 
-const host_flag: cli.Flag = .{ .long = "host", .value = "url", .help = "The server's URL" };
-
-pub const root: cli.Command = .{
+pub const tool: Tool = Tool.validate(.{
     .name = "gt",
-    .summary = "smith answering as gt, Gitea's CLI, for tools that run it. Use smith itself for anything else.",
-    .subs = &.{
-        .{ .name = "version", .summary = "Show the version.", .run = version },
-        .{
-            .name = "auth",
-            .summary = "Show smith's logins.",
-            .subs = &.{.{
-                .name = "status",
-                .summary = "List the logins as JSON.",
-                .flags = &.{
-                    .{ .long = "json", .value = "fields", .help = "Fields to print: host, user, active, verified, error" },
-                    .{ .long = "verify", .help = "Check each login with its server" },
-                },
-                .run = authStatus,
-            }},
+    .title = "Gitea's CLI",
+    .grammar = .{
+        .surface = &recorded,
+        .dialect = .cobra,
+        .globals = &.{
+            .{ .long = "csv", .kind = .value },
+            .{ .long = "cwd", .kind = .value },
+            .{ .long = "debug", .kind = .none },
+            .{ .long = "host", .kind = .value },
+            .{ .long = "interactive", .kind = .none },
+            .{ .long = "jq", .short = 'q', .kind = .value },
+            .{ .long = "json", .kind = .value },
+            .{ .long = "no-input", .kind = .none },
+            .{ .long = "remote", .kind = .value },
+            .{ .long = "repo", .short = 'R', .kind = .value },
+            .{ .long = "sudo", .kind = .value },
+            .{ .long = "template", .kind = .value },
+            .{ .long = "user", .kind = .value },
+            .{ .long = "yes", .short = 'y', .kind = .none },
         },
-        .{
-            .name = "config",
-            .summary = "Read settings.",
-            .subs = &.{.{
-                .name = "get",
-                .summary = "Print default_host, or a server's ssh_host.",
-                .usage = "<key>",
-                .min_args = 1,
-                .max_args = 1,
-                .flags = &.{host_flag},
-                .run = configGet,
-            }},
-        },
-        .{
-            .name = "api",
-            .summary = "Make an authenticated request to a server's API.",
-            .usage = "<url>",
-            .min_args = 1,
-            .max_args = 1,
-            .flags = &.{
-                host_flag,
-                .{ .long = "user", .value = "string", .help = "The account to use (default: the active one)" },
-                .{ .long = "method", .short = 'X', .value = "string", .help = "HTTP method (default GET)" },
-                .{ .long = "input", .value = "file", .help = "Request body; only \"-\", standard input" },
-                .{ .long = "include", .short = 'i', .help = "Print the response's status and headers to standard error" },
-            },
-            .run = request,
-        },
+        .everywhere = &.{ "debug", "host", "interactive", "no-input", "sudo", "user" },
     },
-};
+    .exit = .{ .usage = 2, .auth = 4, .no_command = 0 },
+    .error_format = "GITEA_CLI_ERROR_FORMAT",
+    .answers = &.{
+        .{ .path = "version", .run = version },
+        .{ .path = "auth status", .takes = &(output.flags ++ [_][]const u8{ "active", "verify", "host", "user" }), .run = authStatus },
+        .{ .path = "auth token", .takes = &.{ "host", "user" }, .run = authToken },
+        .{ .path = "config get", .takes = &(output.flags ++ [_][]const u8{"host"}), .run = configGet },
+        .{ .path = "api", .takes = &.{ "host", "user", "method", "input", "field", "raw-field", "header", "include", "paginate", "silent", "jq" }, .run = request },
+    },
+    .refusals = &.{
+        .{ .path = "extension", .why = "extensions are programs written for gt itself" },
+        .{ .path = "skill", .why = "it installs agent skills for gt" },
+        .{ .path = "upgrade", .why = "this is smith; upgrade it the way it was installed" },
+        .{ .path = "admin user badge", .why = no_api },
+        .{ .path = "issue move", .why = no_projects },
+        .{ .path = "pr queue", .why = no_api },
+        .{ .path = "pr review edit", .why = no_api },
+        .{ .path = "pr review resolve", .why = no_api },
+        .{ .path = "pr review unresolve", .why = no_api },
+        .{ .path = "project", .why = no_projects },
+        .{ .path = "runner disable", .why = no_api },
+        .{ .path = "runner enable", .why = no_api },
+        .{ .path = "runner group", .why = no_api },
+        .{ .path = "search code", .why = no_api },
+        .{ .path = "webhook delivery", .why = no_api },
+        .{ .path = "workflow disable", .why = no_api },
+        .{ .path = "workflow enable", .why = no_api },
+        .{ .path = "workflow source", .why = no_api },
+    },
+});
 
-/// Whether smith was started under gt's name.
-pub fn isCalled(program: []const u8) bool {
-    return std.ascii.eqlIgnoreCase(std.fs.path.stem(program), "gt");
-}
+const no_api = "Forgejo's API has nothing like it";
+const no_projects = "Forgejo has no API for projects";
 
-fn version(ctx: *Ctx, _: *const cli.Args) !u8 {
-    try ctx.out.print("gt version {s} (smith {s})\n", .{ gt_version, app.version });
+fn version(ctx: *Ctx, _: *const Invocation) !u8 {
+    try ctx.out.print("gt version {s} (smith {s})\n", .{ recorded.version, app.version });
     return 0;
 }
 
-const Field = enum { host, user, active, verified, @"error" };
+/// The instance the arguments or gt's environment variables name.
+fn instance(ctx: *Ctx, inv: *const Invocation) ?[]const u8 {
+    return inv.get("host") orelse environmentInstance(ctx);
+}
 
-fn authStatus(ctx: *Ctx, args: *const cli.Args) !u8 {
-    const names = try args.all(ctx.alloc, "json");
-    if (names.len == 0) return ctx.fail("pass --json with the fields to print, or run `smith auth status`", .{});
-    const fields = try ctx.alloc.alloc(Field, names.len);
-    for (names, fields) |name, *f| f.* = std.meta.stringToEnum(Field, name) orelse
-        return ctx.fail("unknown field \"{s}\"; expected host, user, active, verified or error", .{name});
+fn environmentInstance(ctx: *Ctx) ?[]const u8 {
+    return ctx.getenv("GITEA_CLI_HOST") orelse ctx.getenv("GITEA_INSTANCE_URL");
+}
 
+/// Whether `url`, with or without a scheme, names this server.
+fn names(ctx: *Ctx, h: config.Host, url: []const u8) !bool {
+    const bare = std.mem.trimEnd(u8, url, "/");
+    if (std.mem.indexOf(u8, bare, "://") == null) return std.ascii.eqlIgnoreCase(h.name, bare);
+    return std.ascii.eqlIgnoreCase(try h.webBase(ctx.alloc), bare);
+}
+
+/// The login a command uses, its token included; null when there is none.
+/// `GITEA_TOKEN` stands in for the logins of the instance the environment names.
+fn login(ctx: *Ctx, inv: *const Invocation) !?config.Host {
     const cfg = try config.load(ctx);
-    var json: std.json.Stringify = .{ .writer = ctx.out };
-    try json.beginArray();
+    const url = instance(ctx, inv) orelse blk: {
+        const h = cfg.defaultHost(ctx) orelse return null;
+        break :blk try h.webBase(ctx.alloc);
+    };
+    const user = inv.get("user") orelse ctx.getenv("GITEA_CLI_USER");
+    if (ctx.getenv("GITEA_TOKEN")) |token| if (environmentInstance(ctx)) |theirs| {
+        const h = try parseInstance(ctx, theirs);
+        if (inv.get("user") == null and try names(ctx, h, url)) return .{ .name = h.name, .scheme = h.scheme, .token = token };
+    };
+    const h = try account(ctx, cfg, url, user) orelse return null;
+    const ready = try withToken(ctx, cfg, h);
+    return if (ready.token == null) null else ready;
+}
+
+fn parseInstance(ctx: *Ctx, url: []const u8) !config.Host {
+    const bare = std.mem.trimEnd(u8, url, "/");
+    const at = std.mem.indexOf(u8, bare, "://") orelse return .{ .name = bare };
+    const scheme = bare[0..at];
+    if (!std.mem.eql(u8, scheme, "https") and !std.mem.eql(u8, scheme, "http")) return ctx.fail("expected an http(s) URL, got {s}", .{url});
+    return .{ .name = bare[at + 3 ..], .scheme = scheme };
+}
+
+fn requireLogin(ctx: *Ctx, inv: *const Invocation) !config.Host {
+    if (try login(ctx, inv)) |h| return h;
+    try ctx.err.print("not logged in{s}{s}; run `smith auth login`\n", .{ if (instance(ctx, inv) != null) " to " else "", instance(ctx, inv) orelse "" });
+    return error.AuthRequired;
+}
+
+/// The account on the server at `url`: `user`'s, else the active one.
+fn account(ctx: *Ctx, cfg: config.Config, url: []const u8, user: ?[]const u8) !?config.Host {
+    var first: ?config.Host = null;
     for (cfg.hosts) |h| {
-        const problem: ?[]const u8 = if (args.has("verify")) try verify(ctx, cfg, h) else null;
-        try json.beginObject();
-        for (fields) |f| {
-            try json.objectField(@tagName(f));
-            switch (f) {
-                .host => try json.write(try h.webBase(ctx.alloc)),
-                .user => try json.write(h.user orelse ""),
-                .active => try json.write(h.active),
-                .verified => try json.write(if (args.has("verify")) problem == null else null),
-                .@"error" => try json.write(problem),
-            }
+        if (!try names(ctx, h, url)) continue;
+        if (user) |u| {
+            if (std.ascii.eqlIgnoreCase(h.user orelse "", u)) return h;
+            continue;
         }
-        try json.endObject();
+        if (h.active) return h;
+        if (first == null) first = h;
     }
-    try json.endArray();
-    try ctx.out.writeByte('\n');
-    return 0;
+    return first;
+}
+
+/// smith's own token variables stand in for the active account only.
+fn withToken(ctx: *Ctx, cfg: config.Config, stored: config.Host) !config.Host {
+    return if (stored.active) config.withEnv(ctx, cfg, stored) else config.withSecrets(ctx, stored);
+}
+
+fn authStatus(ctx: *Ctx, inv: *const Invocation) !u8 {
+    const out = try output.wanted(ctx, inv);
+    const cfg = try config.load(ctx);
+    var items: std.ArrayList(std.json.ObjectMap) = .empty;
+    for (cfg.hosts) |h| {
+        if (inv.on("active") and !h.active) continue;
+        if (inv.get("host")) |url| if (!try names(ctx, h, url)) continue;
+        if (inv.get("user")) |u| if (!std.ascii.eqlIgnoreCase(h.user orelse "", u)) continue;
+        const problem: ?[]const u8 = if (inv.on("verify")) try verify(ctx, cfg, h) else null;
+        const url = try h.webBase(ctx.alloc);
+        const oauth = h.oauth_client_id != null;
+        if (out == null) {
+            try ctx.out.print("{s} {s}{s}{s}{s}\n", .{ url, h.user orelse "", if (h.active) " (active)" else "", if (problem != null) ": " else "", problem orelse "" });
+            continue;
+        }
+        var item: std.json.ObjectMap = .empty;
+        try item.put(ctx.alloc, "host", .{ .string = url });
+        try item.put(ctx.alloc, "user", .{ .string = h.user orelse "" });
+        try item.put(ctx.alloc, "active", .{ .bool = h.active });
+        try item.put(ctx.alloc, "method", .{ .string = if (oauth) "oauth" else "token" });
+        try item.put(ctx.alloc, "credential_store", .{ .string = if (h.keyring) "keyring" else "file" });
+        if (out.?.wants("credential_available")) try item.put(ctx.alloc, "credential_available", .{ .bool = (try withToken(ctx, cfg, h)).token != null });
+        if (h.expires_at) |at| try item.put(ctx.alloc, "expires_at", .{ .string = try timestamp(ctx, at) });
+        if (inv.on("verify")) try item.put(ctx.alloc, "verified", .{ .bool = problem == null });
+        if (problem) |p| try item.put(ctx.alloc, "error", .{ .string = p });
+        try items.append(ctx.alloc, item);
+    }
+    if (out) |o| {
+        try o.write(ctx, items.items, false);
+        return 0;
+    }
+    if (cfg.hosts.len > 0) return 0;
+    try ctx.err.writeAll("not logged in; run `smith auth login`\n");
+    return error.AuthRequired;
+}
+
+fn timestamp(ctx: *Ctx, seconds: i64) ![]const u8 {
+    const e: std.time.epoch.EpochSeconds = .{ .secs = @max(0, seconds) };
+    const day = e.getEpochDay().calculateYearDay();
+    const month = day.calculateMonthDay();
+    const t = e.getDaySeconds();
+    return std.fmt.allocPrint(ctx.alloc, "{d:0>4}-{d:0>2}-{d:0>2}T{d:0>2}:{d:0>2}:{d:0>2}Z", .{ day.year, month.month.numeric(), month.day_index + 1, t.getHoursIntoDay(), t.getMinutesIntoHour(), t.getSecondsIntoMinute() });
 }
 
 /// Why a login does not work, or null when it does. As in gt, "cannot
@@ -133,70 +216,74 @@ fn verify(ctx: *Ctx, cfg: config.Config, stored: config.Host) !?[]const u8 {
     };
 }
 
-/// Tokens from the environment stand in for the active account only.
-fn withToken(ctx: *Ctx, cfg: config.Config, stored: config.Host) !config.Host {
-    return if (stored.active) config.withEnv(ctx, cfg, stored) else config.withSecrets(ctx, stored);
+fn authToken(ctx: *Ctx, inv: *const Invocation) !u8 {
+    const client = try api.Client.init(ctx, try requireLogin(ctx, inv));
+    try ctx.out.print("{s}\n", .{client.host.token.?});
+    return 0;
 }
 
-/// The login on the server at `url`: `user`'s, else the active one.
-fn login(ctx: *Ctx, cfg: config.Config, url: []const u8, user: ?[]const u8) !?config.Host {
-    var first: ?config.Host = null;
-    for (cfg.hosts) |h| {
-        if (!std.ascii.eqlIgnoreCase(try h.webBase(ctx.alloc), std.mem.trimEnd(u8, url, "/"))) continue;
-        if (user) |u| {
-            if (std.ascii.eqlIgnoreCase(h.user orelse "", u)) return h;
-            continue;
-        }
-        if (h.active) return h;
-        if (first == null) first = h;
-    }
-    return first;
-}
-
-fn configGet(ctx: *Ctx, args: *const cli.Args) !u8 {
-    const key = args.arg(0).?;
+fn configGet(ctx: *Ctx, inv: *const Invocation) !u8 {
+    const key = inv.arg(0).?;
+    const known = enum { default_host, git_protocol, ssh_host, user };
+    const setting = std.meta.stringToEnum(known, key) orelse {
+        try ctx.err.print("smith answers default_host, git_protocol, ssh_host and user, not \"{s}\"\n", .{key});
+        return error.Usage;
+    };
     const cfg = try config.load(ctx);
-    if (std.mem.eql(u8, key, "default_host")) {
-        const h = cfg.defaultHost(ctx) orelse return 1;
-        try ctx.out.print("{s}\n", .{try h.webBase(ctx.alloc)});
+    const value: ?[]const u8 = if (setting == .default_host) blk: {
+        const h = cfg.defaultHost(ctx) orelse break :blk null;
+        break :blk try h.webBase(ctx.alloc);
+    } else blk: {
+        const url = instance(ctx, inv) orelse if (cfg.defaultHost(ctx)) |h| try h.webBase(ctx.alloc) else {
+            try ctx.err.print("pass --host with the server's URL to read {s}\n", .{key});
+            return error.Usage;
+        };
+        const h = try account(ctx, cfg, url, null) orelse break :blk null;
+        break :blk switch (setting) {
+            .default_host => unreachable,
+            .git_protocol => @tagName(h.git_protocol),
+            .ssh_host => h.ssh_host,
+            .user => h.user,
+        };
+    };
+    if (value == null) return 1;
+    if (try output.wanted(ctx, inv)) |out| {
+        var item: std.json.ObjectMap = .empty;
+        try item.put(ctx.alloc, key, .{ .string = value.? });
+        try out.write(ctx, &.{item}, true);
+    } else try ctx.out.print("{s}\n", .{value.?});
+    return 0;
+}
+
+fn request(ctx: *Ctx, inv: *const Invocation) !u8 {
+    const h = try requireLogin(ctx, inv);
+    var endpoint = inv.arg(0).?;
+    const base = try h.apiBase(ctx.alloc);
+    if (std.mem.indexOf(u8, endpoint, "://") != null) {
+        if (!std.ascii.startsWithIgnoreCase(endpoint, base) or !std.mem.startsWith(u8, endpoint[base.len..], "/"))
+            return ctx.fail("expected a URL under {s}/, got {s}", .{ base, endpoint });
+        endpoint = endpoint[base.len..];
+    } else {
+        if (std.mem.indexOfScalar(u8, endpoint, '{') != null) return ctx.fail("smith does not fill in {s}; write the repository out", .{endpoint});
+        endpoint = std.mem.trimStart(u8, endpoint, "/");
+        if (std.mem.startsWith(u8, endpoint, "api/v1/")) endpoint = endpoint["api/v1/".len..];
+        endpoint = try std.fmt.allocPrint(ctx.alloc, "/{s}", .{endpoint});
+    }
+
+    const sent = try api_command.prepare(ctx, endpoint, inv.names, inv.values);
+    var client = try api.Client.init(ctx, h);
+    ctx.jq = inv.get("jq");
+    if (inv.on("paginate") and sent.method == .GET) {
+        if (inv.on("include")) return ctx.fail("smith cannot combine --paginate with --include", .{});
+        const items = try client.listValues(sent.endpoint, std.math.maxInt(u32), null);
+        if (!inv.on("silent")) try api.printJson(ctx, items);
         return 0;
     }
-    if (std.mem.eql(u8, key, "ssh_host")) {
-        const url = args.get("host") orelse return ctx.fail("pass --host with the server's URL", .{});
-        const h = try login(ctx, cfg, url, null) orelse return 1;
-        try ctx.out.print("{s}\n", .{h.ssh_host orelse return 1});
-        return 0;
-    }
-    return ctx.fail("unknown setting \"{s}\"; smith answers default_host and ssh_host", .{key});
-}
-
-fn request(ctx: *Ctx, args: *const cli.Args) !u8 {
-    const url = args.get("host") orelse return ctx.fail("pass --host with the server's URL", .{});
-    const cfg = try config.load(ctx);
-    const stored = try login(ctx, cfg, url, args.get("user"));
-    const h = if (stored) |s| try withToken(ctx, cfg, s) else null;
-    if (h == null or h.?.token == null) {
-        try ctx.err.print("not logged in to {s}; run `smith auth login`\n", .{url});
-        return error.AuthRequired;
-    }
-
-    const endpoint = args.arg(0).?;
-    const base = try h.?.apiBase(ctx.alloc);
-    if (!std.ascii.startsWithIgnoreCase(endpoint, base) or !std.mem.startsWith(u8, endpoint[base.len..], "/"))
-        return ctx.fail("expected a URL under {s}/, got {s}", .{ base, endpoint });
-
-    const name = args.get("method") orelse "GET";
-    var upper: [16]u8 = undefined;
-    const method = (if (name.len > upper.len) null else std.meta.stringToEnum(std.http.Method, std.ascii.upperString(&upper, name))) orelse
-        return ctx.fail("unknown method {s}", .{name});
-    const body: ?[]const u8 = if (args.get("input")) |input| blk: {
-        if (!std.mem.eql(u8, input, "-")) return ctx.fail("--input only takes \"-\", standard input", .{});
-        break :blk try ctx.readStdin();
-    } else null;
-
-    var client = try api.Client.init(ctx, h.?);
-    const resp = try client.raw(method, endpoint[base.len..], .{ .body = body });
-    if (args.has("include")) try ctx.err.writeAll(resp.head);
-    try ctx.out.writeAll(resp.body);
-    return if (resp.ok()) 0 else 1;
+    const r = try client.raw(sent.method, sent.endpoint, .{ .body = sent.body, .extra_headers = sent.headers });
+    if (inv.on("include")) try ctx.err.writeAll(r.head);
+    if (!r.ok()) ctx.jq = null;
+    if (!inv.on("silent")) try api_command.writeBody(ctx, r.body);
+    if (r.ok()) return 0;
+    try ctx.err.print("the server answered HTTP {d}\n", .{r.status});
+    return if (r.status == 401) error.AuthRequired else 1;
 }

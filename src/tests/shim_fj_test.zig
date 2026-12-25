@@ -1,0 +1,98 @@
+const std = @import("std");
+const Harness = @import("../testing/Harness.zig");
+const tool = @import("../shim/Tool.zig").byName("fj").?;
+
+fn run(h: *Harness, code: u8, argv: []const []const u8) !void {
+    h.out.clearRetainingCapacity();
+    h.err.clearRetainingCapacity();
+    const got = tool.run(&h.ctx, argv);
+    if (got == code) return;
+    std.debug.print("fj exited {d}, expected {d}\nstdout:\n{s}\nstderr:\n{s}\n", .{ got, code, h.stdout(), h.stderr() });
+    return error.TestUnexpectedExitCode;
+}
+
+fn expectOutput(h: *Harness, comptime fmt: []const u8, args: anytype) !void {
+    try std.testing.expectEqualStrings(try std.fmt.allocPrint(h.arena.allocator(), fmt, args), h.stdout());
+}
+
+fn writeHosts(h: *Harness) !void {
+    const zon = try std.fmt.allocPrint(h.arena.allocator(),
+        \\.{{ .hosts = .{{
+        \\  .{{ .name = "127.0.0.1:{d}", .scheme = "http", .user = "bot", .token = "b0t", .active = false }},
+        \\  .{{ .name = "127.0.0.1:{d}", .scheme = "http", .user = "me", .token = "t0ken" }},
+        \\  .{{ .name = "other.test", .user = "me", .token = "t0ken" }},
+        \\}} }}
+        \\
+    , .{ h.mock.port, h.mock.port });
+    try h.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "config/hosts.zon", .data = zon });
+}
+
+test "fj version is the version smith answers as" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try run(&h, 0, &.{"version"});
+    try expectOutput(&h, "fj v0.7.0\n", .{});
+}
+
+test "fj auth list prints each server once" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{ .config = false });
+    defer h.deinit();
+    try run(&h, 0, &.{ "auth", "list" });
+    try expectOutput(&h, "No logins.\n", .{});
+    try h.tmp.dir.createDirPath(std.testing.io, "config");
+    try writeHosts(&h);
+    try run(&h, 0, &.{ "auth", "list" });
+    try expectOutput(&h, "127.0.0.1:{d}\nother.test\n", .{h.mock.port});
+}
+
+test "fj whoami asks the server --host, the remote or FJ_FALLBACK_HOST names, in that order" {
+    var h: Harness = undefined;
+    try h.init(&.{.{ .path = "/api/v1/user", .body = "{\"login\":\"me\"}" }}, .{});
+    defer h.deinit();
+    try writeHosts(&h);
+    const base = try h.base();
+    try run(&h, 1, &.{"whoami"});
+    try h.expectErr("could not find host");
+    try run(&h, 0, &.{ "-H", base, "whoami" });
+    try expectOutput(&h, "currently signed into me@127.0.0.1:{d}\n", .{h.mock.port});
+    try std.testing.expectEqualStrings("token t0ken", h.mock.requests.items[0].authorization.?);
+    try h.env.put("FJ_FALLBACK_HOST", base);
+    try run(&h, 0, &.{"whoami"});
+    try run(&h, 1, &.{ "--host", "https://stranger.test", "whoami" });
+    try h.expectErr("not signed in to stranger.test");
+    try std.testing.expectEqual(2, h.mock.requests.items.len);
+}
+
+test "fj whoami follows the clone's remotes: the only one, the branch's, or --remote" {
+    var h: Harness = undefined;
+    try h.init(&.{.{ .path = "/api/v1/user", .body = "{\"login\":\"me\"}" }}, .{});
+    defer h.deinit();
+    try writeHosts(&h);
+    const url = try std.fmt.allocPrint(h.arena.allocator(), "{s}/o/r.git", .{try h.base()});
+    try h.git(&.{ "init", "-q", "-b", "main", "clone" });
+    try h.git(&.{ "-C", "clone", "remote", "add", "origin", url });
+    const cwd = try h.path("clone");
+    try run(&h, 0, &.{ "-C", cwd, "whoami" });
+    try h.git(&.{ "-C", "clone", "remote", "add", "second", "https://second.test/o/r.git" });
+    try run(&h, 1, &.{ "-C", cwd, "whoami" });
+    try run(&h, 0, &.{ "-C", cwd, "whoami", "-r", "origin" });
+    try h.git(&.{ "-C", "clone", "config", "branch.main.remote", "origin" });
+    try run(&h, 0, &.{ "-C", cwd, "whoami" });
+}
+
+test "fj refuses what it cannot do rather than ignoring it" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try run(&h, 2, &.{ "pr", "merge", "3" });
+    try h.expectErr("smith does not answer `fj pr merge` yet");
+    try run(&h, 2, &.{ "version", "--check" });
+    try h.expectErr("smith does not support --check of `fj version` yet");
+    try run(&h, 2, &.{ "whoami", "--nonsense" });
+}
+
+test "the commands of fj still without an answer" {
+    try std.testing.expectEqual(170, tool.pending());
+}

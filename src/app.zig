@@ -5,7 +5,6 @@ const build_options = @import("build_options");
 const cli = @import("cli.zig");
 const Ctx = @import("Ctx.zig");
 const settings = @import("settings.zig");
-const gt = @import("shim/gt.zig");
 
 pub const version = build_options.version;
 
@@ -53,19 +52,15 @@ fn runRoot(ctx: *Ctx, args: *const cli.Args) !u8 {
 
 /// Runs one invocation (`argv` without the program name) and returns the exit code.
 pub fn run(ctx: *Ctx, argv: []const []const u8) u8 {
-    return finish(ctx, dispatch(ctx, argv));
+    return finish(ctx, dispatch(ctx, argv), 1, 4);
 }
 
-/// Like `run`, for an invocation under gt's name.
-pub fn runAsGt(ctx: *Ctx, argv: []const []const u8) u8 {
-    return finish(ctx, execute(ctx, &gt.root, argv));
-}
-
-fn finish(ctx: *Ctx, result: anyerror!u8) u8 {
+/// Reports what went wrong, ends paging, and turns the result into an exit code.
+pub fn finish(ctx: *Ctx, result: anyerror!u8, usage: u8, auth: u8) u8 {
     const code: u8 = result catch |e| switch (e) {
         error.Reported => 1,
-        error.AuthRequired => 4,
-        error.Usage => 1,
+        error.AuthRequired => auth,
+        error.Usage => usage,
         error.WriteFailed => blk: {
             if (ctx.paged != null) break :blk 0;
             const closed = if (ctx.stdout_file) |f| (if (f.err) |why| why == error.BrokenPipe else false) else false;
