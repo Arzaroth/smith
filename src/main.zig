@@ -80,6 +80,7 @@ test {
     refAll(@import("shim/surface.zig"));
     refAll(@import("shim/output.zig"));
     refAll(@import("shim/gt.zig"));
+    refAll(@import("shim/gt_target.zig"));
     refAll(@import("shim/fj.zig"));
 }
 
