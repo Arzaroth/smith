@@ -155,7 +155,9 @@ is in `docs/shims/`.
 
 - [x] The recorded grammars, the layer that answers or refuses, exit codes, and
       `mise run upstream` to follow gh, gt and fj releases.
-- [ ] gt commands smith already covers, with gt's exact JSON.
+- [x] gt's lists and views of what smith covers, with gt's exact JSON.
+- [ ] The other gt commands smith covers: creating, editing, closing, merging,
+      `pr checks|status|diff|checkout`, runs, searches of issues.
 - [ ] The same for fj, and installing on Windows.
 - [ ] Branches, tags, commits, wiki, deploy keys, attachments.
 - [ ] Comments, reviews, dependencies, timelines, locking and pinning.

@@ -30,6 +30,19 @@ gt failure is one JSON object, after any head `api --include` printed.
 pipe, null for a field without a value. `--csv`, `--jq` and `--template` go
 through the same code.
 
+**gt's lists and views** (`gt_read.zig`) ask the API themselves instead of
+going through smith's commands, because gt's fields differ from both the API's
+and smith's. `shape.zig` holds each object as a table: field, where the API
+keeps it, what it becomes. A compile-time check fails when the recorded grammar
+has a field no table gives. Fields that cost a request (`reviews`,
+`review_decision`, `merged_by`, `blocked_by`) are only fetched when asked for.
+Their text output is smith's own.
+
+**gt's repository** (`gt_target.zig`): an argument's URL, `--repo`,
+`GITEA_CLI_REPO`, `--remote`, git config `gt.repository`, smith's default
+remote, the remote the branch tracks, `upstream`, `origin`, then the others if
+they agree. Two that disagree are an error.
+
 **Which server and login.** gt: `--host`, `GITEA_CLI_HOST`,
 `GITEA_INSTANCE_URL`, then smith's default. `GITEA_TOKEN` replaces the login on
 the instance the environment names and is an error (exit 4) anywhere else. fj: `--remote`, `--host`, the clone's only
@@ -82,7 +95,10 @@ Forgejo has no API for it, `none` not a forge command.
 - `src/shim/Tool.zig`
 - `src/shim/surface.zig`
 - `src/shim/output.zig`
+- `src/shim/shape.zig`
 - `src/shim/gt.zig`
+- `src/shim/gt_target.zig`
+- `src/shim/gt_read.zig`
 - `src/shim/fj.zig`
 - `src/cmd/shim.zig`
 - `tools/surface.py`

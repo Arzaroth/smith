@@ -280,7 +280,11 @@ it afterwards. `smith shim run gt -- auth status` tries it without installing.
 Started under either name, smith reads that CLI's own arguments and uses its
 exit codes. It answers these commands so far:
 
-- `gt`: `version`, `auth status`, `auth token`, `config get`, `api`
+- `gt`: `version`, `auth status`, `auth token`, `config get`, `api`, and the
+  lists and views of issues, pull requests, releases, repositories and
+  milestones, plus `label list`, `org list`, `ssh-key list`, `gpg-key list`,
+  `notification list`, `search repo`, `secret list`, `variable list` and
+  `variable get`, with gt's exact `--json`
 - `fj`: `version`, `whoami`, `auth list`
 
 Anything else, down to a single flag, is refused with an error rather than
