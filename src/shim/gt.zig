@@ -81,7 +81,9 @@ fn instance(ctx: *Ctx, inv: *const Invocation) ?[]const u8 {
 }
 
 fn environmentInstance(ctx: *Ctx) ?[]const u8 {
-    return ctx.getenv("GITEA_CLI_HOST") orelse ctx.getenv("GITEA_INSTANCE_URL");
+    if (ctx.getenv("GITEA_CLI_HOST") orelse ctx.getenv("GITEA_INSTANCE_URL")) |url| return url;
+    const job = std.mem.eql(u8, ctx.getenv("GITEA_ACTIONS") orelse "", "true") and ctx.getenv("GITEA_TOKEN") != null;
+    return if (job) ctx.getenv("GITEA_SERVER_URL") orelse ctx.getenv("GITHUB_SERVER_URL") else null;
 }
 
 /// Whether `url`, with or without a scheme, names this server.
@@ -92,7 +94,8 @@ fn names(ctx: *Ctx, h: config.Host, url: []const u8) !bool {
 }
 
 /// The login a command uses, its token included; null when there is none.
-/// `GITEA_TOKEN` stands in for the logins of the instance the environment names.
+/// `GITEA_TOKEN` replaces the logins, but only on the instance the environment
+/// names: elsewhere, going on with a login could act as someone else.
 fn login(ctx: *Ctx, inv: *const Invocation) !?config.Host {
     const cfg = try config.load(ctx);
     const url = instance(ctx, inv) orelse blk: {
@@ -100,10 +103,17 @@ fn login(ctx: *Ctx, inv: *const Invocation) !?config.Host {
         break :blk try h.webBase(ctx.alloc);
     };
     const user = inv.get("user") orelse ctx.getenv("GITEA_CLI_USER");
-    if (ctx.getenv("GITEA_TOKEN")) |token| if (environmentInstance(ctx)) |theirs| {
-        const h = try parseInstance(ctx, theirs);
-        if (inv.get("user") == null and try names(ctx, h, url)) return .{ .name = h.name, .scheme = h.scheme, .token = token };
-    };
+    if (ctx.getenv("GITEA_TOKEN")) |token| {
+        if (environmentInstance(ctx)) |theirs| {
+            const h = try parseInstance(ctx, theirs);
+            if (try names(ctx, h, url)) {
+                if (user != null) return ctx.fail("smith cannot check whose GITEA_TOKEN is; leave out --user and GITEA_CLI_USER, or unset it", .{});
+                return .{ .name = h.name, .scheme = h.scheme, .token = token };
+            }
+        }
+        try ctx.err.writeAll("GITEA_TOKEN requires GITEA_CLI_HOST or GITEA_INSTANCE_URL naming the server this command is for\n");
+        return error.AuthRequired;
+    }
     const h = try account(ctx, cfg, url, user) orelse return null;
     const ready = try withToken(ctx, cfg, h);
     return if (ready.token == null) null else ready;

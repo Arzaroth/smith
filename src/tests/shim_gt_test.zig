@@ -204,19 +204,19 @@ test "gt api takes a relative endpoint, builds a body from fields and filters" {
     try std.testing.expectEqualStrings("{\"exclusive\":true,\"name\":\"1\"}", h.mock.lastBody(.POST, "/api/v1/repos/o/r/labels").?);
 }
 
-test "GITEA_TOKEN only goes to the server the environment names" {
+test "GITEA_TOKEN only serves the instance the environment names" {
     var h: Harness = undefined;
     try h.init(&.{.{ .path = "/api/v1/user", .body = "{}" }}, .{});
     defer h.deinit();
     try writeHosts(&h, "");
     try h.env.put("GITEA_TOKEN", "env");
     const base = try h.base();
-    try run(&h, 0, &.{ "api", "--host", base, "user" });
-    try std.testing.expectEqualStrings("token t0ken", h.mock.requests.items[0].authorization.?);
+    try run(&h, 4, &.{ "api", "--host", base, "user" });
+    try h.env.put("GITEA_INSTANCE_URL", "https://other.test");
+    try run(&h, 4, &.{ "api", "--host", base, "user" });
+    try std.testing.expectEqual(0, h.mock.requests.items.len);
     try h.env.put("GITEA_INSTANCE_URL", base);
     try run(&h, 0, &.{ "api", "user" });
-    try std.testing.expectEqualStrings("token env", h.mock.requests.items[1].authorization.?);
-    try h.env.put("GITEA_INSTANCE_URL", "https://other.test");
-    try run(&h, 0, &.{ "api", "--host", base, "user" });
-    try std.testing.expectEqualStrings("token t0ken", h.mock.requests.items[2].authorization.?);
+    try std.testing.expectEqualStrings("token env", h.mock.requests.items[0].authorization.?);
+    try run(&h, 1, &.{ "api", "--user", "bot", "user" });
 }

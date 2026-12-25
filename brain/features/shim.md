@@ -31,8 +31,8 @@ pipe, null for a field without a value. `--csv`, `--jq` and `--template` go
 through the same code.
 
 **Which server and login.** gt: `--host`, `GITEA_CLI_HOST`,
-`GITEA_INSTANCE_URL`, then smith's default; `GITEA_TOKEN` counts only for the
-instance the environment names. fj: `--remote`, `--host`, the clone's only
+`GITEA_INSTANCE_URL`, then smith's default. `GITEA_TOKEN` replaces the login on
+the instance the environment names and is an error (exit 4) anywhere else. fj: `--remote`, `--host`, the clone's only
 remote or the one its branch tracks, then `FJ_FALLBACK_HOST`; it has no
 default server, so neither does the shim.
 
