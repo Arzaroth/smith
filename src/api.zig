@@ -26,6 +26,8 @@ pub const Client = struct {
     pub const Response = struct {
         status: u16,
         body: []const u8,
+        /// The status line and headers as received, blank line included.
+        head: []const u8,
 
         pub fn ok(r: Response) bool {
             return r.status >= 200 and r.status < 300;
@@ -129,12 +131,14 @@ pub const Client = struct {
 
     fn readResponse(ctx: *Ctx, host_name: []const u8, response: *std.http.Client.Response, sink: ?*Io.Writer) !Response {
         const status = @backingInt(response.head.status);
+        // Reading the body reuses the buffer the head sits in.
+        const head = try ctx.alloc.dupe(u8, response.head.bytes);
         // No body follows these. Without a length, std would read the kept-alive
         // connection until the server drops it, here or when the request is
         // released (`Request.deinit` ignores the rule), so mark the body read.
         if (response.request.method == .HEAD or status == 204 or status == 304 or status < 200) {
             response.request.reader.state = .ready;
-            return .{ .status = status, .body = "" };
+            return .{ .status = status, .body = "", .head = head };
         }
         var body: Io.Writer.Allocating = .init(ctx.alloc);
         const out = if (sink != null and status >= 200 and status < 300) sink.? else &body.writer;
@@ -153,7 +157,7 @@ pub const Client = struct {
             },
             else => |x| return x,
         };
-        return .{ .status = status, .body = body.written() };
+        return .{ .status = status, .body = body.written(), .head = head };
     }
 
     fn send(ctx: *Ctx, req: *std.http.Client.Request, opts: RequestOptions) !void {

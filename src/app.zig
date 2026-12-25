@@ -5,6 +5,7 @@ const build_options = @import("build_options");
 const cli = @import("cli.zig");
 const Ctx = @import("Ctx.zig");
 const settings = @import("settings.zig");
+const gt = @import("cmd/gt.zig");
 
 pub const version = build_options.version;
 
@@ -52,6 +53,11 @@ fn runRoot(ctx: *Ctx, args: *const cli.Args) !u8 {
 /// Runs one invocation (`argv` without the program name) and returns the exit code.
 pub fn run(ctx: *Ctx, argv: []const []const u8) u8 {
     return finish(ctx, dispatch(ctx, argv));
+}
+
+/// Like `run`, for an invocation under gt's name.
+pub fn runAsGt(ctx: *Ctx, argv: []const []const u8) u8 {
+    return finish(ctx, execute(ctx, &gt.root, argv));
 }
 
 fn finish(ctx: *Ctx, result: anyerror!u8) u8 {
