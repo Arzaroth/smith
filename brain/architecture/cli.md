@@ -20,6 +20,8 @@ exists everywhere once it is declared.
   parses and calls `run`. A command returns its exit code. A command with
   `pages` set (lists, views, `pr diff`) starts the pager first, and
   `app.run` stops it after flushing.
+  Started as `gt`, smith uses another tree (`app.runAsGt`, see
+  [shim](../features/shim.md)).
 - **Exit codes**: 0 ok, 1 failure or usage error, 4 authentication failed
   (a 401, `error.AuthRequired`), 8 checks still pending
   (`pr checks`, `run view --exit-status`), following gh.

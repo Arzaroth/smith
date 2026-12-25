@@ -161,6 +161,7 @@ smith config get | set | unset | list
 smith api <endpoint> [-X METHOD] [-f key=value] [-F key=typed] [--paginate]
 smith browse [<n> | <path>[:<line>]] [--settings] [--actions]
 smith completion bash | zsh | fish
+smith shim install | uninstall
 smith help [<command>] | reference | skill
 ```
 
@@ -262,6 +263,23 @@ that reads `SKILL.md` files) to use smith: install it once with
 mkdir -p ~/.claude/skills/smith
 smith help skill > ~/.claude/skills/smith/SKILL.md
 ```
+
+## Tools that expect gt
+
+T3 Code signs in to Forgejo through Gitea's CLI, `gt`. To have it use smith's
+logins instead:
+
+```sh
+smith shim install
+```
+
+This links `gt` to smith, next to smith itself or in `~/.local/bin` (`--dir`
+picks another place). Started under that name, smith answers the commands such
+tools run (`gt version`, `gt auth status --json`, `gt config get`, `gt api`)
+and nothing else. The tool must have that directory on its `PATH`; restart it
+afterwards. smith refuses to install over another `gt` (Gitea's, or
+Graphite's), and `smith shim uninstall` removes only its own link. Not
+available on Windows yet.
 
 ## Shell completion
 

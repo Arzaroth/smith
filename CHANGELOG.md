@@ -6,6 +6,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `smith shim install` puts a `gt` next to smith that answers as Gitea's CLI
+  from smith's logins, for tools such as T3 Code that support `gt` but not
+  smith. `smith shim uninstall` removes it. Not on Windows yet.
+
 ## [0.10.2] - 2026-12-18
 
 ### Security
