@@ -1,39 +1,88 @@
-# Standing in for gt
+# Standing in for gt and fj
 
-T3 Code only knows Forgejo through `fj` and `gt` (Gitea's CLI, once `tea`).
-Under the name `gt`, smith answers what it runs, from smith's own logins.
+Under the name `gt` (Gitea's CLI) or `fj` (forgejo-cli), smith answers as that
+CLI from smith's own logins, for tools that know Forgejo only through them.
+T3 Code is one. Why it is built this way: [decisions](../decisions.md).
 
-**The name decides.** `main` compares argv[0] (`gt.isCalled`) and runs
-`gt.root`, a command tree of its own, through `app.runAsGt`. Aliases and
-preferences do not apply there. Anything outside the tree is an unknown
-command: other gt flags differ from smith's, so nothing is passed on.
+**The name decides.** `main` asks `Tool.called(argv[0])` and hands over to
+`Tool.run`. Aliases, preferences and help are not smith's there.
 
-| Command | Answer |
-|---|---|
-| `version` | `gt version 2.0.0 (smith <version>)` |
-| `auth status --json <fields>` | an array of `host` (a URL), `user`, `active`, `verified`, `error`; `[]` and exit 0 when signed out |
-| `... --verify` | asks each server for `/user`; without it no server is called and `verified` is null |
-| `config get default_host` | the default server's URL, or exit 1 |
-| `config get ssh_host --host <url>` | that server's SSH host, or exit 1 |
-| `api --host <url> [--user] [--method] [--input -] [--include] <url>` | the body on standard output, exit 1 outside 2xx, 4 without a login |
+**One tool is three things**:
 
-What T3 Code relies on beyond the obvious:
+- `src/shim/<tool>.zon`, its recorded grammar: every command with its aliases,
+  arity, flags and JSON fields. Generated, never edited.
+- `answers` in `src/shim/<tool>.zig`: what smith does for a command, and in
+  `takes` every flag it honours. `Tool.validate` checks both against the
+  grammar at compile time.
+- `refusals`: commands that will never have an answer, and why.
 
-- `--include` writes the status line and headers to standard **error**; it
-  reads the status, `Link` and `X-Total-Count` there.
-- An `error` opening with "cannot reach" means the server gave no verdict, so
-  the login shows as unknown rather than signed out.
-- `version` must succeed: that is how it tells Gitea's gt from Graphite's.
+`surface.parse` reads arguments in the tool's dialect. cobra (gt) takes global
+flags anywhere and values only attached to an optional flag; clap (fj) also
+takes arguments ahead of a subcommand. A command without an answer or a flag
+outside `takes` is a usage error. `Tool.pending` counts the commands left; a
+test for each tool pins the number, so it can only change on purpose.
 
-**`shim install | uninstall`**: a symbolic link to `Ctx.ownPath`, smith's
-name on `PATH`, so package upgrades keep it working. It goes next to smith
-when that directory is writable, else in `~/.local/bin`. A link is smith's
-when it points at a file named `smith` or at this binary; anything else is
-never replaced or removed. Another gt on `PATH` needs `--force`. Windows is
-refused: links need elevation there, and a copy would go stale on upgrade.
+Exit codes are the tool's (`exit`): gt has 2 for usage and 4 for a missing
+login, fj 2 for usage and 1 for the rest. With `GITEA_CLI_ERROR_FORMAT=json` a
+gt failure is one JSON object, after any head `api --include` printed.
+
+**gt JSON** (`output.zig`): `--json <fields>` prints sorted keys, minified in a
+pipe, null for a field without a value. `--csv`, `--jq` and `--template` go
+through the same code.
+
+**Which server and login.** gt: `--host`, `GITEA_CLI_HOST`,
+`GITEA_INSTANCE_URL`, then smith's default; `GITEA_TOKEN` counts only for the
+instance the environment names. fj: `--remote`, `--host`, the clone's only
+remote or the one its branch tracks, then `FJ_FALLBACK_HOST`; it has no
+default server, so neither does the shim.
+
+## What T3 Code relies on
+
+- `gt api --include` writes the status line and headers to standard **error**;
+  T3 reads the status, `Link` and `X-Total-Count` there. Exit 4 without a
+  response means signed out.
+- `gt auth status --json` prints `[]` and exits 0 when signed out. An `error`
+  opening with "cannot reach" means the server gave no verdict, so the login
+  shows as unknown rather than signed out.
+- `gt version` must succeed: that is how it tells Gitea's gt from Graphite's.
+- It reads fj's logins only from fj's `keys.json`, and only once an fj exists.
+  Without that file it falls back to gt.
+
+## Installing
+
+`shim install <gt|fj>` makes a symbolic link to `Ctx.ownPath`, smith's name on
+`PATH`, so package upgrades keep it working. It goes next to smith when that
+directory is writable, else in `~/.local/bin`. A link is smith's when it points
+at a file named `smith` or at this binary; anything else is never replaced or
+removed. Another program of that name on `PATH` needs `--force`. fj is refused,
+`--force` or not, while a `keys.json` lists hosts: installing it would bring
+those old tokens back into use. Windows is refused: links need elevation there,
+and a copy would go stale on upgrade.
+
+`shim run <gt|fj> -- <args>` answers once, without a link.
+
+## The upstream check
+
+`mise run upstream` downloads the latest gh, gt and fj, reads their surface in
+bubblewrap (no network, no home) and lists what changed since the recorded one;
+it exits 1 when anything did. `mise run upstream-pin <tool> [version]` records
+it again. For gt and fj that changes what the parser accepts, and a new command
+shows up as a changed `pending` count. gh's record (`tools/gh.zon`) is only
+compared: it shows new gh features smith may want to follow. gh and gt
+downloads are checked against their published checksums; fj publishes none. The
+check needs the network, so it is not part of the gate.
+
+What each gt and fj command still needs from smith is listed in
+`docs/shims/*.tsv`: `direct` same command and flags, `translate` other names,
+`improve-flags` smith lacks a flag, `improve` smith lacks the command, `server`
+Forgejo has no API for it, `none` not a forge command.
 
 ## Sources
 
+- `src/shim/Tool.zig`
+- `src/shim/surface.zig`
+- `src/shim/output.zig`
 - `src/shim/gt.zig`
+- `src/shim/fj.zig`
 - `src/cmd/shim.zig`
-- `src/main.zig`
+- `tools/surface.py`

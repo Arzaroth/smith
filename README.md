@@ -161,7 +161,7 @@ smith config get | set | unset | list
 smith api <endpoint> [-X METHOD] [-f key=value] [-F key=typed] [--paginate]
 smith browse [<n> | <path>[:<line>]] [--settings] [--actions]
 smith completion bash | zsh | fish
-smith shim install | uninstall
+smith shim install | uninstall | run <gt|fj>
 smith help [<command>] | reference | skill
 ```
 
@@ -264,21 +264,29 @@ mkdir -p ~/.claude/skills/smith
 smith help skill > ~/.claude/skills/smith/SKILL.md
 ```
 
-## Tools that expect gt
+## Tools that expect gt or fj
 
-T3 Code signs in to Forgejo through Gitea's CLI, `gt`. To have it use smith's
-logins instead:
+Some tools, T3 Code among them, only know Forgejo through `gt` (Gitea's CLI) or
+`fj` (forgejo-cli). To have them use smith's logins instead:
 
 ```sh
-smith shim install
+smith shim install gt
 ```
 
 This links `gt` to smith, next to smith itself or in `~/.local/bin` (`--dir`
-picks another place). Started under that name, smith answers the commands such
-tools run (`gt version`, `gt auth status --json`, `gt config get`, `gt api`)
-and nothing else. The tool must have that directory on its `PATH`; restart it
-afterwards. smith refuses to install over another `gt` (Gitea's, or
-Graphite's), and `smith shim uninstall` removes only its own link. Not
+picks another place). The tool must have that directory on its `PATH`; restart
+it afterwards. `smith shim run gt -- auth status` tries it without installing.
+
+Started under either name, smith reads that CLI's own arguments and uses its
+exit codes. It answers these commands so far:
+
+- `gt`: `version`, `auth status`, `auth token`, `config get`, `api`
+- `fj`: `version`, `whoami`, `auth list`
+
+Anything else, down to a single flag, is refused with an error rather than
+ignored. smith never touches `gt`'s or `fj`'s own files. It refuses to install
+over another program of that name, and to install `fj` while `fj` still has
+logins of its own. `smith shim uninstall gt` removes only smith's link. Not
 available on Windows yet.
 
 ## Shell completion

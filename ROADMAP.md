@@ -148,6 +148,20 @@ API reference: `https://<host>/swagger.v1.json`. Developed against Forgejo
 - Packaging: publish the PKGBUILDs on the AUR (`mise run aur` renders them),
   Homebrew tap, Nix flake. The `.deb` and `.rpm` ship with each release.
 
+## Full stand-ins for gt and fj
+
+Each step adds the public smith commands it needs. The command-by-command list
+is in `docs/shims/`.
+
+- [x] The recorded grammars, the layer that answers or refuses, exit codes, and
+      `mise run upstream` to follow gh, gt and fj releases.
+- [ ] gt commands smith already covers, with gt's exact JSON.
+- [ ] The same for fj, and installing on Windows.
+- [ ] Branches, tags, commits, wiki, deploy keys, attachments.
+- [ ] Comments, reviews, dependencies, timelines, locking and pinning.
+- [ ] Organizations, teams, users.
+- [ ] Webhooks, runners, packages, tracked time, administration.
+
 ## Not planned
 
 - `codespace`, `copilot`, `attestation`, `ruleset`, `cache`: no Forgejo

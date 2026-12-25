@@ -8,9 +8,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- `smith shim install` puts a `gt` next to smith that answers as Gitea's CLI
-  from smith's logins, for tools such as T3 Code that support `gt` but not
-  smith. `smith shim uninstall` removes it. Not on Windows yet.
+- `smith shim install gt` and `smith shim install fj` put a link next to smith
+  that answers as Gitea's CLI or as forgejo-cli from smith's logins, for tools
+  such as T3 Code that support those but not smith. Only the first commands
+  are answered (`gt version`, `auth status`, `auth token`, `config get` and
+  `api`; `fj version`, `whoami` and `auth list`); every other command or flag
+  is refused. `smith shim uninstall` removes the link, and `smith shim run`
+  answers one command without it. Not on Windows yet.
 
 ## [0.10.2] - 2026-12-18
 
