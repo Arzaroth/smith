@@ -10,8 +10,8 @@ artifact-central login	unavailable	Forgejo uses its own package registry
 artifact-central publish	unavailable	Forgejo uses its own package registry
 artifact-central status	unavailable	Forgejo uses its own package registry
 attestation verify	unavailable	Forgejo has no GitLab attestation API
-auth configure-docker	unavailable	smith does not configure GitLab registry credentials
-auth docker-helper	unavailable	smith does not serve credentials to Docker
+auth configure-docker	translate	-
+auth docker-helper	translate	-
 auth dpop-gen	unavailable	Forgejo does not use GitLab DPoP credentials
 auth login	translate	--api-protocol --git-protocol --hostname --insecure-storage --setup-git-credential-helper --ssh-hostname --stdin --token --web
 auth logout	translate	--hostname
@@ -259,9 +259,9 @@ timelog list	translate	--end-date --group --jq --output --repo --start-date --us
 todo done	translate	--all
 todo list	translate	--jq --output --page --per-page --state --type
 token create	unavailable	GitLab token scopes and expiry cannot be applied to Forgejo tokens
-token list	unavailable	GitLab token scopes and expiry cannot be applied to Forgejo tokens
-token revoke	unavailable	GitLab token scopes and expiry cannot be applied to Forgejo tokens
-token rotate	unavailable	GitLab token scopes and expiry cannot be applied to Forgejo tokens
+token list	translate	--active --jq --output --user
+token revoke	translate	--jq --output --user
+token rotate	unavailable	Forgejo has no atomic token rotation endpoint
 user events	translate	--all --jq --output --page --per-page
 variable delete	translate	--group --repo --scope
 variable export	translate	--group --jq --output --page --per-page --repo --scope

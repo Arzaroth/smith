@@ -27,7 +27,7 @@ pub const tool: Tool = Tool.validate(.{
     .answers = &([_]Tool.Answer{
         .{ .path = "completion", .takes = &.{ "shell", "no-desc" }, .run = complete },
         .{ .path = "version", .run = version },
-    } ++ mr.answers ++ issue.answers ++ registry.answers ++ local.answers ++ keys.answers ++ variables.answers ++ catalog.answers ++ project.answers ++ ci.answers ++ reports.answers ++ @import("stack.zig").answers ++ @import("maintenance.zig").answers),
+    } ++ mr.answers ++ issue.answers ++ registry.answers ++ local.answers ++ keys.answers ++ variables.answers ++ catalog.answers ++ project.answers ++ ci.answers ++ reports.answers ++ @import("stack.zig").answers ++ @import("maintenance.zig").answers ++ @import("credentials.zig").answers),
     .refusals = &(unavailable ++ issue.refusals ++ registry.refusals ++ local.refusals ++ keys.refusals ++ variables.refusals ++ catalog.refusals ++ project.refusals ++ ci.refusals),
 });
 
@@ -54,7 +54,8 @@ const unavailable = [_]Tool.Refusal{
     .{ .path = "service-account", .why = "Forgejo has no GitLab service accounts" },
     .{ .path = "skills", .why = "these skills belong to the GitLab CLI" },
     .{ .path = "snippet", .why = "Forgejo has no snippet API" },
-    .{ .path = "token", .why = "GitLab token scopes and expiry cannot be applied to Forgejo tokens" },
+    .{ .path = "token create", .why = "GitLab token scopes and expiry cannot be applied to Forgejo tokens" },
+    .{ .path = "token rotate", .why = "Forgejo has no atomic token rotation endpoint" },
     .{ .path = "whatsnew", .why = "see smith's changelog for release notes" },
 };
 

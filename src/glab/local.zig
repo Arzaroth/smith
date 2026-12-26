@@ -30,8 +30,6 @@ pub const answers = [_]Tool.Answer{
     .{ .path = "alias list", .run = alias },
 };
 pub const refusals = [_]Tool.Refusal{
-    .{ .path = "auth configure-docker", .why = "smith does not configure GitLab registry credentials" },
-    .{ .path = "auth docker-helper", .why = "smith does not serve credentials to Docker" },
     .{ .path = "auth dpop-gen", .why = "Forgejo does not use GitLab DPoP credentials" },
 };
 
