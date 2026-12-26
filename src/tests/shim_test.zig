@@ -76,15 +76,17 @@ test "shim install fj waits until fj's own logins are out of the way" {
     try setUp(&h);
     defer h.deinit();
     try h.env.put("XDG_DATA_HOME", try h.path("data"));
-    _ = h.env.swapRemove("HOME");
-    try h.tmp.dir.createDirPath(io, "data/forgejo-cli");
+    const macos = @import("builtin").os.tag == .macos;
+    if (!macos) _ = h.env.swapRemove("HOME");
+    const dir = if (macos) "Library/Application Support/forgejo-cli.forgejo-cli" else "data/forgejo-cli";
+    try h.tmp.dir.createDirPath(io, dir);
     for ([_][]const u8{ "{\"hosts\":{\"x.test\":{\"type\":\"Application\"}}}", "not json" }) |keys| {
-        try h.tmp.dir.writeFile(io, .{ .sub_path = "data/forgejo-cli/keys.json", .data = keys });
+        try h.tmp.dir.writeFile(io, .{ .sub_path = dir ++ "/keys.json", .data = keys });
         try h.expectRun(1, &.{ "shim", "install", "fj", "--force" });
         try h.expectErr("still holds fj's own logins");
         try std.testing.expectError(error.FileNotFound, h.tmp.dir.access(io, "bin/fj", .{ .follow_symlinks = false }));
     }
-    try h.tmp.dir.writeFile(io, .{ .sub_path = "data/forgejo-cli/keys.json", .data = "{\"hosts\":{}}" });
+    try h.tmp.dir.writeFile(io, .{ .sub_path = dir ++ "/keys.json", .data = "{\"hosts\":{}}" });
     try h.expectRun(0, &.{ "shim", "install", "fj" });
     try std.testing.expectEqualStrings(try h.path("bin/smith"), try linkTarget(&h, "bin/fj"));
     try h.expectRun(1, &.{ "shim", "uninstall", "gt" });

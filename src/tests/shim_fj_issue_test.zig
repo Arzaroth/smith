@@ -122,7 +122,12 @@ test "fj issue create fills a form in through the editor" {
     try fj.run(&h, 0, &.{ "issue", "templates", "-r", "o/r" });
     try h.expectOut("bug - Bug\n> Something broke\n");
 
-    try editor(&h, "#!/bin/sh\nsed -i 's/^> *$/> 1.2/;s/\\[ \\]/[x]/' \"$1\"\n");
+    try editor(&h,
+        \\#!/bin/sh
+        \\form=$(sed 's/^> *$/> 1.2/;s/\[ \]/[x]/' "$1") || exit 1
+        \\printf '%s\n' "$form" > "$1"
+        \\
+    );
     try fj.run(&h, 0, &.{ "issue", "create", "-r", "o/r", "x", "--template", "bug" });
     const sent = h.mock.lastBody(.POST, repository ++ "/issues").?;
     try std.testing.expect(std.mem.indexOf(u8, sent, "### Version\\n\\n1.2\\n\\n### Terms\\n\\n- [x] Agreed\\n") != null);
