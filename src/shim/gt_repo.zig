@@ -34,7 +34,7 @@ pub const answers = [_]Tool.Answer{
     .{ .path = "repo deploy-key add", .takes = &(write ++ [_][]const u8{ "allow-write", "title" }), .run = deploy },
     .{ .path = "repo deploy-key delete", .takes = &destructive, .run = deploy },
     .{ .path = "repo set-default", .takes = &(common.repo_flags ++ accounts.login_flags ++ [_][]const u8{ "unset", "view" }), .run = setDefault },
-} ++ @import("gt_repo_git.zig").answers;
+} ++ @import("gt_repo_git.zig").answers ++ @import("gt_repo_create.zig").answers;
 
 pub fn selected(ctx: *Ctx, inv: *const Invocation) !target.Place {
     if (inv.arg(0) != null and inv.given("repo")) return common.usage(ctx, "pass a repository argument or --repo, not both", .{});
