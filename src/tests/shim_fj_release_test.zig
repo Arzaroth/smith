@@ -57,6 +57,7 @@ test "fj release create reads its files before it creates anything" {
     });
     defer h.deinit();
     try fj.run(&h, 1, &.{ "release", "create", "One", "-T", "v1", "-b", "words", "-a", "missing.txt", "-r", "o/r" });
+    try fj.run(&h, 1, &.{ "release", "create", "One", "-T", "v1", "-b", "words", "-a", ".:directory", "-r", "o/r" });
     try testing.expectEqual(0, h.mock.requests.items.len);
     try h.tmp.dir.writeFile(testing.io, .{ .sub_path = "a.txt", .data = "contents" });
     try fj.run(&h, 0, &.{ "release", "create", "One", "-T", "v1", "-b", "words", "-a", "a.txt:b.txt", "-r", "o/r" });
@@ -64,6 +65,15 @@ test "fj release create reads its files before it creates anything" {
     for ([_][]const u8{ "\"name\":\"One\"", "\"tag_name\":\"v1\"", "\"body\":\"words\"" }) |part| try testing.expect(std.mem.indexOf(u8, sent, part) != null);
     try testing.expectEqual(1, h.mock.count(.POST, "/api/v1/repos/o/r/tags"));
     try testing.expect(std.mem.indexOf(u8, h.mock.lastBody(.POST, "/api/v1/repos/o/r/releases/7/assets").?, "contents") != null);
+}
+
+test "fj release delete rejects ambiguous names" {
+    var h: Harness = undefined;
+    try start(&h, &.{.{ .path = "/api/v1/repos/o/r/releases", .body = "[" ++ first ++ ",{\"id\":8,\"name\":\"One\",\"tag_name\":\"v2\"}]" }});
+    defer h.deinit();
+    try fj.run(&h, 1, &.{ "release", "delete", "One", "-r", "o/r" });
+    try h.expectErr("several releases");
+    try testing.expectEqual(0, h.mock.count(.DELETE, "/api/v1/repos/o/r/releases/7"));
 }
 
 test "fj release edit and delete find a release by its name" {

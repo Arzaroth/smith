@@ -136,3 +136,20 @@ test "gt notification watch fails when the server never answered" {
     try gt.run(&h, 1, &.{ "notification", "watch", "--timeout", "1s", "--json", "id" });
     try h.expectErr("503");
 }
+
+test "gt notification watch avoids an extra request at a full window boundary" {
+    const first = notice("7", "o/r", "1", "\"unread\":true");
+    const list = "/api/v1/repos/o/r/notifications";
+    var h: Harness = undefined;
+    try h.init(&.{
+        settings,
+        .{ .path = list, .query = "page=2", .status = 503 },
+        .{ .path = list, .body = "[" ++ first ++ "]" },
+    }, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 2, &.{ "notification", "list", "--all-accounts", "--remote", "upstream" });
+    try gt.run(&h, 0, &.{ "notification", "watch", "--limit", "1", "--timeout", "1s", "--csv", "id" });
+    try std.testing.expectEqualStrings("id\n7\n", h.stdout());
+    try std.testing.expectEqual(1, h.mock.count(.GET, list));
+}

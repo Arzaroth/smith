@@ -129,9 +129,10 @@ fn wrapped(w: *std.Io.Writer, text: []const u8) !void {
     var lines = std.mem.splitScalar(u8, std.mem.cutSuffix(u8, text, "\n") orelse text, '\n');
     while (lines.next()) |whole| {
         var line = std.mem.trimEnd(u8, whole, "\r");
-        while ((std.unicode.utf8CountCodepoints(line) catch break) > width) {
+        while (line.len > 4 * width or (std.unicode.utf8CountCodepoints(line) catch break) > width) {
             var end: usize = width;
-            while (line[end] & 0xc0 == 0x80) end -= 1;
+            while (end > 0 and line[end] & 0xc0 == 0x80) end -= 1;
+            if (end == 0) break;
             const at = std.mem.lastIndexOfAny(u8, line[0..end], &std.ascii.whitespace) orelse end;
             try w.print("> {s}\n", .{line[0..at]});
             line = std.mem.trimStart(u8, line[at..], &std.ascii.whitespace);
@@ -300,11 +301,7 @@ fn migrate(ctx: *Ctx, inv: *const Invocation) !u8 {
     const path = "/repos/migrate";
     var answer = try client.raw(.POST, path, .{ .body = try std.json.Stringify.valueAlloc(ctx.alloc, wanted, .{ .emit_null_optional_fields = false }) });
     if (!answer.ok()) {
-        // The server repeats the URL it could not clone, credentials included.
-        for ([_]?[]const u8{ password, token }) |hidden| if (hidden) |secret| if (secret.len > 0) {
-            answer.body = try std.mem.replaceOwned(u8, ctx.alloc, answer.body, secret, "***");
-            answer.body = try std.mem.replaceOwned(u8, ctx.alloc, answer.body, try api.escape(ctx.alloc, secret), "***");
-        };
+        answer.body = "";
         return client.failStatus(.POST, path, answer);
     }
     const item = try client.parseValue(answer.body);
@@ -368,8 +365,7 @@ fn unstar(ctx: *Ctx, inv: *const Invocation) !u8 {
 fn listed(ctx: *Ctx, inv: *const Invocation, path: []const u8) ![]const json.Value {
     if (inv.arg(0) != null) return common.usage(ctx, "--list cannot be used with a repository", .{});
     var client = try common.server(ctx, inv);
-    const list = try client.getValue(path);
-    return if (list == .array) list.array.items else &.{};
+    return client.listValues(path, std.math.maxInt(u32), null);
 }
 
 fn names(ctx: *Ctx, repositories: []const json.Value, word: []const u8) !void {
@@ -512,8 +508,7 @@ fn painted(ctx: *Ctx, label: json.Value) ![]const u8 {
 }
 
 fn labelList(ctx: *Ctx, t: *common.Target) ![]const json.Value {
-    const list = try t.client.getValue(try t.repo.path(ctx.alloc, "/labels", .{}));
-    return if (list == .array) list.array.items else &.{};
+    return t.client.listValues(try t.repo.path(ctx.alloc, "/labels", .{}), std.math.maxInt(u32), null);
 }
 
 fn viewLabels(ctx: *Ctx, inv: *const Invocation) !u8 {

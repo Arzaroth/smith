@@ -59,7 +59,7 @@ pub fn select(ctx: *Ctx, inv: *const Invocation, arg: ?[]const u8, closed: bool)
     const colon = std.mem.indexOfScalar(u8, raw, ':');
     const from: FromBranch = .{ .source = if (colon) |i| raw[0..i] else "", .branch = if (colon) |i| raw[i + 1 ..] else raw };
     if (try openFrom(ctx, &t, from)) |n| return .{ .place = t, .number = n };
-    if (closed) if (try closedFrom(ctx, &t, from, "")) |n| return .{ .place = t, .number = n };
+    if (closed) if (try closedFrom(ctx, &t, from)) |n| return .{ .place = t, .number = n };
     return noneFor(ctx, &t, raw);
 }
 
@@ -76,23 +76,9 @@ fn openFrom(ctx: *Ctx, t: *target.Place, from: FromBranch) !?u64 {
     return ctx.fail("branch \"{s}\" has several open pull requests in {s}/{s} ({s}); pass a number", .{ from.branch, t.repo.owner, t.repo.name, numbers.items });
 }
 
-fn closedFrom(ctx: *Ctx, t: *target.Place, from: FromBranch, fallback: []const u8) !?u64 {
-    const Either = struct {
-        first: FromBranch,
-        second: ?FromBranch,
-
-        pub fn keep(f: @This(), v: json.Value) !bool {
-            return try f.first.keep(v) or (f.second != null and try f.second.?.keep(v));
-        }
-    };
+fn closedFrom(ctx: *Ctx, t: *target.Place, from: FromBranch) !?u64 {
     const path = try t.repo.path(ctx.alloc, "/pulls?state=closed&sort=recentupdate", .{});
-    const either: Either = .{ .first = from, .second = if (fallback.len > 0) .{ .source = try t.repo.fullName(ctx.alloc), .branch = fallback } else null };
-    if (either.second == null) {
-        const found = try t.client.listMatching(path, 1, null, from);
-        return if (found.len > 0) numberOf(found[0]) else null;
-    }
-    const found = try t.client.listMatching(path, everything, null, either);
-    for (found) |v| if (try from.keep(v)) return numberOf(v);
+    const found = try t.client.listMatching(path, 1, null, from);
     return if (found.len > 0) numberOf(found[0]) else null;
 }
 
@@ -106,31 +92,35 @@ fn ofCurrentBranch(ctx: *Ctx, inv: *const Invocation, closed: bool) !Selected {
     const clone: Clone = .{ .ctx = ctx, .place = &t };
     const branch = try clone.branchConfig(name);
     var recorded: ?u64 = null;
-    if (branch.number) |n| if (branch.base_remote.len == 0 or try clone.owns(branch.base_remote)) {
-        const r = try t.client.raw(.GET, try t.repo.path(ctx.alloc, "/pulls/{d}", .{n}), .{});
-        if (!r.ok() or eql(u8, shape.text(try t.client.parseValue(r.body), "state"), "open")) return .{ .place = t, .number = n };
-        recorded = n;
-    };
+    if (branch.number) |n| recorded_pull: {
+        const matches = branch.base_remote.len > 0 and try clone.owns(branch.base_remote);
+        if (!matches) break :recorded_pull;
+        const path = try t.repo.path(ctx.alloc, "/pulls/{d}", .{n});
+        const r = try t.client.raw(.GET, path, .{});
+        if (r.ok()) {
+            const item = try t.client.parseValue(r.body);
+            if (numberOf(item) != n) return ctx.fail("unexpected pull request number", .{});
+            if (isOpen(item)) return .{ .place = t, .number = n };
+            if (!eql(u8, shape.text(item, "state"), "closed")) return ctx.fail("unexpected pull request state", .{});
+            recorded = n;
+        } else return t.client.failStatus(.GET, path, r);
+    }
     const own = try clone.baseName();
     const push = try clone.pushTarget(branch);
-    const push_repo = try clone.pushRepository(push.remote);
-    if (push_repo) |from| if (push.branch.len > 0) if (try openFrom(ctx, &t, .{ .source = from, .branch = push.branch })) |n| return .{ .place = t, .number = n };
-    // A fork may use the same branch name, so a bare one only counts for the
-    // repository's own pull requests.
-    if (try openFrom(ctx, &t, .{ .source = own, .branch = name })) |n| return .{ .place = t, .number = n };
-    if (recorded) |n| return .{ .place = t, .number = n };
-    if (branch.number == null and std.mem.startsWith(u8, name, "pr/")) if (std.fmt.parseInt(u64, name[3..], 10)) |n| {
+    const from: FromBranch = if (push.remote.len > 0) .{
+        .source = try clone.pushRepository(push.remote) orelse return noneFor(ctx, &t, name),
+        .branch = push.branch,
+    } else .{ .source = own, .branch = name };
+    if (from.branch.len == 0) return noneFor(ctx, &t, name);
+    if (try openFrom(ctx, &t, from)) |n| return .{ .place = t, .number = n };
+    if (closed) if (recorded) |n| return .{ .place = t, .number = n };
+    if (push.remote.len == 0 and branch.number == null and std.mem.startsWith(u8, name, "pr/")) if (std.fmt.parseInt(u64, name[3..], 10)) |n| {
         if (n > 0) return .{ .place = t, .number = n };
     } else |_| {};
     if (closed) {
         const base = shape.text(try t.client.getValue(try t.repo.path(ctx.alloc, "", .{})), "default_branch");
-        var fallback = if (eql(u8, name, base)) "" else name;
-        var from: FromBranch = .{ .source = push_repo orelse "", .branch = push.branch };
-        if (from.source.len == 0 or from.branch.len == 0 or (eql(u8, from.branch, base) and eqlIgnoreCase(from.source, own))) {
-            from = .{ .source = own, .branch = fallback };
-            fallback = "";
-        }
-        if (from.branch.len > 0) if (try closedFrom(ctx, &t, from, fallback)) |n| return .{ .place = t, .number = n };
+        if (!eql(u8, from.branch, base) or !eqlIgnoreCase(from.source, own))
+            if (try closedFrom(ctx, &t, from)) |n| return .{ .place = t, .number = n };
     }
     return noneFor(ctx, &t, name);
 }
@@ -268,14 +258,15 @@ fn deleteLocalHead(ctx: *Ctx, inv: *const Invocation, t: *target.Place, item: js
     const tip = try clone.commitOf("refs/heads/{s}", .{name}) orelse return;
     const base_remote = try clone.baseRemote(inv) orelse return;
     const branch = try clone.branchConfig(name);
-    const recorded = branch.number == numberOf(item) and (branch.base_remote.len == 0 or eql(u8, branch.base_remote, base_remote) or try clone.owns(branch.base_remote));
+    const recorded = branch.number == numberOf(item) and try clone.owns(branch.base_remote);
     if (!recorded) {
         const head = shapes.headName(item);
         const from = shapes.headRepository(item);
-        if (head.len == 0 or from.len == 0 or (!eql(u8, name, head) and !eql(u8, branch.merge, head))) return;
+        if (head.len == 0 or from.len == 0) return;
         const push = try clone.pushTarget(branch);
-        const pushes_there = eqlIgnoreCase(try clone.pushRepository(push.remote) orelse "", from);
-        if (!pushes_there and !eqlIgnoreCase(try clone.remoteRepository(branch.remote) orelse "", from)) return;
+        const pushes_there = eql(u8, push.branch, head) and eqlIgnoreCase(try clone.pushRepository(push.remote) orelse "", from);
+        const tracks_there = eql(u8, branch.merge, head) and eqlIgnoreCase(try clone.remoteRepository(branch.remote) orelse "", from);
+        if (!pushes_there and !tracks_there) return;
     }
     if (!eql(u8, tip, sha)) {
         if (try clone.commitOf("{s}", .{sha}) == null)

@@ -15,6 +15,7 @@ pub const Scope = owner.Scope;
 /// other checks follow.
 pub fn validate(ctx: *Ctx, inv: *const Invocation) !void {
     for ([_][]const u8{ "org", "repo" }) |flag| if (inv.get(flag)) |v| if (std.mem.trim(u8, v, " \t\r\n").len == 0) return common.usage(ctx, "--{s} cannot be empty", .{flag});
+    if (inv.given("remote") and (inv.given("org") or inv.on("account") or inv.on("global"))) return common.usage(ctx, "--remote requires repository scope", .{});
     var first: ?[]const u8 = null;
     for ([_][]const u8{ "org", "account", "global", "repo" }) |flag| {
         const names_value = std.mem.eql(u8, flag, "org") or std.mem.eql(u8, flag, "repo");

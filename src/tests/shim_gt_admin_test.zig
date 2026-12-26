@@ -39,6 +39,9 @@ test "gt admin user edit repeats how the account signs in" {
     try gt.run(&h, 0, &.{ "admin", "user", "edit", "bob", "--admin=false", "--full-name", "", "--max-repo-creation", "-1" });
     try std.testing.expectEqualStrings("{\"source_id\":4,\"login_name\":\"uid=bob\",\"full_name\":\"\",\"admin\":false,\"max_repo_creation\":-1}", h.mock.lastBody(.PATCH, "/api/v1/admin/users/bob").?);
     try gt.run(&h, 1, &.{ "admin", "user", "edit", "nobody", "--admin" });
+    try gt.run(&h, 1, &.{ "admin", "user", "edit", "eve", "--full-name", "Eve" });
+    try h.expectErr("cannot preserve the sign-in settings");
+    try std.testing.expectEqual(0, h.mock.count(.PATCH, "/api/v1/admin/users/eve"));
 }
 
 test "gt admin deletes only what was confirmed" {

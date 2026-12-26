@@ -32,7 +32,7 @@ $ cd all && for f in *; do echo "$f: $(od -An -c "$f")"; done
 gt release download v0.1 --dir all
 gt release download v0.1 --dir all --skip-existing
 gt release download v0.1 --dir all --clobber
-gt release download v0.1 deux.txt --output - 
+gt release download v0.1 deux.txt --output -
 gt release download v0.1 deux.txt bin --output -
 gt release download v0.1 deux.txt --output deux-here
 gt release download v0.1 deux.txt --output deux-here
@@ -41,7 +41,7 @@ gt release download v0.1 deux.txt bin --output e
 gt release download v0.1 --pattern "*.txt" --dir txt
 gt release download v0.1 -p "[a-e]*" -p "*.txt" --dir txt2
 gt release download v0.1 --pattern "*.zip"
-gt release download v0.1 --pattern "[" 
+gt release download v0.1 --pattern "["
 gt release download v0.1 nope
 gt release download nope
 gt release download v0.2-rc

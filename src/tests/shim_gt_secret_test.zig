@@ -62,6 +62,7 @@ test "gt secret and variable check names and values before any request, and say 
         &.{ "secret", "set", "A", "-b", "\xff" },
         &.{ "secret", "set", "A", "-b", "x", "--body-file", "-" },
         &.{ "secret", "set", "A", "-f", "x" },
+        &.{ "secret", "set", "A", "-b", "x", "--org", "a", "--remote", "upstream" },
         &.{ "variable", "set", "-f", "x", "-b", "y" },
         &.{ "variable", "set", "A", "-b", "x", "--account", "--org", "a" },
         &.{ "variable", "view", "a-b" },

@@ -97,11 +97,11 @@ fn statusChecks(alloc: Allocator, v: json.Value) !json.Value {
 }
 
 fn branchPath(ctx: *Ctx, t: *const target.Place, name: []const u8) ![]const u8 {
-    return t.repo.path(ctx.alloc, "/branches/{s}", .{try api.escape(ctx.alloc, name)});
+    return t.repo.path(ctx.alloc, "/branches/{s}", .{try api.refPath(ctx, name)});
 }
 
 fn rulePath(ctx: *Ctx, t: *const target.Place, name: []const u8) ![]const u8 {
-    return t.repo.path(ctx.alloc, "/branch_protections/{s}", .{try api.escape(ctx.alloc, name)});
+    return t.repo.path(ctx.alloc, "/branch_protections/{s}", .{try api.refPath(ctx, name)});
 }
 
 fn list(ctx: *Ctx, inv: *const Invocation) !u8 {
@@ -301,7 +301,11 @@ fn unprotect(ctx: *Ctx, inv: *const Invocation) !u8 {
 fn unprotectOne(ctx: *Ctx, inv: *const Invocation, t: *target.Place, name: []const u8) !json.Value {
     const full = try t.repo.fullName(ctx.alloc);
     const exact = try literal(ctx.alloc, name);
-    const removed = try dropRule(ctx, t, name) or (!std.mem.eql(u8, exact, name) and try dropRule(ctx, t, exact));
+    const rule = if (!std.mem.eql(u8, exact, name) and try code.exists(t, try rulePath(ctx, t, exact))) blk: {
+        if (try code.exists(t, try rulePath(ctx, t, name))) return ctx.fail("both a literal protection rule and a pattern match {s}; use smith branch protection delete with the exact rule", .{name});
+        break :blk exact;
+    } else name;
+    const removed = try dropRule(ctx, t, rule);
     if (ctx.dry_run != null) return .null;
     if (removed) try common.done(ctx, inv, "Removed protection rule {s} in {s}", .{ name, full });
     const branch = if (code.validRef(name)) try code.find(t, try branchPath(ctx, t, name)) else null;

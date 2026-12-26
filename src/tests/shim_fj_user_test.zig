@@ -77,6 +77,7 @@ test "fj user repos, orgs and activity" {
         .{ .path = api ++ "/user/repos", .query = "page=1&limit=50", .body =
         \\[{"full_name":"a/x","stars_count":1,"updated_at":"2026-01-01T00:00:00Z"},{"full_name":"a/b","stars_count":0,"updated_at":"2026-01-01T00:30:00+01:00"},{"full_name":"a/c","stars_count":5}]
         },
+        .{ .path = api ++ "/user/repos", .query = "page=2&limit=50", .raw = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-Total-Count: 60\r\nContent-Length: 21\r\nConnection: close\r\n\r\n[{\"full_name\":\"a/d\"}]" },
         .{ .path = api ++ "/users/bo/starred", .body = "[]" },
         .{ .path = api ++ "/user/orgs", .body = "[]" },
         .{ .path = api ++ "/users/bo/orgs", .body = "[{\"name\":\"z\",\"full_name\":\"\"},{\"name\":\"b\",\"full_name\":\"Bee\"}]" },
@@ -96,6 +97,10 @@ test "fj user repos, orgs and activity" {
         try fj.run(&h, 0, &.{ "user", "repos", "--sort", o[0] });
         try std.testing.expect(std.mem.startsWith(u8, h.stdout(), o[1]));
     }
+    try fj.run(&h, 2, &.{ "user", "repos", "--page", "0" });
+    try fj.run(&h, 0, &.{ "user", "repos", "--page", "2" });
+    try h.expectOut("Showing 51\u{2014}51 of 60 results (2/2)");
+    try std.testing.expectEqual(368934881474191033, @import("../shim/fj_parts.zig").pages(std.math.maxInt(u64), 50));
     try fj.run(&h, 2, &.{ "user", "repos", "--sort", "size" });
     try fj.run(&h, 0, &.{ "user", "repos", "bo", "--starred" });
     try expectOut(&h, "bo has not starred any repos\n");
@@ -184,7 +189,7 @@ test "fj user key lists, shows and uploads" {
     try expectOut(&h, try std.fmt.allocPrint(h.arena.allocator(), "Guessed key file: {s}\nDoes this look good? [Y/N]Guessed title: me@box\nDoes this look good? [Y/N]msg-user-key-upload-success\n\n{s}", .{ try h.path(".ssh/id_x.pub"), shown_key }));
 }
 
-const gpg_key = "{\"id\":4,\"key_id\":\"ABCD\",\"public_key\":\"PUB\",\"can_sign\":true,\"emails\":[{\"email\":\"a@x\",\"verified\":true}],\"subkeys\":[{\"id\":5,\"key_id\":\"EF\"}]}";
+const gpg_key = "{\"id\":4,\"key_id\":\"ABCD1234567890AB\",\"public_key\":\"PUB\",\"can_sign\":true,\"emails\":[{\"email\":\"a@x\",\"verified\":true}],\"subkeys\":[{\"id\":5,\"key_id\":\"EF\"}]}";
 const gpg_facts = "Can Sign:            true\nCan Encrypt Comms:   false\nCan Encrypt Storage: false\nCan Certify:         false\nVerified:            false\na@x verified\n";
 
 test "fj user gpg exports, signs and verifies with gpg" {
@@ -195,7 +200,7 @@ test "fj user gpg exports, signs and verifies with gpg" {
         .{ .path = keys ++ "/4", .body = gpg_key },
         .{ .method = .POST, .path = keys, .status = 201, .body = gpg_key },
         .{ .method = .DELETE, .path = keys ++ "/4", .status = 204 },
-        .{ .path = api ++ "/user/gpg_key_token", .content_type = "text/plain", .body = "tok" },
+        .{ .path = api ++ "/user/gpg_key_token", .content_type = "text/plain", .body = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
         .{ .method = .POST, .path = api ++ "/user/gpg_key_verify", .body = gpg_key },
     }, .{});
     defer h.deinit();
@@ -205,26 +210,40 @@ test "fj user gpg exports, signs and verifies with gpg" {
         \\case "$*" in
         \\"--export --armor me") printf KEY ;;
         \\"--export --armor none") ;;
-        \\"--armor --default-key "*" --detach-sig") printf 'signed %s ' "$3"; cat ;;
+        \\"--armor --local-user "*" --detach-sig") printf 'signed %s ' "$3"; cat ;;
         \\*) exit 2 ;;
         \\esac
         \\
     ));
     try fj.run(&h, 0, &.{ "user", "gpg", "list" });
-    try expectOut(&h, "total keys: 1\n4 ABCD\n");
+    try expectOut(&h, "total keys: 1\n4 ABCD1234567890AB\n");
     try fj.run(&h, 0, &.{ "user", "gpg", "view", "4" });
-    try std.testing.expect(std.mem.startsWith(u8, h.stdout(), "Key ID:              ABCD\n" ++ gpg_facts ++ "\nPUB\n\nSubkey 4:\n    Key ID:              EF\n"));
+    try std.testing.expect(std.mem.startsWith(u8, h.stdout(), "Key ID:              ABCD1234567890AB\n" ++ gpg_facts ++ "\nPUB\n\nSubkey 4:\n    Key ID:              EF\n"));
     try fj.run(&h, 0, &.{ "user", "gpg", "upload", "me" });
-    try expectSent(&h, .POST, keys, "{\"armored_public_key\":\"KEY\",\"armored_signature\":\"signed me tok\"}");
+    try expectSent(&h, .POST, keys, "{\"armored_public_key\":\"KEY\",\"armored_signature\":\"signed me aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}");
     try h.expectOut("Exporting key...\nFetching verification token...\nSigning verification token with key 'me'...\nKey successfully added!\n\nKey ID:");
     try fj.run(&h, 0, &.{ "user", "gpg", "upload", "me", "-n" });
     try expectSent(&h, .POST, keys, "{\"armored_public_key\":\"KEY\"}");
     try fj.run(&h, 1, &.{ "user", "gpg", "upload", "none" });
     try fj.run(&h, 1, &.{ "user", "gpg", "upload", "other" });
     try fj.run(&h, 0, &.{ "user", "gpg", "verify", "4" });
-    try expectSent(&h, .POST, api ++ "/user/gpg_key_verify", "{\"key_id\":\"ABCD\",\"armored_signature\":\"signed ABCD tok\"}");
+    try expectSent(&h, .POST, api ++ "/user/gpg_key_verify", "{\"key_id\":\"ABCD1234567890AB\",\"armored_signature\":\"signed ABCD1234567890AB aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}");
     try fj.run(&h, 1, &.{ "user", "gpg", "delete", "4" });
     try std.testing.expectEqual(0, h.mock.count(.DELETE, keys ++ "/4"));
     try fj.run(&h, 0, &.{ "user", "gpg", "delete", "4", "-f" });
     try expectOut(&h, "Key with ID 4 deleted successfully.\n");
+}
+
+test "fj user gpg verify rejects an arbitrary challenge before signing" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = api ++ "/user/gpg_keys/4", .body = gpg_key },
+        .{ .path = api ++ "/user/gpg_key_token", .content_type = "text/plain", .body = "sign this document" },
+    }, .{});
+    defer h.deinit();
+    try fj.setUp(&h);
+    try h.env.put("SMITH_GPG", "no-such-command");
+    try fj.run(&h, 1, &.{ "user", "gpg", "verify", "4" });
+    try h.expectErr("invalid Forgejo verification challenge");
+    try std.testing.expectEqual(0, h.mock.count(.POST, api ++ "/user/gpg_key_verify"));
 }

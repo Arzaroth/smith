@@ -110,6 +110,8 @@ test "assets are found by ID or name, replaced after their upload, and renamed" 
     try gt.run(&h, 1, &.{ "release", "asset", "edit", "v1", "4", "--name", "a.txt" });
     try gt.run(&h, 2, &.{ "release", "asset", "edit", "v1", "4", "--name", "../x" });
     try gt.run(&h, 1, &.{ "release", "delete-asset", "v1", "3", "--yes" });
+    try gt.run(&h, 1, &.{ "release", "delete-asset", "v1", "a.txt ", "--yes" });
+    try std.testing.expectEqual(1, h.mock.count(.DELETE, releases ++ "/7/assets/3"));
     try gt.run(&h, 0, &.{ "release", "asset", "delete", "v1", "3", "--yes" });
     try gt.run(&h, 0, &.{ "release", "asset", "list", "v1", "--limit", "1", "--page", "2", "--json", "name" });
     try std.testing.expectEqualStrings("[{\"name\":\"b.bin\"}]\n", h.stdout());
@@ -142,4 +144,24 @@ test "release download saves what was picked, where --cwd does not reach" {
     try gt.run(&h, 1, &.{ "release", "download", "v1", "--pattern", "*.zip" });
     try gt.run(&h, 0, &.{ "--cwd", try h.path("elsewhere"), "release", "download", "v1", "a.txt", "--output", "here" });
     try h.tmp.dir.access(std.testing.io, "here", .{});
+}
+
+test "release create pins the verified HEAD when the tag is absent" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try h.clone("c", "o", "r");
+    try gt.setUp(&h);
+    const sha = (try @import("../shim/gt_code.zig").localCommit(&h.ctx, "HEAD")).?;
+    try @import("actions_test.zig").setRoutes(&h, &.{
+        .{ .path = repo, .body = "{\"default_branch\":\"main\"}" },
+        .{ .path = repo ++ "/branches/main", .status = 404, .times = 1 },
+        .{ .path = repo ++ "/branches/main", .body = try std.fmt.allocPrint(h.ctx.alloc, "{{\"commit\":{{\"id\":\"{s}\"}}}}", .{sha}) },
+        .{ .method = .POST, .path = releases, .status = 201, .body = one },
+    });
+    try gt.run(&h, 1, &.{ "release", "create", "v1" });
+    try std.testing.expectEqual(0, h.mock.count(.POST, releases));
+    try gt.run(&h, 0, &.{ "release", "create", "v1" });
+    const body = try std.json.parseFromSliceLeaky(std.json.Value, h.ctx.alloc, h.mock.lastBody(.POST, releases).?, .{});
+    try std.testing.expectEqualStrings(sha, body.object.get("target_commitish").?.string);
 }

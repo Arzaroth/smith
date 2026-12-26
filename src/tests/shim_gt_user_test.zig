@@ -14,7 +14,7 @@ test "gt ssh-key create checks the key and takes its comment as title" {
     try gt.run(&h, 0, &.{ "ssh-key", "create", "-", "--json", "id" });
     try std.testing.expectEqualStrings("{\"title\":\"me@box\",\"key\":\"ssh-ed25519 " ++ blob ++ " me@box\",\"read_only\":false}", h.mock.lastBody(.POST, "/api/v1/user/keys").?);
     try std.testing.expectEqualStrings("{\"id\":7}\n", h.stdout());
-    for ([_][]const u8{ "garbage", "-----BEGIN OPENSSH PRIVATE KEY-----\nx\n-----END OPENSSH PRIVATE KEY-----\n" }) |text| {
+    for ([_][]const u8{ "garbage", "garbage\nssh-ed25519 " ++ blob ++ " me@box\n", "-----BEGIN OPENSSH PRIVATE KEY-----\nx\n-----END OPENSSH PRIVATE KEY-----\n" }) |text| {
         h.ctx.stdin_data = text;
         try gt.run(&h, 2, &.{ "ssh-key", "create", "-" });
     }

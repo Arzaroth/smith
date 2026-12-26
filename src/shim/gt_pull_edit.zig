@@ -212,12 +212,18 @@ pub fn run(ctx: *Ctx, inv: *const Invocation) !u8 {
     if (people.set) |all| people.set = try metadata.expandMe(ctx, &t.client, all);
     people.add = try metadata.expandMe(ctx, &t.client, people.add);
     people.remove = try metadata.expandMe(ctx, &t.client, people.remove);
+    for (people.add) |name| if (metadata.hasName(people.remove, name)) return common.usage(ctx, "assignee {s} is both added and removed", .{name});
+    for (asked.people()) |name| if (metadata.hasName(withdrawn.people(), name)) return common.usage(ctx, "reviewer {s} is both added and removed", .{name});
+    for ([_][]const []const u8{ asked.people(), withdrawn.people() }) |names| {
+        for (names, 0..) |name, i| if (metadata.hasName(names[0..i], name)) return common.usage(ctx, "reviewer {s} is repeated", .{name});
+    }
     const labels: Changes(i64) = .{
         .set = if (label_names.set) |all| try metadata.labels(ctx, t, all) else null,
         .add = try metadata.labels(ctx, t, label_names.add),
         .remove = try metadata.labels(ctx, t, label_names.remove),
     };
 
+    try @import("gt_metadata.zig").checkLabelChanges(ctx, labels.add, labels.remove);
     const before = try pulls.view(ctx, t, n);
     if (metadata.hasName(asked.people(), shape.text(before, "user.login"))) if (asked.reviewers != null and eqlIgnoreCase(try target.me(ctx, &t.client), shape.text(before, "user.login")))
         return common.usage(ctx, "--add-reviewer cannot include @me; the author of a pull request does not review it", .{});

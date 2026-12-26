@@ -75,11 +75,11 @@ const Rule = struct {
 };
 
 fn branchPath(ctx: *Ctx, r: repo.Repo, name: []const u8) ![]const u8 {
-    return r.path(ctx.alloc, "/branches/{s}", .{try api.escape(ctx.alloc, name)});
+    return r.path(ctx.alloc, "/branches/{s}", .{try api.refPath(ctx, name)});
 }
 
 fn rulePath(ctx: *Ctx, r: repo.Repo, name: []const u8) ![]const u8 {
-    return r.path(ctx.alloc, "/branch_protections/{s}", .{try api.escape(ctx.alloc, name)});
+    return r.path(ctx.alloc, "/branch_protections/{s}", .{try api.refPath(ctx, name)});
 }
 
 fn subject(message: []const u8) []const u8 {

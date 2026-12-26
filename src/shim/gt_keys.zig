@@ -55,9 +55,9 @@ pub const PublicKey = struct {
         while (lines.next()) |raw| {
             const line = std.mem.trim(u8, raw, " \t\r");
             if (line.len == 0) continue;
-            if (found != null) return null;
             if (line[0] == '#') continue;
-            found = try parseLine(alloc, line) orelse try parseLine(alloc, afterOptions(line));
+            if (found != null) return null;
+            found = try parseLine(alloc, line) orelse try parseLine(alloc, afterOptions(line)) orelse return null;
         }
         return found;
     }

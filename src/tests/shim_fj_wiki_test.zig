@@ -6,7 +6,9 @@ const fj = @import("shim_fj.zig");
 test "fj wiki lists the pages and prints one" {
     var h: Harness = undefined;
     try h.init(&.{
-        .{ .path = "/api/v1/repos/o/r/wiki/pages", .body = "[{\"title\":\"Home\"},{\"title\":\"A Page\"}]" },
+        .{ .path = "/api/v1/repos/o/r/wiki/page/how-to.-", .body = "{\"title\":\"how-to\",\"content_base64\":\"aGkK\"}" },
+        .{ .path = "/api/v1/repos/o/r/wiki/pages", .query = "page=1&limit=50", .raw = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-Total-Count: 52\r\nContent-Length: 2\r\nConnection: close\r\n\r\n[]" },
+        .{ .path = "/api/v1/repos/o/r/wiki/pages", .query = "page=2&limit=50", .body = "[{\"title\":\"Home\"},{\"title\":\"A Page\"}]" },
         .{ .path = "/api/v1/repos/o/r/wiki/page/A%20Page", .body = "{\"title\":\"A Page\",\"content_base64\":\"aGkK\"}" },
         .{ .path = "/api/v1/repos/o/r/wiki/page/Bad", .body = "{\"title\":\"Bad\",\"content_base64\":\"/w==\"}" },
     }, .{});
@@ -17,6 +19,8 @@ test "fj wiki lists the pages and prints one" {
     try h.expectOut("A Page\n");
     try fj.run(&h, 0, &.{ "wiki", "view", "A Page", "-r", "o/r" });
     try testing.expectEqualStrings("A Page\n\n> hi\n\n", h.stdout());
+    try fj.run(&h, 0, &.{ "wiki", "view", "how-to", "-r", "o/r" });
+    try h.expectOut("how-to\n");
     try fj.run(&h, 1, &.{ "wiki", "view", "Bad", "-r", "o/r" });
     try h.expectErr("not utf-8");
 }

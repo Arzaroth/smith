@@ -69,3 +69,18 @@ test "branch protect escapes a branch's name and refuses what Forgejo lacks" {
     try gt.run(&h, 2, &.{ "branch", "protect" });
     try std.testing.expectEqual(before, h.mock.requests.items.len);
 }
+
+test "branch unprotect refuses dot segments and ambiguous literal rules" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = rules ++ "/a%7Bb", .body = "{}" },
+        .{ .path = rules ++ "/a%5C%7Bb", .body = "{}" },
+    }, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    for ([_][]const u8{ ".", "..", "a/../b" }) |name| try gt.run(&h, 2, &.{ "branch", "unprotect", name, "--yes" });
+    try std.testing.expectEqual(0, h.mock.requests.items.len);
+    try gt.run(&h, 1, &.{ "branch", "unprotect", "a{b", "--yes" });
+    try h.expectErr("both a literal protection rule");
+    for (h.mock.requests.items) |request| try std.testing.expectEqual(.GET, request.method);
+}

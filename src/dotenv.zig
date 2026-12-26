@@ -10,6 +10,7 @@ const blank = " \t\r\x0b\x0c";
 /// `problem` says what is wrong with the file on `error.InvalidDotenv`.
 pub fn parse(alloc: Allocator, text: []const u8, problem: *[]const u8) error{ InvalidDotenv, OutOfMemory }![]const Entry {
     var entries: std.ArrayList(Entry) = .empty;
+    var names: std.StringHashMapUnmanaged(void) = .empty;
     var lines = std.mem.splitScalar(u8, text, '\n');
     var number: usize = 0;
     while (lines.next()) |raw| {
@@ -20,6 +21,8 @@ pub fn parse(alloc: Allocator, text: []const u8, problem: *[]const u8) error{ In
         const eq = std.mem.indexOfScalar(u8, pair, '=') orelse 0;
         const name = std.mem.trim(u8, pair[0..eq], blank);
         if (name.len == 0) return invalid(alloc, problem, "line {d}: use NAME=value", .{number});
+        if ((try names.getOrPut(alloc, try std.ascii.allocUpperString(alloc, name))).found_existing)
+            return invalid(alloc, problem, "line {d}: {s} is given more than once", .{ number, name });
         const value = std.mem.trimStart(u8, pair[eq + 1 ..], blank);
         if (value.len > 0 and (value[0] == '"' or value[0] == '\'')) {
             const start = number;
@@ -40,7 +43,7 @@ pub fn parse(alloc: Allocator, text: []const u8, problem: *[]const u8) error{ In
             }
             if (number != start) return invalid(alloc, problem, "line {d}: unexpected text after quoted value", .{number});
         }
-        try entries.append(alloc, .{ .name = name, .value = std.mem.trim(u8, uncommented(value), blank) });
+        try entries.append(alloc, .{ .name = name, .value = std.mem.trim(u8, uncommented(pair[eq + 1 ..]), blank) });
     }
     if (entries.items.len == 0) return invalid(alloc, problem, "no NAME=value lines", .{});
     return entries.items;
@@ -96,7 +99,8 @@ test parse {
         \\
         \\  export REGION = eu # the default
         \\URL=http://x/#top
-        \\EMPTY=
+        \\EMPTY= # replace me
+        \\HASH=#literal
         \\SAID="a \"b\"\nc\t" # why
         \\RAW='x\n'
         \\KEY="one
@@ -107,6 +111,7 @@ test parse {
         .{ .name = "REGION", .value = "eu" },
         .{ .name = "URL", .value = "http://x/#top" },
         .{ .name = "EMPTY", .value = "" },
+        .{ .name = "HASH", .value = "#literal" },
         .{ .name = "SAID", .value = "a \"b\"\nc\\t" },
         .{ .name = "RAW", .value = "x\\n" },
         .{ .name = "KEY", .value = "one\ntwo" },
@@ -120,6 +125,7 @@ test parse {
     for ([_][2][]const u8{
         .{ "A=1\nnonsense", "line 2: use NAME=value" },
         .{ "=1", "line 1: use NAME=value" },
+        .{ "A=first\na=second", "line 2: a is given more than once" },
         .{ "A='b\nc", "line 1: unterminated quoted value" },
         .{ "A='b\nc' d", "line 2: unexpected text after quoted value" },
         .{ "# only this\r\n", "no NAME=value lines" },

@@ -81,9 +81,10 @@ fn delete(ctx: *Ctx, args: *const cli.Args) !u8 {
     var s = try owner.resolve(ctx, args);
     const at = try path(ctx, s, args);
     const r = try api.decode(Runner, ctx, try s.client.getValue(at));
-    if (!try ctx.confirm(try std.fmt.allocPrint(ctx.alloc, "Delete runner {d} ({s}) from {s}?", .{ r.id, r.name, s.label }), args.has("yes"))) return 1;
+    const name = try term.clean(ctx.alloc, r.name, false);
+    if (!try ctx.confirm(try std.fmt.allocPrint(ctx.alloc, "Delete runner {d} ({s}) from {s}?", .{ r.id, name, s.label }), args.has("yes"))) return 1;
     _ = try s.client.call(.DELETE, at, .{});
-    try ctx.err.print("✓ Deleted runner {d} ({s}) from {s}\n", .{ r.id, r.name, s.label });
+    try ctx.err.print("✓ Deleted runner {d} ({s}) from {s}\n", .{ r.id, name, s.label });
     return 0;
 }
 

@@ -137,3 +137,30 @@ test "gt timeline hides issues the account cannot read" {
     try gt.run(&h, 0, &.{ "issue", "timeline", "1" });
     try h.expectOut("added label \"bug\"");
 }
+
+test "gt pr comment verifies the recorded base server and stops on a missing record" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = repo ++ "/pulls/7", .status = 500, .body = "{\"message\":\"lookup failed\"}", .times = 1 },
+        .{ .path = repo ++ "/pulls/7", .status = 404, .body = "{}" },
+        .{ .path = repo ++ "/pulls", .body = "[{\"number\":2,\"head\":{\"ref\":\"main\",\"repo\":{\"full_name\":\"o/r\"}}}]" },
+        .{ .path = pull, .body = pull_issue },
+        .{ .method = .POST, .path = pull ++ "/comments", .status = 201, .body = "{\"id\":6,\"html_url\":\"c6\",\"pull_request_url\":\"http://x/o/r/pulls/2\"}" },
+    }, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try h.clone("work", "o", "r");
+    try h.git(&.{ "-C", "work", "remote", "add", "mirror", "https://other.invalid/o/r.git" });
+    try h.git(&.{ "-C", "work", "config", "branch.main.gitea-cli-pr", "7" });
+    try h.git(&.{ "-C", "work", "config", "branch.main.gitea-cli-base-remote", "mirror" });
+    const args = &.{ "pr", "comment", "--remote", "origin", "--body", "x" };
+    try gt.run(&h, 0, args);
+    try std.testing.expectEqual(0, h.mock.count(.GET, repo ++ "/pulls/7"));
+    try h.git(&.{ "-C", "work", "config", "branch.main.gitea-cli-base-remote", "origin" });
+    try gt.run(&h, 1, args);
+    try h.expectErr("lookup failed");
+    try std.testing.expectEqual(1, h.mock.count(.POST, pull ++ "/comments"));
+    try gt.run(&h, 1, args);
+    try std.testing.expectEqual(1, h.mock.count(.POST, pull ++ "/comments"));
+    try std.testing.expectEqual(0, h.mock.count(.POST, repo ++ "/issues/7/comments"));
+}

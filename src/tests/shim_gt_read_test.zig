@@ -52,6 +52,8 @@ test "gt checks values before it sends a request" {
         &.{ "issue", "view", "-R", "o/r", "3", "--comments", "--json", "number" },
         &.{ "issue", "view", "-R", "o/r", "http://x/other/repo/issues/3" },
         &.{ "issue", "list", "-R", "a/b/c/d" },
+        &.{ "issue", "list", "-R", "git@forge:prefix/o/r.git" },
+        &.{ "issue", "list", "-R", "ssh://git@forge/prefix/o/r.git" },
         &.{ "issue", "list", "-R", "o/r", "--since", "someday" },
         &.{ "search", "repo", "x", "--order", "asc" },
     }) |argv| try run(&h, 2, argv);
@@ -159,4 +161,21 @@ test "gt finds its repository from the clone, and refuses to guess" {
     try h.env.put("GITEA_CLI_REPO", "own");
     try run(&h, 0, &view);
     try h.expectOut("me/own");
+}
+
+test "gt issue view shows comments on later pages" {
+    const path = "/api/v1/repos/o/r/issues/3";
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = path, .body = issue },
+        .{ .path = "/api/v1/settings/api", .body = "{\"max_response_items\":1}" },
+        .{ .path = path ++ "/comments", .query = "page=1", .body = "[{\"body\":\"First comment\"}]" },
+        .{ .path = path ++ "/comments", .query = "page=2", .body = "[{\"body\":\"Last comment\"}]" },
+        .{ .path = path ++ "/comments", .body = "[]" },
+    }, .{});
+    defer h.deinit();
+    try setUp(&h);
+    try run(&h, 0, &.{ "issue", "view", "3", "-R", "o/r", "--comments" });
+    try h.expectOut("First comment");
+    try h.expectOut("Last comment");
 }

@@ -146,8 +146,13 @@ const Edit = struct {
     /// edit repeats it.
     fn send(edit: Edit, ctx: *Ctx, client: *api.Client, user: json.Value, name: []const u8) !void {
         var body = edit;
-        body.source_id = shape.int(user, "source_id");
-        body.login_name = shape.text(user, "login_name");
+        if (ctx.dry_run == null or edit.login_name.len == 0) {
+            const source = shape.at(user, "source_id");
+            const login = shape.at(user, "login_name");
+            if (source != .integer or source.integer < 0 or login != .string) return ctx.fail("cannot preserve the sign-in settings for {s}", .{name});
+            body.source_id = source.integer;
+            body.login_name = login.string;
+        }
         try client.sendNoContent(.PATCH, try userPath(ctx, name, "", .{}), body);
     }
 };

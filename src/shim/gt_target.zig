@@ -139,6 +139,9 @@ pub const Place = struct { client: api.Client, repo: repo.Repo };
 
 /// `selected` is a repository a command's argument named.
 pub fn repository(ctx: *Ctx, inv: *const Invocation, selected: ?[]const u8) !Place {
+    if (inv.given("remote") and (selected != null or inv.given("repo"))) return usage(ctx, "--remote conflicts with an explicit repository", .{});
+    if (selected) |raw| try checkRoot(ctx, raw);
+    if (inv.get("repo")) |raw| try checkRoot(ctx, raw);
     var requested = selected;
     if (selected) |s| if (inv.get("repo")) |r| {
         const a = repo.parseSpec(s) orelse return invalid(ctx, s);
@@ -156,6 +159,7 @@ pub fn repository(ctx: *Ctx, inv: *const Invocation, selected: ?[]const u8) !Pla
     }
     const named = requested orelse inv.get("repo") orelse if (inv.given("remote")) null else ctx.getenv("GITEA_CLI_REPO");
     const raw = named orelse try discover(ctx, inv);
+    try checkRoot(ctx, raw);
     if (std.mem.indexOfAny(u8, raw, "/:") == null) {
         if (!segment(raw)) return invalid(ctx, raw);
         var client = try server(ctx, inv);
@@ -164,7 +168,10 @@ pub fn repository(ctx: *Ctx, inv: *const Invocation, selected: ?[]const u8) !Pla
     }
     const spec = repo.parseSpec(raw) orelse return invalid(ctx, raw);
     if (!segment(spec.owner) or !segment(spec.name)) return invalid(ctx, raw);
-    const at: ?[]const u8 = if (spec.host) |name| try serverUrl(ctx, name) else null;
+    const at: ?[]const u8 = if (spec.host) |name| blk: {
+        if (git.parseRemoteUrl(raw)) |u| if (!u.ssh) break :blk try std.fmt.allocPrint(ctx.alloc, "{s}://{s}", .{ u.scheme, name });
+        break :blk try serverUrl(ctx, name);
+    } else null;
     if (at) |url| if (inv.get("host")) |wanted| {
         if (!try names(ctx, try parseInstance(ctx, url), wanted)) return usage(ctx, "--host {s} does not match the server of {s}", .{ wanted, raw });
     };
@@ -196,6 +203,12 @@ pub fn segment(s: []const u8) bool {
     if (s.len == 0 or std.mem.eql(u8, s, ".") or std.mem.eql(u8, s, "..")) return false;
     for (s) |c| if (c <= 32 or c == 127 or std.mem.indexOfScalar(u8, "/\\?#%", c) != null) return false;
     return true;
+}
+
+fn checkRoot(ctx: *Ctx, raw: []const u8) !void {
+    if (std.mem.indexOf(u8, raw, "://") == null and std.mem.indexOfScalar(u8, raw, '@') == null) return;
+    if (!git.rootRemote(raw))
+        return usage(ctx, "expected a repository URL at the server root", .{});
 }
 
 fn invalid(ctx: *Ctx, raw: []const u8) error{Usage} {
@@ -257,6 +270,9 @@ fn discover(ctx: *Ctx, inv: *const Invocation) ![]const u8 {
 }
 
 fn located(ctx: *Ctx, r: git.Remote) ![]const u8 {
+    const url = if (git.parseRemoteUrl(r.url) != null) r.url else r.configured orelse r.url;
+    if (!git.rootRemote(url)) return usage(ctx, "expected a remote at the server root", .{});
     const u = r.parse() orelse return usage(ctx, "Git remote \"{s}\" does not point at a repository", .{r.name});
+    if (!u.ssh) return url;
     return std.fmt.allocPrint(ctx.alloc, "{s}/{s}/{s}", .{ u.host, u.owner, u.repo });
 }

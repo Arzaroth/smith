@@ -284,7 +284,7 @@ test "gt pr edit preserves the host in --repo when a selection names only the re
 
 test "gt pr create requires every push URL to name the intended repository" {
     var h: Harness = undefined;
-    try h.init(&.{}, .{});
+    try h.init(&.{.{ .path = "/api/v1/repos/o/r", .body = "{\"ssh_url\":\"ssh://git@127.0.0.1:2222/o/r.git\"}" }}, .{});
     defer h.deinit();
     try gt.setUp(&h);
     try h.clone("work", "o", "r");
@@ -298,6 +298,147 @@ test "gt pr create requires every push URL to name the intended repository" {
     try std.testing.expectError(error.Reported, clone.checkPush("origin", "o/r"));
     try h.git(&.{ "-C", "work", "config", "--replace-all", "remote.origin.pushurl", "http://127.0.0.1/o/r.git" });
     try std.testing.expectError(error.Reported, clone.checkPush("origin", "o/r"));
+    try h.git(&.{ "-C", "work", "config", "--replace-all", "remote.origin.pushurl", try std.fmt.allocPrint(h.ctx.alloc, "{s}/other/o/r.git", .{try h.base()}) });
+    try std.testing.expectError(error.Reported, clone.checkPush("origin", "o/r"));
+    try h.git(&.{ "-C", "work", "config", "--replace-all", "remote.origin.pushurl", "ssh://git@127.0.0.1:2223/o/r.git" });
+    try std.testing.expectError(error.Reported, clone.checkPush("origin", "o/r"));
+    try h.git(&.{ "-C", "work", "config", "--replace-all", "remote.origin.pushurl", "ssh://git@127.0.0.1:2222/o/r.git" });
+    try clone.checkPush("origin", "o/r");
     try h.git(&.{ "-C", "work", "config", "--replace-all", "remote.origin.pushurl", "../elsewhere" });
     try std.testing.expectError(error.Reported, clone.checkPush("origin", "o/r"));
+}
+
+test "gt pr checks watch refreshes protection when the base changes under an unchanged head" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = pulls ++ "/1", .body = open, .times = 1 },
+        .{ .path = pulls ++ "/1", .body = "{\"number\":1,\"head\":{\"sha\":\"" ++ head_sha ++ "\"},\"base\":{\"ref\":\"stable\"}}" },
+        .{ .path = repo ++ "/branches/main", .body = "{\"enable_status_check\":true,\"status_check_contexts\":[\"build\"]}" },
+        .{ .path = repo ++ "/branches/stable", .body = "{\"enable_status_check\":true,\"status_check_contexts\":[\"lint\"]}" },
+        .{ .path = statuses, .body = passed },
+    }, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 0, &.{ "pr", "checks", "1", "--watch", "--required", "--interval", "1s", "--timeout", "6s", "--json", "name" });
+    try expectEqualStrings("[{\"name\":\"lint\"}]\n", h.stdout());
+    try expectEqual(1, h.mock.count(.GET, repo ++ "/branches/main"));
+    try expectEqual(1, h.mock.count(.GET, repo ++ "/branches/stable"));
+}
+
+test "gt pr checks uses the last partial interval when the timeout precedes the next poll" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = pulls ++ "/1", .body = open },
+        .{ .path = statuses, .body = pending },
+    }, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    const start = std.Io.Clock.awake.now(h.ctx.io);
+    try gt.run(&h, 1, &.{ "pr", "checks", "1", "--watch", "--timeout", "1s" });
+    try h.expectErr("timed out after 1s");
+    try std.testing.expect(start.durationTo(std.Io.Clock.awake.now(h.ctx.io)).toMilliseconds() >= 950);
+    try expectEqual(1, h.mock.count(.GET, statuses));
+}
+
+test "gt pr create refuses AGit identities that the push cannot enforce" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 2, &.{ "pr", "create", "--agit", "--head", "alice:topic", "--base", "main", "--title", "One" });
+    try h.expectErr("without an owner");
+    try gt.run(&h, 2, &.{ "pr", "create", "--agit", "--head", "topic", "--sudo", "alice", "--title", "One" });
+    try h.expectErr("cannot impersonate");
+    try expectEqual(0, h.mock.requests.items.len);
+}
+
+test "gt pr create does not fill a remote pull request from an unrelated clone" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = repo, .body = settings },
+        .{ .method = .POST, .path = pulls, .status = 201, .body = open },
+    }, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try h.clone("work", "other", "project");
+    try h.git(&.{ "-C", "work", "switch", "-c", "topic" });
+    try h.git(&.{ "-C", "work", "commit", "-q", "--allow-empty", "-m", "Unrelated subject", "-m", "Unrelated body" });
+    try gt.run(&h, 0, &.{ "pr", "create", "-R", "o/r", "--head", "topic", "--base", "main" });
+    try std.testing.expect(std.mem.indexOf(u8, h.mock.lastBody(.POST, pulls).?, "Unrelated") == null);
+}
+
+test "gt pr create stops at a failed existing pull request lookup before asking to push" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = repo, .body = "{\"default_branch\":\"main\",\"permissions\":{\"push\":true}}" },
+        .{ .path = repo ++ "/branches/main", .body = "{}" },
+        .{ .path = pulls ++ "/main/topic", .status = 500, .body = "{\"message\":\"lookup unavailable\"}" },
+    }, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try h.clone("work", "o", "r");
+    try h.git(&.{ "-C", "work", "switch", "-c", "topic" });
+    try h.git(&.{ "-C", "work", "commit", "-q", "--allow-empty", "-m", "Change" });
+    try gt.run(&h, 1, &.{ "pr", "create", "--head", "topic", "--base", "main", "--title", "One" });
+    try h.expectErr("lookup unavailable");
+    try expectEqual(0, h.mock.count(.POST, pulls));
+}
+
+test "gt pr close does not fall back to another repository's branch with the same name" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = repo, .body = settings },
+        .{ .path = pulls, .query = "state=open", .body = "[" ++ open ++ "]" },
+        .{ .path = pulls, .query = "state=closed", .body = "[]" },
+        .{ .path = pulls ++ "/1", .body = open },
+        .{ .method = .PATCH, .path = pulls ++ "/1", .body = closed },
+    }, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try h.clone("work", "alice", "fork");
+    try h.git(&.{ "-C", "work", "switch", "-c", "topic" });
+    try h.git(&.{ "-C", "work", "config", "branch.topic.pushRemote", "origin" });
+    try gt.run(&h, 1, &.{ "pr", "close" });
+    try h.expectErr("no open pull request");
+    try expectEqual(0, h.mock.count(.PATCH, pulls ++ "/1"));
+}
+
+test "gt pr deletion requires the selected base remote to have the branch to switch to" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try h.clone("work", "alice", "fork");
+    try h.git(&.{ "-C", "work", "remote", "add", "upstream", try std.fmt.allocPrint(h.ctx.alloc, "{s}/o/r.git", .{try h.base()}) });
+    try h.git(&.{ "-C", "work", "update-ref", "refs/remotes/origin/stable", "HEAD" });
+    const tool = @import("../shim/Tool.zig").byName("gt").?;
+    const inv = try @import("../shim/surface.zig").parse(h.ctx.alloc, tool.grammar, &.{ "pr", "close" }, h.ctx.err);
+    var place = try @import("../shim/gt_target.zig").repository(&h.ctx, &inv, null);
+    const Clone = @import("../shim/gt_pull_git.zig");
+    const clone: Clone = .{ .ctx = &h.ctx, .place = &place };
+    try std.testing.expectError(error.Reported, clone.deleteBranch("main", "stable", "upstream"));
+    try expectEqualStrings("main", (try Clone.currentBranch(&h.ctx)).?);
+    try std.testing.expect(try clone.commitOf("refs/heads/stable", .{}) == null);
+}
+
+test "gt pr deletion keeps a branch tracking another branch of the same repository" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try h.clone("work", "o", "r");
+    try h.git(&.{ "-C", "work", "switch", "-c", "topic" });
+    try h.git(&.{ "-C", "work", "config", "branch.topic.remote", "origin" });
+    try h.git(&.{ "-C", "work", "config", "branch.topic.merge", "refs/heads/other" });
+    const tool = @import("../shim/Tool.zig").byName("gt").?;
+    const inv = try @import("../shim/surface.zig").parse(h.ctx.alloc, tool.grammar, &.{ "pr", "close" }, h.ctx.err);
+    var place = try @import("../shim/gt_target.zig").repository(&h.ctx, &inv, null);
+    const Clone = @import("../shim/gt_pull_git.zig");
+    const clone: Clone = .{ .ctx = &h.ctx, .place = &place };
+    const tip = (try clone.commitOf("HEAD", .{})).?;
+    var item = try place.client.parseValue(try std.mem.replaceOwned(u8, h.ctx.alloc, closed, head_sha, tip));
+    const common = @import("../shim/gt_pull_common.zig");
+    try common.markHeadGone(&h.ctx, &item);
+    try common.deleteHead(&h.ctx, &inv, &place, &item, .{ .local = true });
+    try expectEqualStrings("topic", (try Clone.currentBranch(&h.ctx)).?);
 }

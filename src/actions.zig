@@ -219,9 +219,10 @@ pub fn rerunFailed(client: *api.Client, r: repo.Repo, run: i64) !bool {
     const ctx = client.ctx;
     const jobs_path = try r.path(ctx.alloc, "/actions/runs/{d}/jobs", .{run});
     const jobs = try api.decodeAll(Job, ctx, try array(client, jobs_path));
+    const included = try takenAlong(ctx, jobs);
     var any = false;
-    for (jobs) |job| {
-        if (!failed(job.status) or takenAlong(jobs, job, 0)) continue;
+    for (jobs, 0..) |job, i| {
+        if (!failed(job.status) or included[i]) continue;
         if (any) {
             const now = try api.decodeAll(Job, ctx, try array(client, jobs_path));
             const still = for (now) |j| {
@@ -235,12 +236,27 @@ pub fn rerunFailed(client: *api.Client, r: repo.Repo, run: i64) !bool {
     return any;
 }
 
-fn takenAlong(jobs: []const Job, job: Job, depth: usize) bool {
-    if (depth > jobs.len) return false;
-    for (job.needs orelse &.{}) |name| for (jobs) |other| {
-        if (std.mem.eql(u8, other.name, name) and (failed(other.status) or takenAlong(jobs, other, depth + 1))) return true;
-    };
-    return false;
+fn takenAlong(ctx: *Ctx, jobs: []const Job) ![]const bool {
+    const included = try ctx.alloc.alloc(bool, jobs.len);
+    @memset(included, false);
+    var queue: std.ArrayList(usize) = .empty;
+    for (jobs, 0..) |job, i| {
+        if (failed(job.status)) try queue.append(ctx.alloc, i);
+    }
+    var cursor: usize = 0;
+    while (cursor < queue.items.len) : (cursor += 1) {
+        const parent = jobs[queue.items[cursor]].name;
+        for (jobs, 0..) |job, i| {
+            if (included[i]) continue;
+            for (job.needs orelse &.{}) |name| {
+                if (!std.mem.eql(u8, parent, name)) continue;
+                included[i] = true;
+                if (!failed(job.status)) try queue.append(ctx.alloc, i);
+                break;
+            }
+        }
+    }
+    return included;
 }
 
 fn array(client: *api.Client, path: []const u8) ![]const json.Value {

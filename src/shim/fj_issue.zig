@@ -146,8 +146,7 @@ fn issueComments(ctx: *Ctx, inv: *const Invocation) !u8 {
 }
 
 fn comments(ctx: *Ctx, at: *common.Issue) ![]const json.Value {
-    const v = try at.client.getValue(try issuePath(at, ctx, "/comments", .{}));
-    return if (v == .array) v.array.items else &.{};
+    return at.client.listValues(try issuePath(at, ctx, "/comments", .{}), std.math.maxInt(u32), null);
 }
 
 pub fn viewComments(ctx: *Ctx, at: *common.Issue) !u8 {
@@ -579,9 +578,10 @@ fn wrapped(ctx: *Ctx, text: []const u8) !void {
     var lines = std.mem.splitScalar(u8, if (std.mem.endsWith(u8, clean, "\n")) clean[0 .. clean.len - 1] else clean, '\n');
     while (lines.next()) |line| {
         var rest = line;
-        while (std.unicode.utf8CountCodepoints(rest) catch rest.len > 78) {
+        while (rest.len > 4 * 78 or (std.unicode.utf8CountCodepoints(rest) catch break) > 78) {
             var at: usize = 78;
             while (at > 0 and rest[at] & 0xc0 == 0x80) at -= 1;
+            if (at == 0) break;
             if (std.mem.lastIndexOfAny(u8, rest[0..at], " \t")) |space| at = space;
             try ctx.out.print("> {s}\n", .{rest[0..at]});
             rest = std.mem.trimStart(u8, rest[at..], " \t");
@@ -602,6 +602,11 @@ fn shortDate(ctx: *Ctx, at: []const u8) ![]const u8 {
 pub fn longTime(ctx: *Ctx, at: []const u8, seconds: bool) ![]const u8 {
     const month, const day = try monthAndDay(ctx, at);
     const hour = std.fmt.parseInt(u8, at[11..13], 10) catch unreachable;
+    const zone = if (!seconds) "" else if (std.mem.indexOfAnyPos(u8, at, 19, "+-")) |i| blk: {
+        const offset = at[i..];
+        if (std.mem.eql(u8, offset[1..], "00:00")) break :blk " GMT+0";
+        break :blk try std.fmt.allocPrint(ctx.alloc, " GMT{s}", .{offset});
+    } else " GMT+0";
     return std.fmt.allocPrint(ctx.alloc, "{s} {d}, {s} at {d}:{s}\u{202f}{s}{s}", .{
         months[month - 1],
         day,
@@ -609,7 +614,7 @@ pub fn longTime(ctx: *Ctx, at: []const u8, seconds: bool) ![]const u8 {
         if (hour % 12 == 0) 12 else hour % 12,
         if (seconds) at[14..19] else at[14..16],
         if (hour < 12) "AM" else "PM",
-        if (seconds) " GMT+0" else "",
+        zone,
     });
 }
 

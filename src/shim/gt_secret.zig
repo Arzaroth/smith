@@ -101,9 +101,8 @@ fn entries(ctx: *Ctx, inv: *const Invocation, kind: Kind) ![]const dotenv.Entry 
             error.OutOfMemory => return e,
         };
     }
-    for (all, 0..) |e, i| {
+    for (all) |e| {
         try checkNewName(ctx, e.name);
-        for (all[0..i]) |before| if (std.ascii.eqlIgnoreCase(before.name, e.name)) return common.usage(ctx, "{s} is given more than once", .{e.name});
         try checkValue(ctx, kind, e);
     }
     return all;
