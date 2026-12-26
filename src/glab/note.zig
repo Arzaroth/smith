@@ -15,19 +15,13 @@ const Place = common.Place;
 
 pub const answers = [_]Tool.Answer{
     .{ .path = "mr note", .takes = &.{ "repo", "message", "unique" }, .run = create },
-    .{ .path = "mr note create", .takes = &.{ "repo", "attach", "message", "unique", "file", "line", "old-line" }, .run = create },
+    .{ .path = "mr note create", .takes = &.{ "repo", "attach", "message", "unique", "file", "line", "old-line", "reply" }, .run = create },
     .{ .path = "mr note list", .takes = &(common.read_flags ++ [_][]const u8{ "file", "state", "type" }), .run = list },
     .{ .path = "mr note update", .takes = &.{ "repo", "attach", "message" }, .run = update },
     .{ .path = "mr note delete", .takes = &.{ "repo", "yes" }, .run = delete },
-};
-
-const no_resolving = "Forgejo's API cannot resolve or reopen a conversation";
-
-pub const refusals = [_]Tool.Refusal{
-    .{ .path = "mr note resolve", .why = no_resolving },
-    .{ .path = "mr note reopen", .why = no_resolving },
-    .{ .path = "mr note draft", .why = "Forgejo's API cannot keep one comment aside; `smith --mode gh pr review` sends a whole review" },
-};
+    .{ .path = "mr note resolve", .takes = &.{"repo"}, .run = resolve },
+    .{ .path = "mr note reopen", .takes = &.{"repo"}, .run = resolve },
+} ++ @import("draft.zig").answers;
 
 pub const Thread = struct {
     id: []const u8,
@@ -173,6 +167,15 @@ pub fn post(ctx: *Ctx, inv: *const Invocation, at: *Place, n: i64, body: []const
 }
 
 fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
+    if (inv.get("reply")) |raw| {
+        try common.exclusive(ctx, inv, &.{ "reply", "file", "line", "old-line", "attach", "unique" });
+        const id = try common.id(ctx, raw, "review comment id");
+        const m = try mr.find(ctx, inv, inv.arg(0));
+        const path = try m.at.path("/pulls/{d}/comments/{d}/replies", .{ m.number, id });
+        const made = try discussion(ctx, m, path, try common.message(ctx, inv, ""));
+        try ctx.out.print("{s}\n", .{shape.text(made, "html_url")});
+        return 0;
+    }
     const path = inv.get("file") orelse {
         if (inv.given("line") or inv.given("old-line")) return common.usage(ctx, "--line and --old-line need --file", .{});
         const m = try mr.find(ctx, inv, inv.arg(0));
@@ -300,3 +303,21 @@ pub const Extras = struct {
         } else try at.delete("/issues/{d}/lock", .{n});
     }
 };
+
+fn discussion(ctx: *Ctx, m: mr.Mr, path: []const u8, text: ?[]const u8) !json.Value {
+    const body = if (text) |b| try json.Stringify.valueAlloc(ctx.alloc, .{ .body = b }, .{}) else null;
+    const r = try m.at.client.raw(.POST, path, .{ .body = body });
+    if (r.status == 404) return ctx.fail("review thread not found, or server lacks Forgejo 18 discussion support", .{});
+    if (!r.ok()) return m.at.client.failStatus(.POST, path, r);
+    if (r.body.len == 0) return .null;
+    return m.at.client.parseValue(r.body);
+}
+
+fn resolve(ctx: *Ctx, inv: *const Invocation) !u8 {
+    const c = try chosen(ctx, inv);
+    if (shape.text(c.note, "path").len == 0) return ctx.fail("only inline review threads can be resolved", .{});
+    const action = if (common.eql(inv.path(), "mr note resolve")) @as([]const u8, "resolve") else "unresolve";
+    _ = try discussion(ctx, c.m, try c.m.at.path("/pulls/comments/{d}/{s}", .{ c.id, action }), null);
+    try ctx.out.print("Updated thread {d} on !{d}\n", .{ c.id, c.m.number });
+    return 0;
+}

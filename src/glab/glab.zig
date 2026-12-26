@@ -28,7 +28,7 @@ pub const tool: Tool = Tool.validate(.{
         .{ .path = "completion", .takes = &.{ "shell", "no-desc" }, .run = complete },
         .{ .path = "version", .run = version },
     } ++ mr.answers ++ issue.answers ++ registry.answers ++ local.answers ++ keys.answers ++ variables.answers ++ catalog.answers ++ project.answers ++ ci.answers ++ reports.answers ++ @import("stack.zig").answers),
-    .refusals = &(unavailable ++ mr.refusals ++ issue.refusals ++ registry.refusals ++ local.refusals ++ keys.refusals ++ variables.refusals ++ catalog.refusals ++ project.refusals ++ ci.refusals),
+    .refusals = &(unavailable ++ issue.refusals ++ registry.refusals ++ local.refusals ++ keys.refusals ++ variables.refusals ++ catalog.refusals ++ project.refusals ++ ci.refusals),
 });
 
 fn version(ctx: *Ctx, _: *const Tool.Invocation) !u8 {

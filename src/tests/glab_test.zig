@@ -39,8 +39,8 @@ test "glab is an opt-in mode and cannot be installed as a shim" {
     try h.expectOut("--draft");
     try h.expectRun(1, &.{ "--mode", "glab", "mr", "create", "--create-source-branch", "-R", "o/r" });
     try h.expectErr("--create-source-branch");
-    try h.expectRun(1, &.{ "--mode", "glab", "mr", "note", "resolve", "1" });
-    try h.expectErr("cannot resolve");
+    try h.expectRun(1, &.{ "--mode", "glab", "mr", "note", "create", "--internal" });
+    try h.expectErr("--internal");
     try equal(0, h.mock.requests.items.len);
 }
 
@@ -161,7 +161,7 @@ test "glab ci translates statuses and follows job names in one pipeline" {
 test "glab accounts for every runnable command and offers only supported flags" {
     const tool = &@import("../glab/glab.zig").tool;
     try equal(0, tool.pending());
-    try equal(141, tool.answers.len);
+    try equal(149, tool.answers.len);
     try equal(338, tool.grammar.surface.commands.len);
     var h: Harness = undefined;
     try h.init(&.{}, .{});

@@ -130,20 +130,20 @@ mr close	translate	--repo
 mr create	translate	--allow-collaboration --assignee --attach --auto-merge --copy-issue-labels --description --description-file --draft --fill --fill-commit-body --head --label --milestone --no-editor --push --related-issue --repo --reviewer --signoff --source-branch --target-branch --template --title --web --wip --yes
 mr delete	translate	--repo
 mr diff	translate	--color --raw --repo
-mr issues	unavailable	Forgejo's API does not say which issues a merge request closes
+mr issues	translate	--repo
 mr list	translate	--all --assignee --author --closed --created-after --created-before --draft --jq --label --merged --milestone --mine --not-draft --not-label --opened --order --output --page --per-page --repo --reviewer --search --sort --source-branch --target-branch
 mr merge	translate	--auto-merge --message --rebase --remove-source-branch --repo --sha --squash --squash-message --when-pipeline-succeeds --yes
 mr note	translate	--message --repo --unique
-mr note create	translate	--attach --file --line --message --old-line --repo --unique
+mr note create	translate	--attach --file --line --message --old-line --reply --repo --unique
 mr note delete	translate	--repo --yes
-mr note draft create	unavailable	Forgejo's API cannot keep one comment aside; `smith --mode gh pr review` sends a whole review
-mr note draft delete	unavailable	Forgejo's API cannot keep one comment aside; `smith --mode gh pr review` sends a whole review
-mr note draft list	unavailable	Forgejo's API cannot keep one comment aside; `smith --mode gh pr review` sends a whole review
-mr note draft publish	unavailable	Forgejo's API cannot keep one comment aside; `smith --mode gh pr review` sends a whole review
-mr note draft update	unavailable	Forgejo's API cannot keep one comment aside; `smith --mode gh pr review` sends a whole review
+mr note draft create	translate	--file --line --message --old-line --repo
+mr note draft delete	translate	--repo --yes
+mr note draft list	translate	--file --jq --output --repo
+mr note draft publish	translate	--message --repo --yes
+mr note draft update	translate	--message --repo
 mr note list	translate	--file --jq --output --repo --state --type
-mr note reopen	unavailable	Forgejo's API cannot resolve or reopen a conversation
-mr note resolve	unavailable	Forgejo's API cannot resolve or reopen a conversation
+mr note reopen	translate	--repo
+mr note resolve	translate	--repo
 mr note update	translate	--attach --message --repo
 mr rebase	translate	--repo
 mr reopen	translate	--repo

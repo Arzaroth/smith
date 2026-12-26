@@ -37,11 +37,8 @@ pub const answers = [_]Tool.Answer{
     .{ .path = "mr update", .takes = &(on_branch ++ [_][]const u8{ "attach", "assignee", "description", "description-file", "draft", "fill", "fill-title", "fill-description", "fill-commit-body", "state", "label", "lock-discussion", "milestone", "ready", "remove-source-branch", "reviewer", "squash-before-merge", "target-branch", "title", "unassign", "unlabel", "unlock-discussion", "wip", "yes" }), .run = update },
     .{ .path = "mr todo", .takes = &on_branch, .run = todo },
     .{ .path = "mr view", .takes = &(common.list_flags ++ [_][]const u8{ "comments", "resolved", "unresolved", "web" }), .run = view },
+    .{ .path = "mr issues", .takes = &.{"repo"}, .run = closingIssues },
 } ++ note.answers;
-
-pub const refusals = [_]Tool.Refusal{
-    .{ .path = "mr issues", .why = "Forgejo's API does not say which issues a merge request closes" },
-} ++ note.refusals;
 
 pub const Mr = struct {
     at: *Place,
@@ -693,4 +690,23 @@ fn todo(ctx: *Ctx, inv: *const Invocation) !u8 {
         return 0;
     }
     return ctx.fail("Forgejo can only mark a merge request as pending if it already has a notification", .{});
+}
+
+fn closingIssues(ctx: *Ctx, inv: *const Invocation) !u8 {
+    const m = try find(ctx, inv, inv.arg(0));
+    const url = shape.text(m.value, "html_url");
+    if (url.len == 0) return ctx.fail("the server omitted the pull request URL", .{});
+    const items = try m.at.client.listValues(try m.at.path("/issues?type=issues&state=all", .{}), std.math.maxInt(u32), null);
+    for (items) |item| {
+        if (shape.at(item, "pull_request") == .object) continue;
+        const n = shape.int(item, "number");
+        const history = try m.at.client.listValues(try m.at.path("/issues/{d}/timeline", .{n}), std.math.maxInt(u32), null);
+        for (history) |event| {
+            if (!common.eql(shape.text(event, "type"), "pull_ref") or !common.eql(shape.text(event, "ref_action"), "closes")) continue;
+            if (shape.int(event, "ref_issue.number") != m.number or !common.eql(shape.text(event, "ref_issue.html_url"), url)) continue;
+            try ctx.out.print("#{d}\t{s}\t{s}\n", .{ n, try common.clean(ctx, shape.text(item, "title")), shape.text(item, "html_url") });
+            break;
+        }
+    }
+    return 0;
 }
