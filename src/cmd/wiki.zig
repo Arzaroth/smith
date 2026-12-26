@@ -104,7 +104,9 @@ fn edit(ctx: *Ctx, args: *const cli.Args) !u8 {
     const current = try w.decoded(page, "content_base64");
     const only_title = renamed != null and !args.has("body") and !args.has("body-file");
     const title = renamed orelse Wiki.text(page, "title");
-    const now = try w.edit(page, .{ .title = title, .body = if (only_title) current else try written(ctx, args, current), .message = args.get("message") orelse "" });
+    const body = if (only_title) current else try written(ctx, args, current);
+    if (!only_title and !args.has("body") and !args.has("body-file")) try w.checkRevision(args.arg(0).?, page);
+    const now = try w.edit(page, .{ .title = title, .body = body, .message = args.get("message") orelse "" });
     try ctx.err.print("✓ Updated \"{s}\" in the wiki of {s}\n", .{ title, try w.repo.fullName(ctx.alloc) });
     try ctx.out.print("{s}\n", .{Wiki.text(now, "html_url")});
     return 0;

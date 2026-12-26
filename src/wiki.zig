@@ -67,10 +67,11 @@ pub fn checkEnabled(w: Wiki) !void {
 pub fn list(w: Wiki, limit: usize) ![]json.Value {
     const alloc = w.client.ctx.alloc;
     var all: std.ArrayList(json.Value) = .empty;
+    const size = @max(2, @min(50, w.client.host.page_size orelse try w.client.maxPageSize() orelse 50));
     var window: usize = 1;
     // A window counts files, not pages, so a short or empty one is not the last.
     while (all.items.len < limit) : (window += 1) {
-        const at = try w.path("/pages?page={d}&limit=50", .{window});
+        const at = try w.path("/pages?page={d}&limit={d}", .{ window, size });
         const r = try w.client.raw(.GET, at, .{});
         if (r.status == 404 and window == 1) {
             try w.checkEnabled();
@@ -79,7 +80,7 @@ pub fn list(w: Wiki, limit: usize) ![]json.Value {
         if (!r.ok()) return w.client.failStatus(.GET, at, r);
         const found = try w.client.parseValue(r.body);
         if (found == .array) try all.appendSlice(alloc, found.array.items);
-        if (window * 50 >= files(r.head)) break;
+        if (window * size >= files(r.head)) break;
     }
     return all.items[0..@min(all.items.len, limit)];
 }
@@ -103,6 +104,17 @@ pub fn create(w: Wiki, c: Content) !json.Value {
     const r = try w.client.raw(.POST, at, .{ .body = try json.Stringify.valueAlloc(w.client.ctx.alloc, try w.encoded(c), .{}) });
     if (r.status == 404) try w.checkEnabled();
     return if (r.ok()) w.client.parseValue(r.body) else w.client.failStatus(.POST, at, r);
+}
+
+fn revision(page: json.Value) []const u8 {
+    if (page != .object) return "";
+    return text(page.object.get("last_commit") orelse .null, "sha");
+}
+
+pub fn checkRevision(w: Wiki, name: []const u8, page: json.Value) !void {
+    const old = revision(page);
+    const fresh = try w.require(name, .title);
+    if (old.len == 0 or !std.mem.eql(u8, revision(fresh), old)) return w.client.ctx.fail("wiki page \"{s}\" changed or its revision could not be verified", .{name});
 }
 
 /// Replaces `page`, as `find` returned it. The API would overwrite the page
