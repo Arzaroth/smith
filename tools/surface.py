@@ -1,10 +1,10 @@
-"""Records the command surface of gh, gt and fj from their releases' --help.
+"""Records the command surface of gh, gt and fj and the Forgejo API.
 
   surface.py pin <tool> [<version>]   rewrite the tool's recorded surface
   surface.py check [<tool>...]        compare the latest releases with it
 
 `check` exits 1 when a newer release adds, removes or changes anything. Only
-names, flags, arity and JSON field names and types are kept, never help text. The
+names, flags, arity and JSON field names and types are kept, never help text. Forgejo records endpoints and schemas from the release tag. The
 downloaded programs run in bubblewrap, without network or a real home.
 """
 
@@ -313,7 +313,73 @@ def surface(tool, info):
         return render(info["tag_name"].lstrip("v"), crawl(tool, download(tool, info, pathlib.Path(directory))))
 
 
+API_RECORD = ROOT / "tools/forgejo-api.tsv"
+FORGEJO = "https://codeberg.org/forgejo/forgejo"
+
+
+def api_version():
+    info = json.loads(fetch("https://codeberg.org/api/v1/repos/forgejo/forgejo/releases/latest"))
+    return info["tag_name"].removeprefix("v")
+
+
+def api_shape(schema):
+    if "$ref" in schema:
+        return schema["$ref"].split("/")[-1]
+    if "schema" in schema:
+        return api_shape(schema["schema"])
+    if "items" in schema:
+        return "[]" + api_shape(schema["items"])
+    if "additionalProperties" in schema and isinstance(schema["additionalProperties"], dict):
+        return "map:" + api_shape(schema["additionalProperties"])
+    return schema.get("type", "any") + (":" + schema["format"] if schema.get("format") else "")
+
+
+def api_lines(doc):
+    for path, methods in sorted(doc["paths"].items()):
+        for verb, spec in sorted(methods.items()):
+            if verb not in {"get", "put", "post", "patch", "delete", "head", "options"}:
+                continue
+            args = sorted(f"{p['in']}.{p['name']}:{api_shape(p)}" + ("!" if p.get("required") else "")
+                          for p in spec.get("parameters", []))
+            results = sorted(f"{code}:{api_shape(response)}" for code, response in spec.get("responses", {}).items() if code.startswith("2"))
+            yield f"{verb.upper()} {path}\t{' '.join(args)}\t{' '.join(results)}"
+    for name, spec in sorted(doc["definitions"].items()):
+        fields = [f"{key}:{api_shape(value)}" + ("!" if key in spec.get("required", []) else "")
+                  for key, value in sorted(spec.get("properties", {}).items())]
+        yield f"model {name}\t{' '.join(fields) or api_shape(spec)}"
+    for name, spec in sorted(doc.get("responses", {}).items()):
+        yield f"response {name}\t{api_shape(spec)}"
+
+
+def api_surface(version):
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.-]+)?", version):
+        raise ValueError(f"invalid Forgejo version {version!r}")
+    doc = json.loads(fetch(f"{FORGEJO}/raw/tag/v{version}/templates/swagger/v1_json.tmpl"))
+    if not doc["paths"] or not doc["definitions"]:
+        raise ValueError("empty Forgejo API description")
+    return list(api_lines(doc))
+
+
+def api_diff(old, new):
+    before, after = set(old), set(new)
+    return [f"- {line}" for line in sorted(before - after)] + [f"+ {line}" for line in sorted(after - before)]
+
+
+def compare_api():
+    pinned, *recorded = API_RECORD.read_text().splitlines()
+    latest = api_version()
+    changes = [] if latest == pinned else api_diff(recorded, api_surface(latest))
+    label = pinned if latest == pinned else f"{pinned} -> {latest}"
+    return bool(changes), "\n  ".join([f"forgejo {label}: {len(changes)} API differences", *changes])
+
+
 def pin(tool, version=None):
+    if tool == "forgejo":
+        version = version or api_version()
+        rows = api_surface(version)
+        API_RECORD.write_text("\n".join([version, *rows, ""]))
+        print(f"forgejo {version}: {len(rows)} API entries recorded in {API_RECORD.relative_to(ROOT)}")
+        return
     text = surface(tool, release(tool, version))
     TOOLS[tool][3].write_text(text)
     subprocess.run(["zig", "fmt", str(TOOLS[tool][3])], check=True, stdout=subprocess.DEVNULL)
@@ -321,6 +387,8 @@ def pin(tool, version=None):
 
 
 def compare(tool):
+    if tool == "forgejo":
+        return compare_api()
     recorded = TOOLS[tool][3].read_text()
     pinned = re.search(r'\.version = "([^"]*)"', recorded)[1]
     info = release(tool)
@@ -333,16 +401,16 @@ def compare(tool):
 
 def check(tools):
     with concurrent.futures.ThreadPoolExecutor() as pool:
-        results = list(pool.map(compare, tools or TOOLS))
+        results = list(pool.map(compare, tools or [*TOOLS, "forgejo"]))
     print("\n".join(text for _, text in results))
     return int(any(changed for changed, _ in results))
 
 
 if __name__ == "__main__":
     match sys.argv[1:]:
-        case ["pin", tool, *version] if tool in TOOLS and len(version) < 2:
+        case ["pin", tool, *version] if (tool == "forgejo" or tool in TOOLS) and len(version) < 2:
             pin(tool, *version)
-        case ["check", *tools] if all(t in TOOLS for t in tools):
+        case ["check", *tools] if all(t == "forgejo" or t in TOOLS for t in tools):
             sys.exit(check(tools))
         case _:
             sys.exit(__doc__)

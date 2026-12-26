@@ -1,0 +1,936 @@
+17.0.5
+GET /actions/run		200:ActionRun
+GET /activitypub/actor		200:ActivityPub
+POST /activitypub/actor/inbox		204:empty
+POST /activitypub/actor/outbox		200:Outbox
+GET /activitypub/repository-id/{repository-id}	path.repository-id:integer:int64!	200:ActivityPub
+POST /activitypub/repository-id/{repository-id}/inbox	body.body:ForgeLike path.repository-id:integer:int64!	204:empty
+POST /activitypub/repository-id/{repository-id}/outbox	path.repository-id:integer:int64!	200:Outbox
+GET /activitypub/user-id/{user-id}	path.user-id:integer:int64!	200:ActivityPub
+GET /activitypub/user-id/{user-id}/activities/{activity-id}	path.activity-id:integer! path.user-id:integer!	200:ActivityPub
+GET /activitypub/user-id/{user-id}/activities/{activity-id}/activity	path.activity-id:integer! path.user-id:integer!	200:ActivityPub
+POST /activitypub/user-id/{user-id}/inbox	path.user-id:integer:int64!	202:empty
+GET /activitypub/user-id/{user-id}/outbox	path.user-id:integer!	200:Outbox
+GET /admin/actions/runners	query.limit:integer query.page:integer query.visible:boolean	200:ActionRunnerList
+POST /admin/actions/runners	body.body:RegisterRunnerOptions	201:RegisterRunnerResponse
+GET /admin/actions/runners/jobs	query.labels:string	200:RunJobList
+GET /admin/actions/runners/registration-token		200:RegistrationToken
+DELETE /admin/actions/runners/{runner_id}	path.runner_id:string!	204:any
+GET /admin/actions/runners/{runner_id}	path.runner_id:string!	200:ActionRunner
+GET /admin/cron	query.limit:integer query.page:integer	200:CronList
+POST /admin/cron/{task}	path.task:string!	204:empty
+GET /admin/emails	query.limit:integer query.page:integer	200:EmailList
+GET /admin/emails/search	query.limit:integer query.page:integer query.q:string	200:EmailList
+GET /admin/hooks	query.limit:integer query.page:integer	200:HookListWithoutPagination
+POST /admin/hooks	body.body:CreateHookOption!	201:Hook
+DELETE /admin/hooks/{id}	path.id:integer:int64!	204:empty
+GET /admin/hooks/{id}	path.id:integer:int64!	200:Hook
+PATCH /admin/hooks/{id}	body.body:EditHookOption path.id:integer:int64!	200:Hook
+GET /admin/orgs	query.limit:integer query.page:integer	200:OrganizationList
+GET /admin/quota/groups		200:QuotaGroupList
+POST /admin/quota/groups	body.group:CreateQuotaGroupOptions!	201:QuotaGroup
+DELETE /admin/quota/groups/{quotagroup}	path.quotagroup:string!	204:empty
+GET /admin/quota/groups/{quotagroup}	path.quotagroup:string!	200:QuotaGroup
+DELETE /admin/quota/groups/{quotagroup}/rules/{quotarule}	path.quotagroup:string! path.quotarule:string!	201:empty
+PUT /admin/quota/groups/{quotagroup}/rules/{quotarule}	path.quotagroup:string! path.quotarule:string!	204:empty
+GET /admin/quota/groups/{quotagroup}/users	path.quotagroup:string!	200:UserList
+DELETE /admin/quota/groups/{quotagroup}/users/{username}	path.quotagroup:string! path.username:string!	204:empty
+PUT /admin/quota/groups/{quotagroup}/users/{username}	path.quotagroup:string! path.username:string!	204:empty
+GET /admin/quota/rules		200:QuotaRuleInfoList
+POST /admin/quota/rules	body.rule:CreateQuotaRuleOptions!	201:QuotaRuleInfo
+DELETE /admin/quota/rules/{quotarule}	path.quotarule:string!	204:empty
+GET /admin/quota/rules/{quotarule}	path.quotarule:string!	200:QuotaRuleInfo
+PATCH /admin/quota/rules/{quotarule}	body.rule:EditQuotaRuleOptions! path.quotarule:string!	200:QuotaRuleInfo
+GET /admin/runners/jobs	query.labels:string	200:RunJobList
+GET /admin/runners/registration-token		200:RegistrationToken
+GET /admin/unadopted	query.limit:integer query.page:integer query.pattern:string	200:StringSlice
+DELETE /admin/unadopted/{owner}/{repo}	path.owner:string! path.repo:string!	204:empty
+POST /admin/unadopted/{owner}/{repo}	path.owner:string! path.repo:string!	204:empty
+GET /admin/users	query.is_2fa_enabled:boolean query.limit:integer query.login_name:string query.page:integer query.sort:string query.source_id:integer:int64	200:UserList
+POST /admin/users	body.body:CreateUserOption	201:User
+DELETE /admin/users/{username}	path.username:string! query.purge:boolean	204:empty
+PATCH /admin/users/{username}	body.body:EditUserOption path.username:string!	200:User
+DELETE /admin/users/{username}/emails	body.body:DeleteEmailOption path.username:string!	204:empty
+GET /admin/users/{username}/emails	path.username:string!	200:EmailList
+POST /admin/users/{username}/keys	body.key:CreateKeyOption path.username:string!	201:PublicKey
+DELETE /admin/users/{username}/keys/{id}	path.id:integer:int64! path.username:string!	204:empty
+POST /admin/users/{username}/orgs	body.organization:CreateOrgOption! path.username:string!	201:Organization
+GET /admin/users/{username}/quota	path.username:string!	200:QuotaInfo
+POST /admin/users/{username}/quota/groups	body.groups:SetUserQuotaGroupsOptions! path.username:string!	204:empty
+POST /admin/users/{username}/rename	body.body:RenameUserOption! path.username:string!	204:empty
+POST /admin/users/{username}/repos	body.repository:CreateRepoOption! path.username:string!	201:Repository
+GET /admin/users/{username}/tokens	path.username:string! query.limit:integer query.page:integer	200:AccessTokenList
+POST /admin/users/{username}/tokens	body.body:CreateAccessTokenOption path.username:string!	201:AccessToken
+DELETE /admin/users/{username}/tokens/{token}	path.token:string! path.username:string!	204:empty
+GET /gitignore/templates		200:GitignoreTemplateList
+GET /gitignore/templates/{name}	path.name:string!	200:GitignoreTemplateInfo
+GET /label/templates		200:LabelTemplateList
+GET /label/templates/{name}	path.name:string!	200:LabelTemplateInfo
+GET /licenses		200:LicenseTemplateList
+GET /licenses/{name}	path.name:string!	200:LicenseTemplateInfo
+POST /markdown	body.body:MarkdownOption	200:MarkdownRender
+POST /markdown/raw	body.body:string!	200:MarkdownRender
+POST /markup	body.body:MarkupOption	200:MarkupRender
+GET /nodeinfo		200:NodeInfo
+GET /notifications	query.all:boolean query.before:string:date-time query.limit:integer query.page:integer query.since:string:date-time query.status-types:[]string query.subject-type:[]string	200:NotificationThreadList
+PUT /notifications	query.all:boolean query.last_read_at:string:date-time query.status-types:[]string query.to-status:string	205:NotificationThreadListWithoutPagination
+GET /notifications/new		200:NotificationCount
+GET /notifications/threads/{id}	path.id:integer:int64!	200:NotificationThread
+PATCH /notifications/threads/{id}	path.id:integer:int64! query.to-status:string	205:NotificationThread
+POST /org/{org}/repos	body.body:CreateRepoOption path.org:string!	201:Repository
+GET /orgs	query.limit:integer query.page:integer	200:OrganizationList
+POST /orgs	body.organization:CreateOrgOption!	201:Organization
+DELETE /orgs/{org}	path.org:string!	204:empty
+GET /orgs/{org}	path.org:string!	200:Organization
+PATCH /orgs/{org}	body.body:EditOrgOption! path.org:string!	200:Organization
+GET /orgs/{org}/actions/runners	path.org:string! query.limit:integer query.page:integer query.visible:boolean	200:ActionRunnerList
+POST /orgs/{org}/actions/runners	body.body:RegisterRunnerOptions path.org:string!	201:RegisterRunnerResponse
+GET /orgs/{org}/actions/runners/jobs	path.org:string! query.labels:string	200:RunJobList
+GET /orgs/{org}/actions/runners/registration-token	path.org:string!	200:RegistrationToken
+DELETE /orgs/{org}/actions/runners/{runner_id}	path.org:string! path.runner_id:string!	204:any
+GET /orgs/{org}/actions/runners/{runner_id}	path.org:string! path.runner_id:string!	200:ActionRunner
+GET /orgs/{org}/actions/secrets	path.org:string! query.limit:integer query.page:integer	200:SecretList
+DELETE /orgs/{org}/actions/secrets/{secretname}	path.org:string! path.secretname:string!	204:any
+PUT /orgs/{org}/actions/secrets/{secretname}	body.body:CreateOrUpdateSecretOption path.org:string! path.secretname:string!	201:any 204:any
+GET /orgs/{org}/actions/variables	path.org:string! query.limit:integer query.page:integer	200:VariableList
+DELETE /orgs/{org}/actions/variables/{variablename}	path.org:string! path.variablename:string!	204:any
+GET /orgs/{org}/actions/variables/{variablename}	path.org:string! path.variablename:string!	200:ActionVariable
+POST /orgs/{org}/actions/variables/{variablename}	body.body:CreateVariableOption path.org:string! path.variablename:string!	201:any 204:any
+PUT /orgs/{org}/actions/variables/{variablename}	body.body:UpdateVariableOption path.org:string! path.variablename:string!	201:any 204:any
+GET /orgs/{org}/activities/feeds	path.org:string! query.date:string:date query.limit:integer query.page:integer	200:ActivityFeedsList
+DELETE /orgs/{org}/avatar	path.org:string!	204:empty
+POST /orgs/{org}/avatar	body.body:UpdateUserAvatarOption path.org:string!	204:empty
+PUT /orgs/{org}/block/{username}	path.org:string! path.username:string!	204:empty
+GET /orgs/{org}/hooks	path.org:string! query.limit:integer query.page:integer	200:HookListWithoutPagination
+POST /orgs/{org}/hooks	body.body:CreateHookOption! path.org:string!	201:Hook
+DELETE /orgs/{org}/hooks/{id}	path.id:integer:int64! path.org:string!	204:empty
+GET /orgs/{org}/hooks/{id}	path.id:integer:int64! path.org:string!	200:Hook
+PATCH /orgs/{org}/hooks/{id}	body.body:EditHookOption path.id:integer:int64! path.org:string!	200:Hook
+GET /orgs/{org}/labels	path.org:string! query.limit:integer query.page:integer query.sort:string	200:LabelList
+POST /orgs/{org}/labels	body.body:CreateLabelOption path.org:string!	201:Label
+DELETE /orgs/{org}/labels/{id}	path.id:integer:int64! path.org:string!	204:empty
+GET /orgs/{org}/labels/{id}	path.id:integer:int64! path.org:string!	200:Label
+PATCH /orgs/{org}/labels/{id}	body.body:EditLabelOption path.id:integer:int64! path.org:string!	200:Label
+GET /orgs/{org}/list_blocked	path.org:string! query.limit:integer query.page:integer	200:BlockedUserList
+GET /orgs/{org}/members	path.org:string! query.limit:integer query.page:integer	200:UserList
+DELETE /orgs/{org}/members/{username}	path.org:string! path.username:string!	204:any
+GET /orgs/{org}/members/{username}	path.org:string! path.username:string!	204:any
+GET /orgs/{org}/public_members	path.org:string! query.limit:integer query.page:integer	200:UserList
+DELETE /orgs/{org}/public_members/{username}	path.org:string! path.username:string!	204:empty
+GET /orgs/{org}/public_members/{username}	path.org:string! path.username:string!	204:any
+PUT /orgs/{org}/public_members/{username}	path.org:string! path.username:string!	204:any
+GET /orgs/{org}/quota	path.org:string!	200:QuotaInfo
+GET /orgs/{org}/quota/artifacts	path.org:string! query.limit:integer query.page:integer	200:QuotaUsedArtifactList
+GET /orgs/{org}/quota/attachments	path.org:string! query.limit:integer query.page:integer	200:QuotaUsedAttachmentList
+GET /orgs/{org}/quota/check	path.org:string! query.subject:string!	200:boolean
+GET /orgs/{org}/quota/packages	path.org:string! query.limit:integer query.page:integer	200:QuotaUsedPackageList
+POST /orgs/{org}/rename	body.body:RenameOrgOption! path.org:string!	204:empty
+GET /orgs/{org}/repos	path.org:string! query.limit:integer query.page:integer	200:RepositoryList
+POST /orgs/{org}/repos	body.body:CreateRepoOption path.org:string!	201:Repository
+GET /orgs/{org}/teams	path.org:string! query.limit:integer query.page:integer	200:TeamList
+POST /orgs/{org}/teams	body.body:CreateTeamOption path.org:string!	201:Team
+GET /orgs/{org}/teams/search	path.org:string! query.include_desc:boolean query.limit:integer query.page:integer query.q:string	200:object
+PUT /orgs/{org}/unblock/{username}	path.org:string! path.username:string!	204:empty
+GET /packages/{owner}	path.owner:string! query.limit:integer query.page:integer query.q:string query.type:string	200:PackageList
+POST /packages/{owner}/{type}/{name}/-/link/{repo_name}	path.name:string! path.owner:string! path.repo_name:string! path.type:string!	201:empty
+POST /packages/{owner}/{type}/{name}/-/unlink	path.name:string! path.owner:string! path.type:string!	201:empty
+DELETE /packages/{owner}/{type}/{name}/{version}	path.name:string! path.owner:string! path.type:string! path.version:string!	204:empty
+GET /packages/{owner}/{type}/{name}/{version}	path.name:string! path.owner:string! path.type:string! path.version:string!	200:Package
+GET /packages/{owner}/{type}/{name}/{version}/files	path.name:string! path.owner:string! path.type:string! path.version:string!	200:PackageFileList
+GET /repos/issues/search	query.assigned:boolean query.before:string:date-time query.created:boolean query.labels:string query.limit:integer query.mentioned:boolean query.milestones:string query.owner:string query.page:integer query.priority_repo_id:integer:int64 query.q:string query.review_requested:boolean query.reviewed:boolean query.since:string:date-time query.sort:string query.state:string query.team:string query.type:string	200:IssueList
+POST /repos/migrate	body.body:MigrateRepoOptions	201:Repository
+GET /repos/search	query.archived:boolean query.exclusive:boolean query.includeDesc:boolean query.is_private:boolean query.limit:integer query.mode:string query.order:string query.page:integer query.priority_owner_id:integer:int64 query.private:boolean query.q:string query.sort:string query.starredBy:integer:int64 query.team_id:integer:int64 query.template:boolean query.topic:boolean query.uid:integer:int64	200:SearchResults
+DELETE /repos/{owner}/{repo}	path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}	path.owner:string! path.repo:string!	200:Repository
+PATCH /repos/{owner}/{repo}	body.body:EditRepoOption path.owner:string! path.repo:string!	200:Repository
+GET /repos/{owner}/{repo}/actions/artifacts	path.owner:string! path.repo:string! query.limit:integer query.name:string query.page:integer	200:ActionArtifactList
+DELETE /repos/{owner}/{repo}/actions/artifacts/{artifact_id}	path.artifact_id:integer:int64! path.owner:string! path.repo:string!	204:any
+GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}	path.artifact_id:integer:int64! path.owner:string! path.repo:string!	200:ActionArtifact
+GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}/zip	path.artifact_id:integer:int64! path.owner:string! path.repo:string!	200:any
+GET /repos/{owner}/{repo}/actions/jobs/{job_id}	path.job_id:integer:int64! path.owner:string! path.repo:string!	200:ActionRunJob
+GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs	path.job_id:integer:int64! path.owner:string! path.repo:string! query.attempt:integer:int64 query.format:string query.q:string query.qi:boolean query.step:integer	200:string 206:string
+POST /repos/{owner}/{repo}/actions/jobs/{job_id}/rerun	path.job_id:integer:int64! path.owner:string! path.repo:string!	204:any
+GET /repos/{owner}/{repo}/actions/runners	path.owner:string! path.repo:string! query.limit:integer query.page:integer query.visible:boolean	200:ActionRunnerList
+POST /repos/{owner}/{repo}/actions/runners	body.body:RegisterRunnerOptions path.owner:string! path.repo:string!	201:RegisterRunnerResponse
+GET /repos/{owner}/{repo}/actions/runners/jobs	path.owner:string! path.repo:string! query.labels:string	200:RunJobList
+GET /repos/{owner}/{repo}/actions/runners/registration-token	path.owner:string! path.repo:string!	200:RegistrationToken
+DELETE /repos/{owner}/{repo}/actions/runners/{runner_id}	path.owner:string! path.repo:string! path.runner_id:string!	204:any
+GET /repos/{owner}/{repo}/actions/runners/{runner_id}	path.owner:string! path.repo:string! path.runner_id:string!	200:ActionRunner
+GET /repos/{owner}/{repo}/actions/runs	path.owner:string! path.repo:string! query.event:[]string query.head_sha:string query.limit:integer query.page:integer query.ref:string query.run_number:integer:int64 query.status:[]string query.workflow_id:string	200:ActionRunList
+DELETE /repos/{owner}/{repo}/actions/runs/{run_id}	path.owner:string! path.repo:string! path.run_id:integer:int64!	204:any
+GET /repos/{owner}/{repo}/actions/runs/{run_id}	path.owner:string! path.repo:string! path.run_id:integer:int64!	200:ActionRun
+GET /repos/{owner}/{repo}/actions/runs/{run_id}/artifacts	path.owner:string! path.repo:string! path.run_id:integer:int64! query.limit:integer query.name:string query.page:integer	200:ActionArtifactList
+POST /repos/{owner}/{repo}/actions/runs/{run_id}/cancel	path.owner:string! path.repo:string! path.run_id:integer:int64!	204:any
+GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs	path.owner:string! path.repo:string! path.run_id:integer:int64!	200:ActionRunJobList
+GET /repos/{owner}/{repo}/actions/runs/{run_id}/logs	path.owner:string! path.repo:string! path.run_id:integer:int64!	200:string:binary
+POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun	path.owner:string! path.repo:string! path.run_id:integer:int64!	204:any
+GET /repos/{owner}/{repo}/actions/secrets	path.owner:string! path.repo:string! query.limit:integer query.page:integer	200:SecretList
+DELETE /repos/{owner}/{repo}/actions/secrets/{secretname}	path.owner:string! path.repo:string! path.secretname:string!	204:any
+PUT /repos/{owner}/{repo}/actions/secrets/{secretname}	body.body:CreateOrUpdateSecretOption path.owner:string! path.repo:string! path.secretname:string!	201:any 204:any
+GET /repos/{owner}/{repo}/actions/tasks	path.owner:string! path.repo:string! query.limit:integer query.page:integer query.status:[]string	200:TasksList
+GET /repos/{owner}/{repo}/actions/variables	path.owner:string! path.repo:string! query.limit:integer query.page:integer	200:VariableList
+DELETE /repos/{owner}/{repo}/actions/variables/{variablename}	path.owner:string! path.repo:string! path.variablename:string!	204:any
+GET /repos/{owner}/{repo}/actions/variables/{variablename}	path.owner:string! path.repo:string! path.variablename:string!	200:ActionVariable
+POST /repos/{owner}/{repo}/actions/variables/{variablename}	body.body:CreateVariableOption path.owner:string! path.repo:string! path.variablename:string!	201:any 204:any
+PUT /repos/{owner}/{repo}/actions/variables/{variablename}	body.body:UpdateVariableOption path.owner:string! path.repo:string! path.variablename:string!	201:any 204:any
+POST /repos/{owner}/{repo}/actions/workflows/{workflowfilename}/dispatches	body.body:DispatchWorkflowOption path.owner:string! path.repo:string! path.workflowfilename:string!	201:DispatchWorkflowRun 204:empty
+GET /repos/{owner}/{repo}/activities/feeds	path.owner:string! path.repo:string! query.date:string:date query.limit:integer query.page:integer	200:ActivityFeedsList
+GET /repos/{owner}/{repo}/archive/{archive}	path.archive:string! path.owner:string! path.repo:string!	200:any
+GET /repos/{owner}/{repo}/assignees	path.owner:string! path.repo:string!	200:UserList
+DELETE /repos/{owner}/{repo}/avatar	path.owner:string! path.repo:string!	204:empty
+POST /repos/{owner}/{repo}/avatar	body.body:UpdateRepoAvatarOption path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/branch_protections	path.owner:string! path.repo:string!	200:BranchProtectionList
+POST /repos/{owner}/{repo}/branch_protections	body.body:CreateBranchProtectionOption path.owner:string! path.repo:string!	201:BranchProtection
+DELETE /repos/{owner}/{repo}/branch_protections/{name}	path.name:string! path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/branch_protections/{name}	path.name:string! path.owner:string! path.repo:string!	200:BranchProtection
+PATCH /repos/{owner}/{repo}/branch_protections/{name}	body.body:EditBranchProtectionOption path.name:string! path.owner:string! path.repo:string!	200:BranchProtection
+GET /repos/{owner}/{repo}/branches	path.owner:string! path.repo:string! query.limit:integer query.page:integer	200:BranchList
+POST /repos/{owner}/{repo}/branches	body.body:CreateBranchRepoOption path.owner:string! path.repo:string!	201:Branch
+DELETE /repos/{owner}/{repo}/branches/{branch}	path.branch:string! path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/branches/{branch}	path.branch:string! path.owner:string! path.repo:string!	200:Branch
+PATCH /repos/{owner}/{repo}/branches/{branch}	body.body:UpdateBranchRepoOption path.branch:string! path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/collaborators	path.owner:string! path.repo:string! query.limit:integer query.page:integer	200:UserList
+DELETE /repos/{owner}/{repo}/collaborators/{collaborator}	path.collaborator:string! path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/collaborators/{collaborator}	path.collaborator:string! path.owner:string! path.repo:string!	204:empty
+PUT /repos/{owner}/{repo}/collaborators/{collaborator}	body.body:AddCollaboratorOption path.collaborator:string! path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/collaborators/{collaborator}/permission	path.collaborator:string! path.owner:string! path.repo:string!	200:RepoCollaboratorPermission
+GET /repos/{owner}/{repo}/commits	path.owner:string! path.repo:string! query.files:boolean query.limit:integer query.not:string query.page:integer query.path:string query.sha:string query.stat:boolean query.verification:boolean	200:CommitList
+GET /repos/{owner}/{repo}/commits/{ref}/status	path.owner:string! path.ref:string! path.repo:string! query.limit:integer query.page:integer	200:CombinedStatus
+GET /repos/{owner}/{repo}/commits/{ref}/statuses	path.owner:string! path.ref:string! path.repo:string! query.limit:integer query.page:integer query.sort:string query.state:string	200:CommitStatusList
+GET /repos/{owner}/{repo}/commits/{sha}/pull	path.owner:string! path.repo:string! path.sha:string!	200:PullRequest
+GET /repos/{owner}/{repo}/compare/{basehead}	path.basehead:string! path.owner:string! path.repo:string! query.files:boolean query.verification:boolean	200:Compare
+GET /repos/{owner}/{repo}/contents	path.owner:string! path.repo:string! query.ref:string	200:ContentsListResponse
+POST /repos/{owner}/{repo}/contents	body.body:ChangeFilesOptions! path.owner:string! path.repo:string!	201:FilesResponse
+DELETE /repos/{owner}/{repo}/contents/{filepath}	body.body:DeleteFileOptions! path.filepath:string! path.owner:string! path.repo:string!	200:FileDeleteResponse
+GET /repos/{owner}/{repo}/contents/{filepath}	path.filepath:string! path.owner:string! path.repo:string! query.ref:string	200:ContentsResponse
+POST /repos/{owner}/{repo}/contents/{filepath}	body.body:CreateFileOptions! path.filepath:string! path.owner:string! path.repo:string!	201:FileResponse
+PUT /repos/{owner}/{repo}/contents/{filepath}	body.body:UpdateFileOptions! path.filepath:string! path.owner:string! path.repo:string!	200:FileResponse
+POST /repos/{owner}/{repo}/convert	path.owner:string! path.repo:string!	200:Repository
+POST /repos/{owner}/{repo}/diffpatch	body.body:UpdateFileOptions! path.owner:string! path.repo:string!	200:FileResponse
+GET /repos/{owner}/{repo}/editorconfig/{filepath}	path.filepath:string! path.owner:string! path.repo:string! query.ref:string	200:map:string
+DELETE /repos/{owner}/{repo}/flags	path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/flags	path.owner:string! path.repo:string!	200:StringSlice
+PUT /repos/{owner}/{repo}/flags	body.body:ReplaceFlagsOption path.owner:string! path.repo:string!	204:empty
+DELETE /repos/{owner}/{repo}/flags/{flag}	path.flag:string! path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/flags/{flag}	path.flag:string! path.owner:string! path.repo:string!	204:empty
+PUT /repos/{owner}/{repo}/flags/{flag}	path.flag:string! path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/forks	path.owner:string! path.repo:string! query.limit:integer query.page:integer	200:RepositoryList
+POST /repos/{owner}/{repo}/forks	body.body:CreateForkOption path.owner:string! path.repo:string!	202:Repository
+GET /repos/{owner}/{repo}/git/blobs	path.owner:string! path.repo:string! query.shas:string!	200:GitBlobList
+GET /repos/{owner}/{repo}/git/blobs/{sha}	path.owner:string! path.repo:string! path.sha:string!	200:GitBlob
+GET /repos/{owner}/{repo}/git/commits/{sha}	path.owner:string! path.repo:string! path.sha:string! query.files:boolean query.stat:boolean query.verification:boolean	200:Commit
+GET /repos/{owner}/{repo}/git/commits/{sha}.{diffType}	path.diffType:string! path.owner:string! path.repo:string! path.sha:string!	200:string
+DELETE /repos/{owner}/{repo}/git/notes/{sha}	path.owner:string! path.repo:string! path.sha:string!	204:empty
+GET /repos/{owner}/{repo}/git/notes/{sha}	path.owner:string! path.repo:string! path.sha:string! query.files:boolean query.verification:boolean	200:Note
+POST /repos/{owner}/{repo}/git/notes/{sha}	body.body:NoteOptions path.owner:string! path.repo:string! path.sha:string!	200:Note
+GET /repos/{owner}/{repo}/git/refs	path.owner:string! path.repo:string!	200:ReferenceList
+GET /repos/{owner}/{repo}/git/refs/{ref}	path.owner:string! path.ref:string! path.repo:string!	200:ReferenceList
+GET /repos/{owner}/{repo}/git/tags/{sha}	path.owner:string! path.repo:string! path.sha:string!	200:AnnotatedTag
+GET /repos/{owner}/{repo}/git/trees/{sha}	path.owner:string! path.repo:string! path.sha:string! query.page:integer query.per_page:integer query.recursive:boolean	200:GitTreeResponse
+GET /repos/{owner}/{repo}/hooks	path.owner:string! path.repo:string! query.limit:integer query.page:integer	200:HookList
+POST /repos/{owner}/{repo}/hooks	body.body:CreateHookOption path.owner:string! path.repo:string!	201:Hook
+GET /repos/{owner}/{repo}/hooks/git	path.owner:string! path.repo:string!	200:GitHookList
+DELETE /repos/{owner}/{repo}/hooks/git/{id}	path.id:string! path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/hooks/git/{id}	path.id:string! path.owner:string! path.repo:string!	200:GitHook
+PATCH /repos/{owner}/{repo}/hooks/git/{id}	body.body:EditGitHookOption path.id:string! path.owner:string! path.repo:string!	200:GitHook
+DELETE /repos/{owner}/{repo}/hooks/{id}	path.id:integer:int64! path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/hooks/{id}	path.id:integer:int64! path.owner:string! path.repo:string!	200:Hook
+PATCH /repos/{owner}/{repo}/hooks/{id}	body.body:EditHookOption path.id:integer:int64! path.owner:string! path.repo:string!	200:Hook
+POST /repos/{owner}/{repo}/hooks/{id}/tests	path.id:integer:int64! path.owner:string! path.repo:string! query.ref:string	204:empty
+GET /repos/{owner}/{repo}/issue_config	path.owner:string! path.repo:string!	200:RepoIssueConfig
+GET /repos/{owner}/{repo}/issue_config/validate	path.owner:string! path.repo:string!	200:RepoIssueConfigValidation
+GET /repos/{owner}/{repo}/issue_templates	path.owner:string! path.repo:string!	200:IssueTemplates
+GET /repos/{owner}/{repo}/issues	path.owner:string! path.repo:string! query.assigned_by:string query.before:string:date-time query.created_by:string query.labels:string query.limit:integer query.mentioned_by:string query.milestones:string query.page:integer query.q:string query.since:string:date-time query.sort:string query.state:string query.type:string	200:IssueList
+POST /repos/{owner}/{repo}/issues	body.body:CreateIssueOption path.owner:string! path.repo:string!	201:Issue
+GET /repos/{owner}/{repo}/issues/comments	path.owner:string! path.repo:string! query.before:string:date-time query.limit:integer query.page:integer query.since:string:date-time	200:CommentList
+DELETE /repos/{owner}/{repo}/issues/comments/{id}	path.id:integer:int64! path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/issues/comments/{id}	path.id:integer:int64! path.owner:string! path.repo:string!	200:Comment 204:empty
+PATCH /repos/{owner}/{repo}/issues/comments/{id}	body.body:EditIssueCommentOption path.id:integer:int64! path.owner:string! path.repo:string!	200:Comment 204:empty
+GET /repos/{owner}/{repo}/issues/comments/{id}/assets	path.id:integer:int64! path.owner:string! path.repo:string!	200:AttachmentList
+POST /repos/{owner}/{repo}/issues/comments/{id}/assets	formData.attachment:file! path.id:integer:int64! path.owner:string! path.repo:string! query.name:string query.updated_at:string:date-time	201:Attachment
+DELETE /repos/{owner}/{repo}/issues/comments/{id}/assets/{attachment_id}	path.attachment_id:integer:int64! path.id:integer:int64! path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/issues/comments/{id}/assets/{attachment_id}	path.attachment_id:integer:int64! path.id:integer:int64! path.owner:string! path.repo:string!	200:Attachment
+PATCH /repos/{owner}/{repo}/issues/comments/{id}/assets/{attachment_id}	body.body:EditAttachmentOptions path.attachment_id:integer:int64! path.id:integer:int64! path.owner:string! path.repo:string!	201:Attachment
+DELETE /repos/{owner}/{repo}/issues/comments/{id}/reactions	body.content:EditReactionOption path.id:integer:int64! path.owner:string! path.repo:string!	200:empty
+GET /repos/{owner}/{repo}/issues/comments/{id}/reactions	path.id:integer:int64! path.owner:string! path.repo:string!	200:ReactionListWithoutPagination
+POST /repos/{owner}/{repo}/issues/comments/{id}/reactions	body.content:EditReactionOption path.id:integer:int64! path.owner:string! path.repo:string!	200:Reaction 201:Reaction
+GET /repos/{owner}/{repo}/issues/pinned	path.owner:string! path.repo:string!	200:IssueListWithoutPagination
+DELETE /repos/{owner}/{repo}/issues/{index}	path.index:integer:int64! path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/issues/{index}	path.index:integer:int64! path.owner:string! path.repo:string!	200:Issue
+PATCH /repos/{owner}/{repo}/issues/{index}	body.body:EditIssueOption path.index:integer:int64! path.owner:string! path.repo:string!	201:Issue
+GET /repos/{owner}/{repo}/issues/{index}/assets	path.index:integer:int64! path.owner:string! path.repo:string!	200:AttachmentList
+POST /repos/{owner}/{repo}/issues/{index}/assets	formData.attachment:file! path.index:integer:int64! path.owner:string! path.repo:string! query.name:string query.updated_at:string:date-time	201:Attachment
+DELETE /repos/{owner}/{repo}/issues/{index}/assets/{attachment_id}	path.attachment_id:integer:int64! path.index:integer:int64! path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/issues/{index}/assets/{attachment_id}	path.attachment_id:integer:int64! path.index:integer:int64! path.owner:string! path.repo:string!	200:Attachment
+PATCH /repos/{owner}/{repo}/issues/{index}/assets/{attachment_id}	body.body:EditAttachmentOptions path.attachment_id:integer:int64! path.index:integer:int64! path.owner:string! path.repo:string!	201:Attachment
+DELETE /repos/{owner}/{repo}/issues/{index}/blocks	body.body:IssueMeta path.index:integer:int64! path.owner:string! path.repo:string!	200:Issue
+GET /repos/{owner}/{repo}/issues/{index}/blocks	path.index:integer:int64! path.owner:string! path.repo:string! query.limit:integer query.page:integer	200:IssueListWithoutPagination
+POST /repos/{owner}/{repo}/issues/{index}/blocks	body.body:IssueMeta path.index:integer:int64! path.owner:string! path.repo:string!	201:Issue
+GET /repos/{owner}/{repo}/issues/{index}/comments	path.index:integer:int64! path.owner:string! path.repo:string! query.before:string:date-time query.since:string:date-time	200:CommentList
+POST /repos/{owner}/{repo}/issues/{index}/comments	body.body:CreateIssueCommentOption path.index:integer:int64! path.owner:string! path.repo:string!	201:Comment
+DELETE /repos/{owner}/{repo}/issues/{index}/comments/{id}	path.id:integer:int64! path.index:integer! path.owner:string! path.repo:string!	204:empty
+PATCH /repos/{owner}/{repo}/issues/{index}/comments/{id}	body.body:EditIssueCommentOption path.id:integer:int64! path.index:integer! path.owner:string! path.repo:string!	200:Comment 204:empty
+POST /repos/{owner}/{repo}/issues/{index}/deadline	body.body:EditDeadlineOption path.index:integer:int64! path.owner:string! path.repo:string!	201:IssueDeadline
+DELETE /repos/{owner}/{repo}/issues/{index}/dependencies	body.body:IssueMeta path.index:integer:int64! path.owner:string! path.repo:string!	200:Issue
+GET /repos/{owner}/{repo}/issues/{index}/dependencies	path.index:integer:int64! path.owner:string! path.repo:string! query.limit:integer query.page:integer	200:IssueListWithoutPagination
+POST /repos/{owner}/{repo}/issues/{index}/dependencies	body.body:IssueMeta path.index:integer:int64! path.owner:string! path.repo:string!	201:Issue
+DELETE /repos/{owner}/{repo}/issues/{index}/labels	body.body:DeleteLabelsOption path.index:integer:int64! path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/issues/{index}/labels	path.index:integer:int64! path.owner:string! path.repo:string!	200:LabelListWithoutPagination
+POST /repos/{owner}/{repo}/issues/{index}/labels	body.body:IssueLabelsOption path.index:integer:int64! path.owner:string! path.repo:string!	200:LabelListWithoutPagination
+PUT /repos/{owner}/{repo}/issues/{index}/labels	body.body:IssueLabelsOption path.index:integer:int64! path.owner:string! path.repo:string!	200:LabelListWithoutPagination
+DELETE /repos/{owner}/{repo}/issues/{index}/labels/{identifier}	body.body:DeleteLabelsOption path.identifier:string! path.index:integer:int64! path.owner:string! path.repo:string!	204:empty
+DELETE /repos/{owner}/{repo}/issues/{index}/lock	path.index:integer:int64! path.owner:string! path.repo:string!	204:empty
+PUT /repos/{owner}/{repo}/issues/{index}/lock	body.body:IssueLockOption path.index:integer:int64! path.owner:string! path.repo:string!	204:empty
+DELETE /repos/{owner}/{repo}/issues/{index}/pin	path.index:integer:int64! path.owner:string! path.repo:string!	204:empty
+POST /repos/{owner}/{repo}/issues/{index}/pin	path.index:integer:int64! path.owner:string! path.repo:string!	204:empty
+PATCH /repos/{owner}/{repo}/issues/{index}/pin/{position}	path.index:integer:int64! path.owner:string! path.position:integer:int64! path.repo:string!	204:empty
+DELETE /repos/{owner}/{repo}/issues/{index}/reactions	body.content:EditReactionOption path.index:integer:int64! path.owner:string! path.repo:string!	200:empty
+GET /repos/{owner}/{repo}/issues/{index}/reactions	path.index:integer:int64! path.owner:string! path.repo:string! query.limit:integer query.page:integer	200:ReactionList
+POST /repos/{owner}/{repo}/issues/{index}/reactions	body.content:EditReactionOption path.index:integer:int64! path.owner:string! path.repo:string!	200:Reaction 201:Reaction
+DELETE /repos/{owner}/{repo}/issues/{index}/stopwatch/delete	path.index:integer:int64! path.owner:string! path.repo:string!	204:empty
+POST /repos/{owner}/{repo}/issues/{index}/stopwatch/start	path.index:integer:int64! path.owner:string! path.repo:string!	201:empty
+POST /repos/{owner}/{repo}/issues/{index}/stopwatch/stop	path.index:integer:int64! path.owner:string! path.repo:string!	201:empty
+GET /repos/{owner}/{repo}/issues/{index}/subscriptions	path.index:integer:int64! path.owner:string! path.repo:string! query.limit:integer query.page:integer	200:UserList
+GET /repos/{owner}/{repo}/issues/{index}/subscriptions/check	path.index:integer:int64! path.owner:string! path.repo:string!	200:WatchInfo
+DELETE /repos/{owner}/{repo}/issues/{index}/subscriptions/{user}	path.index:integer:int64! path.owner:string! path.repo:string! path.user:string!	200:any 201:any
+PUT /repos/{owner}/{repo}/issues/{index}/subscriptions/{user}	path.index:integer:int64! path.owner:string! path.repo:string! path.user:string!	200:any 201:any
+GET /repos/{owner}/{repo}/issues/{index}/timeline	path.index:integer:int64! path.owner:string! path.repo:string! query.before:string:date-time query.limit:integer query.page:integer query.since:string:date-time	200:TimelineList
+DELETE /repos/{owner}/{repo}/issues/{index}/times	path.index:integer:int64! path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/issues/{index}/times	path.index:integer:int64! path.owner:string! path.repo:string! query.before:string:date-time query.limit:integer query.page:integer query.since:string:date-time query.user:string	200:TrackedTimeList
+POST /repos/{owner}/{repo}/issues/{index}/times	body.body:AddTimeOption path.index:integer:int64! path.owner:string! path.repo:string!	200:TrackedTime
+DELETE /repos/{owner}/{repo}/issues/{index}/times/{id}	path.id:integer:int64! path.index:integer:int64! path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/keys	path.owner:string! path.repo:string! query.fingerprint:string query.key_id:integer query.limit:integer query.page:integer	200:DeployKeyList
+POST /repos/{owner}/{repo}/keys	body.body:CreateKeyOption path.owner:string! path.repo:string!	201:DeployKey
+DELETE /repos/{owner}/{repo}/keys/{id}	path.id:integer:int64! path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/keys/{id}	path.id:integer:int64! path.owner:string! path.repo:string!	200:DeployKey
+GET /repos/{owner}/{repo}/labels	path.owner:string! path.repo:string! query.limit:integer query.page:integer query.sort:string	200:LabelList
+POST /repos/{owner}/{repo}/labels	body.body:CreateLabelOption path.owner:string! path.repo:string!	201:Label
+DELETE /repos/{owner}/{repo}/labels/{id}	path.id:integer:int64! path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/labels/{id}	path.id:integer:int64! path.owner:string! path.repo:string!	200:Label
+PATCH /repos/{owner}/{repo}/labels/{id}	body.body:EditLabelOption path.id:integer:int64! path.owner:string! path.repo:string!	200:Label
+GET /repos/{owner}/{repo}/languages	path.owner:string! path.repo:string!	200:LanguageStatistics
+GET /repos/{owner}/{repo}/media/{filepath}	path.filepath:string! path.owner:string! path.repo:string! query.ref:string	200:file
+GET /repos/{owner}/{repo}/milestones	path.owner:string! path.repo:string! query.limit:integer query.name:string query.page:integer query.state:string	200:MilestoneList
+POST /repos/{owner}/{repo}/milestones	body.body:CreateMilestoneOption path.owner:string! path.repo:string!	201:Milestone
+DELETE /repos/{owner}/{repo}/milestones/{id}	path.id:integer:int64! path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/milestones/{id}	path.id:integer:int64! path.owner:string! path.repo:string!	200:Milestone
+PATCH /repos/{owner}/{repo}/milestones/{id}	body.body:EditMilestoneOption path.id:integer:int64! path.owner:string! path.repo:string!	200:Milestone
+POST /repos/{owner}/{repo}/mirror-sync	path.owner:string! path.repo:string!	200:empty
+GET /repos/{owner}/{repo}/new_pin_allowed	path.owner:string! path.repo:string!	200:RepoNewIssuePinsAllowed
+GET /repos/{owner}/{repo}/notifications	path.owner:string! path.repo:string! query.all:boolean query.before:string:date-time query.limit:integer query.page:integer query.since:string:date-time query.status-types:[]string query.subject-type:[]string	200:NotificationThreadList
+PUT /repos/{owner}/{repo}/notifications	path.owner:string! path.repo:string! query.all:boolean query.last_read_at:string:date-time query.status-types:[]string query.to-status:string	205:NotificationThreadListWithoutPagination
+GET /repos/{owner}/{repo}/pulls	path.owner:string! path.repo:string! query.base:string query.head:string query.labels:[]integer:int64 query.limit:integer query.milestone:integer:int64 query.page:integer query.poster:string query.sort:string query.state:string	200:PullRequestList
+POST /repos/{owner}/{repo}/pulls	body.body:CreatePullRequestOption path.owner:string! path.repo:string!	201:PullRequest
+GET /repos/{owner}/{repo}/pulls/pinned	path.owner:string! path.repo:string!	200:PullRequestList
+GET /repos/{owner}/{repo}/pulls/{base}/{head}	path.base:string! path.head:string! path.owner:string! path.repo:string!	200:PullRequest
+GET /repos/{owner}/{repo}/pulls/{index}	path.index:integer:int64! path.owner:string! path.repo:string!	200:PullRequest
+PATCH /repos/{owner}/{repo}/pulls/{index}	body.body:EditPullRequestOption path.index:integer:int64! path.owner:string! path.repo:string!	201:PullRequest
+GET /repos/{owner}/{repo}/pulls/{index}.{diffType}	path.diffType:string! path.index:integer:int64! path.owner:string! path.repo:string! query.binary:boolean	200:string
+GET /repos/{owner}/{repo}/pulls/{index}/commits	path.index:integer:int64! path.owner:string! path.repo:string! query.files:boolean query.limit:integer query.page:integer query.verification:boolean	200:CommitList
+GET /repos/{owner}/{repo}/pulls/{index}/files	path.index:integer:int64! path.owner:string! path.repo:string! query.limit:integer query.page:integer query.skip-to:string query.whitespace:string	200:ChangedFileListWithPagination
+DELETE /repos/{owner}/{repo}/pulls/{index}/merge	path.index:integer:int64! path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/pulls/{index}/merge	path.index:integer:int64! path.owner:string! path.repo:string!	204:any
+POST /repos/{owner}/{repo}/pulls/{index}/merge	body.body:MergePullRequestOption path.index:integer:int64! path.owner:string! path.repo:string!	200:empty
+DELETE /repos/{owner}/{repo}/pulls/{index}/requested_reviewers	body.body:PullReviewRequestOptions! path.index:integer:int64! path.owner:string! path.repo:string!	204:empty
+POST /repos/{owner}/{repo}/pulls/{index}/requested_reviewers	body.body:PullReviewRequestOptions! path.index:integer:int64! path.owner:string! path.repo:string!	201:PullReviewListWithoutPagination
+GET /repos/{owner}/{repo}/pulls/{index}/reviews	path.index:integer:int64! path.owner:string! path.repo:string! query.limit:integer query.page:integer	200:PullReviewList
+POST /repos/{owner}/{repo}/pulls/{index}/reviews	body.body:CreatePullReviewOptions! path.index:integer:int64! path.owner:string! path.repo:string!	200:PullReview
+DELETE /repos/{owner}/{repo}/pulls/{index}/reviews/{id}	path.id:integer:int64! path.index:integer:int64! path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/pulls/{index}/reviews/{id}	path.id:integer:int64! path.index:integer:int64! path.owner:string! path.repo:string!	200:PullReview
+POST /repos/{owner}/{repo}/pulls/{index}/reviews/{id}	body.body:SubmitPullReviewOptions! path.id:integer:int64! path.index:integer:int64! path.owner:string! path.repo:string!	200:PullReview
+GET /repos/{owner}/{repo}/pulls/{index}/reviews/{id}/comments	path.id:integer:int64! path.index:integer:int64! path.owner:string! path.repo:string!	200:PullReviewCommentList
+POST /repos/{owner}/{repo}/pulls/{index}/reviews/{id}/comments	body.body:CreatePullReviewCommentOptions! path.id:integer:int64! path.index:integer:int64! path.owner:string! path.repo:string!	200:PullReviewComment
+DELETE /repos/{owner}/{repo}/pulls/{index}/reviews/{id}/comments/{comment}	path.comment:integer:int64! path.id:integer:int64! path.index:integer:int64! path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/pulls/{index}/reviews/{id}/comments/{comment}	path.comment:integer:int64! path.id:integer:int64! path.index:integer:int64! path.owner:string! path.repo:string!	200:PullReviewComment
+POST /repos/{owner}/{repo}/pulls/{index}/reviews/{id}/dismissals	body.body:DismissPullReviewOptions! path.id:integer:int64! path.index:integer:int64! path.owner:string! path.repo:string!	200:PullReview
+POST /repos/{owner}/{repo}/pulls/{index}/reviews/{id}/undismissals	path.id:integer:int64! path.index:integer:int64! path.owner:string! path.repo:string!	200:PullReview
+POST /repos/{owner}/{repo}/pulls/{index}/update	path.index:integer:int64! path.owner:string! path.repo:string! query.style:string	200:empty
+GET /repos/{owner}/{repo}/push_mirrors	path.owner:string! path.repo:string! query.limit:integer query.page:integer	200:PushMirrorList
+POST /repos/{owner}/{repo}/push_mirrors	body.body:CreatePushMirrorOption path.owner:string! path.repo:string!	200:PushMirror
+POST /repos/{owner}/{repo}/push_mirrors-sync	path.owner:string! path.repo:string!	200:empty
+DELETE /repos/{owner}/{repo}/push_mirrors/{name}	path.name:string! path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/push_mirrors/{name}	path.name:string! path.owner:string! path.repo:string!	200:PushMirror
+GET /repos/{owner}/{repo}/raw/{filepath}	path.filepath:string! path.owner:string! path.repo:string! query.ref:string	200:file
+GET /repos/{owner}/{repo}/releases	path.owner:string! path.repo:string! query.draft:boolean query.limit:integer query.page:integer query.pre-release:boolean query.q:string	200:ReleaseList
+POST /repos/{owner}/{repo}/releases	body.body:CreateReleaseOption path.owner:string! path.repo:string!	201:Release
+GET /repos/{owner}/{repo}/releases/latest	path.owner:string! path.repo:string!	200:Release
+DELETE /repos/{owner}/{repo}/releases/tags/{tag}	path.owner:string! path.repo:string! path.tag:string!	204:empty
+GET /repos/{owner}/{repo}/releases/tags/{tag}	path.owner:string! path.repo:string! path.tag:string!	200:Release
+DELETE /repos/{owner}/{repo}/releases/{id}	path.id:integer:int64! path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/releases/{id}	path.id:integer:int64! path.owner:string! path.repo:string!	200:Release
+PATCH /repos/{owner}/{repo}/releases/{id}	body.body:EditReleaseOption path.id:integer:int64! path.owner:string! path.repo:string!	200:Release
+GET /repos/{owner}/{repo}/releases/{id}/assets	path.id:integer:int64! path.owner:string! path.repo:string!	200:AttachmentList
+POST /repos/{owner}/{repo}/releases/{id}/assets	formData.attachment:file formData.external_url:string path.id:integer:int64! path.owner:string! path.repo:string! query.name:string	201:Attachment
+DELETE /repos/{owner}/{repo}/releases/{id}/assets/{attachment_id}	path.attachment_id:integer:int64! path.id:integer:int64! path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/releases/{id}/assets/{attachment_id}	path.attachment_id:integer:int64! path.id:integer:int64! path.owner:string! path.repo:string!	200:Attachment
+PATCH /repos/{owner}/{repo}/releases/{id}/assets/{attachment_id}	body.body:EditAttachmentOptions path.attachment_id:integer:int64! path.id:integer:int64! path.owner:string! path.repo:string!	201:Attachment
+GET /repos/{owner}/{repo}/reviewers	path.owner:string! path.repo:string!	200:UserList
+GET /repos/{owner}/{repo}/signing-key.gpg	path.owner:string! path.repo:string!	200:string
+GET /repos/{owner}/{repo}/stargazers	path.owner:string! path.repo:string! query.limit:integer query.page:integer	200:UserList
+GET /repos/{owner}/{repo}/statuses/{sha}	path.owner:string! path.repo:string! path.sha:string! query.limit:integer query.page:integer query.sort:string query.state:string	200:CommitStatusList
+POST /repos/{owner}/{repo}/statuses/{sha}	body.body:CreateStatusOption path.owner:string! path.repo:string! path.sha:string!	201:CommitStatus
+GET /repos/{owner}/{repo}/subscribers	path.owner:string! path.repo:string! query.limit:integer query.page:integer	200:UserList
+DELETE /repos/{owner}/{repo}/subscription	path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/subscription	path.owner:string! path.repo:string!	200:WatchInfo
+PUT /repos/{owner}/{repo}/subscription	path.owner:string! path.repo:string!	200:WatchInfo
+GET /repos/{owner}/{repo}/sync_fork	path.owner:string! path.repo:string!	200:SyncForkInfo
+POST /repos/{owner}/{repo}/sync_fork	path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/sync_fork/{branch}	path.branch:string! path.owner:string! path.repo:string!	200:SyncForkInfo
+POST /repos/{owner}/{repo}/sync_fork/{branch}	path.branch:string! path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/tag_protections	path.owner:string! path.repo:string!	200:TagProtectionList
+POST /repos/{owner}/{repo}/tag_protections	body.body:CreateTagProtectionOption path.owner:string! path.repo:string!	201:TagProtection
+DELETE /repos/{owner}/{repo}/tag_protections/{id}	path.id:integer:int64! path.owner:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/tag_protections/{id}	path.id:integer:int64! path.owner:string! path.repo:string!	200:TagProtection
+PATCH /repos/{owner}/{repo}/tag_protections/{id}	body.body:EditTagProtectionOption path.id:integer:int64! path.owner:string! path.repo:string!	200:TagProtection
+GET /repos/{owner}/{repo}/tags	path.owner:string! path.repo:string! query.limit:integer query.page:integer	200:TagList
+POST /repos/{owner}/{repo}/tags	body.body:CreateTagOption path.owner:string! path.repo:string!	201:Tag
+DELETE /repos/{owner}/{repo}/tags/{tag}	path.owner:string! path.repo:string! path.tag:string!	204:empty
+GET /repos/{owner}/{repo}/tags/{tag}	path.owner:string! path.repo:string! path.tag:string!	200:Tag
+GET /repos/{owner}/{repo}/teams	path.owner:string! path.repo:string!	200:TeamListWithoutPagination
+DELETE /repos/{owner}/{repo}/teams/{team}	path.owner:string! path.repo:string! path.team:string!	204:empty
+GET /repos/{owner}/{repo}/teams/{team}	path.owner:string! path.repo:string! path.team:string!	200:Team
+PUT /repos/{owner}/{repo}/teams/{team}	path.owner:string! path.repo:string! path.team:string!	204:empty
+GET /repos/{owner}/{repo}/times	path.owner:string! path.repo:string! query.before:string:date-time query.limit:integer query.page:integer query.since:string:date-time query.user:string	200:TrackedTimeList
+GET /repos/{owner}/{repo}/times/{user}	path.owner:string! path.repo:string! path.user:string!	200:TrackedTimeListWithoutPagination
+GET /repos/{owner}/{repo}/topics	path.owner:string! path.repo:string! query.limit:integer query.page:integer	200:TopicNames
+PUT /repos/{owner}/{repo}/topics	body.body:RepoTopicOptions path.owner:string! path.repo:string!	204:empty
+DELETE /repos/{owner}/{repo}/topics/{topic}	path.owner:string! path.repo:string! path.topic:string!	204:empty
+PUT /repos/{owner}/{repo}/topics/{topic}	path.owner:string! path.repo:string! path.topic:string!	204:empty
+POST /repos/{owner}/{repo}/transfer	body.body:TransferRepoOption! path.owner:string! path.repo:string!	202:Repository
+POST /repos/{owner}/{repo}/transfer/accept	path.owner:string! path.repo:string!	202:Repository
+POST /repos/{owner}/{repo}/transfer/reject	path.owner:string! path.repo:string!	200:Repository
+POST /repos/{owner}/{repo}/wiki/new	body.body:CreateWikiPageOptions path.owner:string! path.repo:string!	201:WikiPage
+DELETE /repos/{owner}/{repo}/wiki/page/{pageName}	path.owner:string! path.pageName:string! path.repo:string!	204:empty
+GET /repos/{owner}/{repo}/wiki/page/{pageName}	path.owner:string! path.pageName:string! path.repo:string!	200:WikiPage
+PATCH /repos/{owner}/{repo}/wiki/page/{pageName}	body.body:CreateWikiPageOptions path.owner:string! path.pageName:string! path.repo:string!	200:WikiPage
+GET /repos/{owner}/{repo}/wiki/pages	path.owner:string! path.repo:string! query.limit:integer query.page:integer	200:WikiPageList
+GET /repos/{owner}/{repo}/wiki/revisions/{pageName}	path.owner:string! path.pageName:string! path.repo:string! query.page:integer	200:WikiCommitList
+POST /repos/{template_owner}/{template_repo}/generate	body.body:GenerateRepoOption path.template_owner:string! path.template_repo:string!	201:Repository
+GET /repositories/{id}	path.id:integer:int64!	200:Repository
+GET /settings/api		200:GeneralAPISettings
+GET /settings/attachment		200:GeneralAttachmentSettings
+GET /settings/repository		200:GeneralRepoSettings
+GET /settings/ui		200:GeneralUISettings
+GET /signing-key.gpg		200:string
+GET /signing-key.ssh		200:string
+DELETE /teams/{id}	path.id:integer:int64!	204:any
+GET /teams/{id}	path.id:integer:int64!	200:Team
+PATCH /teams/{id}	body.body:EditTeamOption path.id:integer:int64!	200:Team
+GET /teams/{id}/activities/feeds	path.id:integer:int64! query.date:string:date query.limit:integer query.page:integer	200:ActivityFeedsList
+GET /teams/{id}/members	path.id:integer:int64! query.limit:integer query.page:integer	200:UserList
+DELETE /teams/{id}/members/{username}	path.id:integer:int64! path.username:string!	204:empty
+GET /teams/{id}/members/{username}	path.id:integer:int64! path.username:string!	200:User
+PUT /teams/{id}/members/{username}	path.id:integer:int64! path.username:string!	204:empty
+GET /teams/{id}/repos	path.id:integer:int64! query.limit:integer query.page:integer	200:RepositoryList
+DELETE /teams/{id}/repos/{org}/{repo}	path.id:integer:int64! path.org:string! path.repo:string!	204:empty
+GET /teams/{id}/repos/{org}/{repo}	path.id:integer:int64! path.org:string! path.repo:string!	200:Repository
+PUT /teams/{id}/repos/{org}/{repo}	path.id:integer:int64! path.org:string! path.repo:string!	204:empty
+GET /topics/search	query.limit:integer query.page:integer query.q:string!	200:object
+GET /user		200:User
+GET /user/actions/runners	query.limit:integer query.page:integer query.visible:boolean	200:ActionRunnerList
+POST /user/actions/runners	body.body:RegisterRunnerOptions	201:RegisterRunnerResponse
+GET /user/actions/runners/jobs	query.labels:string	200:RunJobList
+GET /user/actions/runners/registration-token		200:RegistrationToken
+DELETE /user/actions/runners/{runner_id}	path.runner_id:string!	204:any
+GET /user/actions/runners/{runner_id}	path.runner_id:string!	200:ActionRunner
+GET /user/actions/secrets	query.limit:integer query.page:integer	200:SecretList
+DELETE /user/actions/secrets/{secretname}	path.secretname:string!	204:any
+PUT /user/actions/secrets/{secretname}	body.body:CreateOrUpdateSecretOption path.secretname:string!	201:any 204:any
+GET /user/actions/variables	query.limit:integer query.page:integer	200:VariableList
+DELETE /user/actions/variables/{variablename}	path.variablename:string!	201:any 204:any
+GET /user/actions/variables/{variablename}	path.variablename:string!	200:ActionVariable
+POST /user/actions/variables/{variablename}	body.body:CreateVariableOption path.variablename:string!	201:any 204:any
+PUT /user/actions/variables/{variablename}	body.body:UpdateVariableOption path.variablename:string!	201:any 204:any
+POST /user/activitypub/follow	body.body:APRemoteFollowOption	204:empty
+GET /user/applications/oauth2	query.limit:integer query.page:integer	200:OAuth2ApplicationList
+POST /user/applications/oauth2	body.body:CreateOAuth2ApplicationOptions!	201:OAuth2Application
+DELETE /user/applications/oauth2/{id}	path.id:integer:int64!	204:empty
+GET /user/applications/oauth2/{id}	path.id:integer:int64!	200:OAuth2Application
+PATCH /user/applications/oauth2/{id}	body.body:CreateOAuth2ApplicationOptions! path.id:integer:int64!	200:OAuth2Application
+DELETE /user/avatar		204:empty
+POST /user/avatar	body.body:UpdateUserAvatarOption	204:empty
+PUT /user/block/{username}	path.username:string!	204:empty
+DELETE /user/emails	body.body:DeleteEmailOption	204:empty
+GET /user/emails		200:EmailList
+POST /user/emails	body.body:CreateEmailOption	201:EmailList
+GET /user/followers	query.limit:integer query.page:integer	200:UserList
+GET /user/following	query.limit:integer query.page:integer	200:UserList
+DELETE /user/following/{username}	path.username:string!	204:empty
+GET /user/following/{username}	path.username:string!	204:empty
+PUT /user/following/{username}	path.username:string!	204:empty
+GET /user/gpg_key_token		200:string
+POST /user/gpg_key_verify	body.body:VerifyGPGKeyOption	201:GPGKey
+GET /user/gpg_keys	query.limit:integer query.page:integer	200:GPGKeyList
+POST /user/gpg_keys	body.Form:CreateGPGKeyOption	201:GPGKey
+DELETE /user/gpg_keys/{id}	path.id:integer:int64!	204:empty
+GET /user/gpg_keys/{id}	path.id:integer:int64!	200:GPGKey
+GET /user/hooks	query.limit:integer query.page:integer	200:HookListWithoutPagination
+POST /user/hooks	body.body:CreateHookOption!	201:Hook
+DELETE /user/hooks/{id}	path.id:integer:int64!	204:empty
+GET /user/hooks/{id}	path.id:integer:int64!	200:Hook
+PATCH /user/hooks/{id}	body.body:EditHookOption path.id:integer:int64!	200:Hook
+GET /user/keys	query.fingerprint:string query.limit:integer query.page:integer	200:PublicKeyList
+POST /user/keys	body.body:CreateKeyOption	201:PublicKey
+DELETE /user/keys/{id}	path.id:integer:int64!	204:empty
+GET /user/keys/{id}	path.id:integer:int64!	200:PublicKey
+GET /user/list_blocked	query.limit:integer query.page:integer	200:BlockedUserList
+GET /user/orgs	query.limit:integer query.page:integer	200:OrganizationListWithoutPagination
+GET /user/quota		200:QuotaInfo
+GET /user/quota/artifacts	query.limit:integer query.page:integer	200:QuotaUsedArtifactList
+GET /user/quota/attachments	query.limit:integer query.page:integer	200:QuotaUsedAttachmentList
+GET /user/quota/check	query.subject:string!	200:boolean
+GET /user/quota/packages	query.limit:integer query.page:integer	200:QuotaUsedPackageList
+GET /user/repos	query.limit:integer query.order_by:string query.page:integer	200:RepositoryList
+POST /user/repos	body.body:CreateRepoOption	201:Repository
+GET /user/settings		200:UserSettings
+PATCH /user/settings	body.body:UserSettingsOptions	200:UserSettings
+GET /user/starred	query.limit:integer query.page:integer	200:RepositoryList
+DELETE /user/starred/{owner}/{repo}	path.owner:string! path.repo:string!	204:empty
+GET /user/starred/{owner}/{repo}	path.owner:string! path.repo:string!	204:empty
+PUT /user/starred/{owner}/{repo}	path.owner:string! path.repo:string!	204:empty
+GET /user/stopwatches	query.limit:integer query.page:integer	200:StopWatchList
+GET /user/subscriptions	query.limit:integer query.page:integer	200:RepositoryList
+GET /user/teams	query.limit:integer query.page:integer	200:TeamList
+GET /user/times	query.before:string:date-time query.limit:integer query.page:integer query.since:string:date-time	200:TrackedTimeList
+PUT /user/unblock/{username}	path.username:string!	204:empty
+GET /users/search	query.limit:integer query.page:integer query.q:string query.sort:string query.uid:integer:int64	200:object
+GET /users/{username}	path.username:string!	200:User
+GET /users/{username}/activities/feeds	path.username:string! query.date:string:date query.limit:integer query.only-performed-by:boolean query.page:integer	200:ActivityFeedsList
+GET /users/{username}/followers	path.username:string! query.limit:integer query.page:integer	200:UserList
+GET /users/{username}/following	path.username:string! query.limit:integer query.page:integer	200:UserList
+GET /users/{username}/following/{target}	path.target:string! path.username:string!	204:empty
+GET /users/{username}/gpg_keys	path.username:string! query.limit:integer query.page:integer	200:GPGKeyList
+GET /users/{username}/heatmap	path.username:string!	200:UserHeatmapData
+GET /users/{username}/keys	path.username:string! query.fingerprint:string query.limit:integer query.page:integer	200:PublicKeyList
+GET /users/{username}/orgs	path.username:string! query.limit:integer query.page:integer	200:OrganizationListWithoutPagination
+GET /users/{username}/orgs/{org}/permissions	path.org:string! path.username:string!	200:OrganizationPermissions
+GET /users/{username}/repos	path.username:string! query.limit:integer query.page:integer	200:RepositoryList
+GET /users/{username}/starred	path.username:string! query.limit:integer query.page:integer	200:RepositoryList
+GET /users/{username}/subscriptions	path.username:string! query.limit:integer query.page:integer	200:RepositoryList
+GET /users/{username}/tokens	path.username:string! query.limit:integer query.page:integer	200:AccessTokenList
+POST /users/{username}/tokens	body.body:CreateAccessTokenOption path.username:string!	201:AccessToken
+DELETE /users/{username}/tokens/{token}	path.token:string! path.username:string!	204:empty
+GET /version		200:ServerVersion
+model APIError	message:string url:string
+model APIForbiddenError	message:string url:string
+model APIInternalServerError	message:string url:string
+model APIInvalidTopicsError	invalidTopics:[]string message:string
+model APINotFound	errors:[]string message:string url:string
+model APIRepoArchivedError	message:string url:string
+model APIUnauthorizedError	message:string url:string
+model APIValidationError	message:string url:string
+model APRemoteFollowOption	target:string
+model AccessToken	created_at:string:date-time id:integer:int64 name:string repositories:[]RepositoryMeta scopes:[]string sha1:string token_last_eight:string
+model ActionArtifact	archive_download_url:string created_at:string:date-time expired:boolean expires_at:string:date-time id:integer:int64 name:string run_id:integer:int64 size_in_bytes:integer:int64 updated_at:string:date-time
+model ActionRun	ScheduleID:integer:int64 approved_by:integer:int64 commit_sha:string created:string:date-time duration:Duration event:string event_payload:string html_url:string id:integer:int64 index_in_repo:integer:int64 is_fork_pull_request:boolean is_ref_deleted:boolean need_approval:boolean prettyref:string repository:Repository started:string:date-time status:string stopped:string:date-time title:string trigger_event:string trigger_user:User updated:string:date-time workflow_id:string
+model ActionRunJob	attempt:integer:int64 handle:string html_url:string id:integer:int64 name:string needs:[]string owner_id:integer:int64 repo_id:integer:int64 run_id:integer:int64 runs_on:[]string status:string steps:[]ActionRunJobStep task_id:integer:int64
+model ActionRunJobStep	name:string number:integer:int64 started:string:date-time status:string stopped:string:date-time
+model ActionRunner	description:string ephemeral:boolean id:integer:int64 labels:[]string name:string owner_id:integer:int64 repo_id:integer:int64 status:string uuid:string version:string
+model ActionTask	created_at:string:date-time display_title:string event:string head_branch:string head_sha:string id:integer:int64 name:string run_number:integer:int64 run_started_at:string:date-time status:string updated_at:string:date-time url:string workflow_id:string
+model ActionTaskResponse	total_count:integer:int64 workflow_runs:[]ActionTask
+model ActionVariable	data:string name:string owner_id:integer:int64 repo_id:integer:int64
+model Activity	act_user:User act_user_id:integer:int64 comment:Comment comment_id:integer:int64 content:string created:string:date-time id:integer:int64 is_private:boolean op_type:string ref_name:string repo:Repository repo_id:integer:int64 user_id:integer:int64
+model ActivityPub	@context:string
+model AddCollaboratorOption	permission:string
+model AddTimeOption	created:string:date-time time:integer:int64! user_name:string
+model AnnotatedTag	archive_download_count:TagArchiveDownloadCount message:string object:AnnotatedTagObject sha:string tag:string tagger:CommitUser url:string verification:PayloadCommitVerification
+model AnnotatedTagObject	sha:string type:string url:string
+model Attachment	browser_download_url:string created_at:string:date-time download_count:integer:int64 id:integer:int64 name:string size:integer:int64 type:string uuid:string
+model BlockedUser	block_id:integer:int64 created_at:string:date-time
+model Branch	commit:PayloadCommit effective_branch_protection_name:string enable_status_check:boolean name:string protected:boolean required_approvals:integer:int64 status_check_contexts:[]string user_can_merge:boolean user_can_push:boolean
+model BranchProtection	apply_to_admins:boolean approvals_whitelist_teams:[]string approvals_whitelist_username:[]string block_on_official_review_requests:boolean block_on_outdated_branch:boolean block_on_rejected_reviews:boolean branch_name:string created_at:string:date-time dismiss_stale_approvals:boolean enable_approvals_whitelist:boolean enable_merge_whitelist:boolean enable_push:boolean enable_push_whitelist:boolean enable_status_check:boolean ignore_stale_approvals:boolean merge_whitelist_teams:[]string merge_whitelist_usernames:[]string protected_file_patterns:string push_whitelist_deploy_keys:boolean push_whitelist_teams:[]string push_whitelist_usernames:[]string require_signed_commits:boolean required_approvals:integer:int64 rule_name:string status_check_contexts:[]string unprotected_file_patterns:string updated_at:string:date-time
+model ChangeFileOperation	content:string from_path:string operation:string! path:string! sha:string
+model ChangeFilesOptions	author:Identity branch:string committer:Identity dates:CommitDateOptions files:[]ChangeFileOperation! force_overwrite_new_branch:boolean message:string new_branch:string signoff:boolean
+model ChangedFile	additions:integer:int64 changes:integer:int64 contents_url:string deletions:integer:int64 filename:string html_url:string previous_filename:string raw_url:string status:string
+model CombinedStatus	commit_url:string repository:Repository sha:string state:CommitStatusState statuses:[]CommitStatus total_count:integer:int64 url:string
+model Comment	assets:[]Attachment body:string created_at:string:date-time html_url:string id:integer:int64 issue_url:string original_author:string original_author_id:integer:int64 pull_request_url:string updated_at:string:date-time user:User
+model Commit	author:User commit:RepoCommit committer:User created:string:date-time files:[]CommitAffectedFiles html_url:string parents:[]CommitMeta sha:string stats:CommitStats url:string
+model CommitAffectedFiles	filename:string status:string
+model CommitDateOptions	author:string:date-time committer:string:date-time
+model CommitMeta	created:string:date-time sha:string url:string
+model CommitStats	additions:integer:int64 deletions:integer:int64 total:integer:int64
+model CommitStatus	context:string created_at:string:date-time creator:User description:string id:integer:int64 status:CommitStatusState target_url:string updated_at:string:date-time url:string
+model CommitStatusState	string
+model CommitUser	date:string email:string:email name:string
+model Compare	commits:[]Commit files:[]CommitAffectedFiles total_commits:integer:int64
+model ContentsResponse	_links:FileLinksResponse content:string download_url:string encoding:string git_url:string html_url:string last_commit_sha:string last_commit_when:string:date-time name:string path:string sha:string size:integer:int64 submodule_git_url:string target:string type:string url:string
+model CreateAccessTokenOption	name:string! repositories:[]RepoTargetOption scopes:[]string
+model CreateBranchProtectionOption	apply_to_admins:boolean approvals_whitelist_teams:[]string approvals_whitelist_username:[]string block_on_official_review_requests:boolean block_on_outdated_branch:boolean block_on_rejected_reviews:boolean branch_name:string dismiss_stale_approvals:boolean enable_approvals_whitelist:boolean enable_merge_whitelist:boolean enable_push:boolean enable_push_whitelist:boolean enable_status_check:boolean ignore_stale_approvals:boolean merge_whitelist_teams:[]string merge_whitelist_usernames:[]string protected_file_patterns:string push_whitelist_deploy_keys:boolean push_whitelist_teams:[]string push_whitelist_usernames:[]string require_signed_commits:boolean required_approvals:integer:int64 rule_name:string status_check_contexts:[]string unprotected_file_patterns:string
+model CreateBranchRepoOption	new_branch_name:string! old_branch_name:string old_ref_name:string
+model CreateEmailOption	emails:[]string
+model CreateFileOptions	author:Identity branch:string committer:Identity content:string! dates:CommitDateOptions force_overwrite_new_branch:boolean message:string new_branch:string signoff:boolean
+model CreateForkOption	name:string organization:string
+model CreateGPGKeyOption	armored_public_key:string! armored_signature:string
+model CreateHookOption	active:boolean authorization_header:string branch_filter:string config:CreateHookOptionConfig! events:[]string type:string!
+model CreateHookOptionConfig	map:string
+model CreateIssueCommentOption	body:string! updated_at:string:date-time
+model CreateIssueOption	assignee:string assignees:[]string body:string closed:boolean due_date:string:date-time labels:[]integer:int64 milestone:integer:int64 ref:string title:string!
+model CreateKeyOption	key:string! read_only:boolean title:string!
+model CreateLabelOption	color:string! description:string exclusive:boolean is_archived:boolean name:string!
+model CreateMilestoneOption	description:string due_on:string:date-time state:string title:string
+model CreateOAuth2ApplicationOptions	confidential_client:boolean name:string redirect_uris:[]string
+model CreateOrUpdateSecretOption	data:string!
+model CreateOrgOption	description:string email:string full_name:string location:string repo_admin_change_team_access:boolean username:string! visibility:string website:string
+model CreatePullRequestOption	assignee:string assignees:[]string base:string body:string due_date:string:date-time head:string labels:[]integer:int64 milestone:integer:int64 title:string
+model CreatePullReviewComment	body:string extra_lines_count:integer:int64 new_position:integer:int64 old_position:integer:int64 path:string
+model CreatePullReviewCommentOptions	CreatePullReviewComment
+model CreatePullReviewOptions	body:string comments:[]CreatePullReviewComment commit_id:string event:ReviewStateType
+model CreatePushMirrorOption	branch_filter:string interval:string remote_address:string remote_password:string remote_username:string sync_on_commit:boolean use_ssh:boolean
+model CreateQuotaGroupOptions	name:string rules:[]CreateQuotaRuleOptions
+model CreateQuotaRuleOptions	limit:integer:int64 name:string subjects:[]string
+model CreateReleaseOption	body:string draft:boolean hide_archive_links:boolean name:string prerelease:boolean tag_name:string! target_commitish:string
+model CreateRepoOption	auto_init:boolean default_branch:string description:string gitignores:string issue_labels:string license:string name:string! object_format_name:string private:boolean readme:string template:boolean trust_model:string
+model CreateStatusOption	context:string description:string state:CommitStatusState target_url:string
+model CreateTagOption	message:string tag_name:string! target:string
+model CreateTagProtectionOption	name_pattern:string whitelist_teams:[]string whitelist_usernames:[]string
+model CreateTeamOption	can_create_org_repo:boolean description:string includes_all_repositories:boolean name:string! permission:string units:[]string units_map:map:string
+model CreateUserOption	created_at:string:date-time email:string:email full_name:string login_name:string must_change_password:boolean password:string restricted:boolean send_notify:boolean source_id:integer:int64 username:string! visibility:string
+model CreateVariableOption	value:string!
+model CreateWikiPageOptions	content_base64:string message:string title:string
+model Cron	exec_times:integer:int64 name:string next:string:date-time prev:string:date-time schedule:string
+model DeleteEmailOption	emails:[]string
+model DeleteFileOptions	author:Identity branch:string committer:Identity dates:CommitDateOptions force_overwrite_new_branch:boolean message:string new_branch:string sha:string! signoff:boolean
+model DeleteLabelsOption	updated_at:string:date-time
+model DeployKey	created_at:string:date-time fingerprint:string id:integer:int64 key:string key_id:integer:int64 read_only:boolean repository:Repository title:string url:string
+model DismissPullReviewOptions	message:string priors:boolean
+model DispatchWorkflowOption	inputs:map:string ref:string! return_run_info:boolean
+model DispatchWorkflowRun	id:integer:int64 jobs:[]string run_number:integer:int64
+model Duration	integer:int64
+model EditAttachmentOptions	browser_download_url:string name:string
+model EditBranchProtectionOption	apply_to_admins:boolean approvals_whitelist_teams:[]string approvals_whitelist_username:[]string block_on_official_review_requests:boolean block_on_outdated_branch:boolean block_on_rejected_reviews:boolean dismiss_stale_approvals:boolean enable_approvals_whitelist:boolean enable_merge_whitelist:boolean enable_push:boolean enable_push_whitelist:boolean enable_status_check:boolean ignore_stale_approvals:boolean merge_whitelist_teams:[]string merge_whitelist_usernames:[]string protected_file_patterns:string push_whitelist_deploy_keys:boolean push_whitelist_teams:[]string push_whitelist_usernames:[]string require_signed_commits:boolean required_approvals:integer:int64 status_check_contexts:[]string unprotected_file_patterns:string
+model EditDeadlineOption	due_date:string:date-time
+model EditGitHookOption	content:string
+model EditHookOption	active:boolean authorization_header:string branch_filter:string config:map:string events:[]string
+model EditIssueCommentOption	body:string! updated_at:string:date-time
+model EditIssueOption	assignee:string assignees:[]string body:string due_date:string:date-time milestone:integer:int64 ref:string state:string title:string unset_due_date:boolean updated_at:string:date-time
+model EditLabelOption	color:string description:string exclusive:boolean is_archived:boolean name:string
+model EditMilestoneOption	description:string due_on:string:date-time state:string title:string
+model EditOrgOption	description:string email:string full_name:string location:string repo_admin_change_team_access:boolean visibility:string website:string
+model EditPullRequestOption	allow_maintainer_edit:boolean assignee:string assignees:[]string base:string body:string due_date:string:date-time labels:[]integer:int64 milestone:integer:int64 state:string title:string unset_due_date:boolean
+model EditQuotaRuleOptions	limit:integer:int64 subjects:[]string
+model EditReactionOption	content:string
+model EditReleaseOption	body:string draft:boolean hide_archive_links:boolean name:string prerelease:boolean tag_name:string target_commitish:string
+model EditRepoOption	allow_fast_forward_only_merge:boolean allow_manual_merge:boolean allow_merge_commits:boolean allow_rebase:boolean allow_rebase_explicit:boolean allow_rebase_update:boolean allow_squash_merge:boolean archived:boolean autodetect_manual_merge:boolean default_allow_maintainer_edit:boolean default_branch:string default_delete_branch_after_merge:boolean default_merge_style:string default_update_style:string description:string enable_prune:boolean external_tracker:ExternalTracker external_wiki:ExternalWiki globally_editable_wiki:boolean has_actions:boolean has_issues:boolean has_packages:boolean has_projects:boolean has_pull_requests:boolean has_releases:boolean has_wiki:boolean ignore_whitespace_conflicts:boolean internal_tracker:InternalTracker mirror_interval:string name:string private:boolean template:boolean website:string wiki_branch:string
+model EditTagProtectionOption	name_pattern:string whitelist_teams:[]string whitelist_usernames:[]string
+model EditTeamOption	can_create_org_repo:boolean description:string includes_all_repositories:boolean name:string! permission:string units:[]string units_map:map:string
+model EditUserOption	active:boolean admin:boolean allow_create_organization:boolean allow_git_hook:boolean allow_import_local:boolean description:string email:string:email full_name:string hide_email:boolean location:string login_name:string max_repo_creation:integer:int64 must_change_password:boolean password:string prohibit_login:boolean pronouns:string restricted:boolean source_id:integer:int64 visibility:string website:string
+model Email	email:string:email primary:boolean user_id:integer:int64 username:string verified:boolean
+model ExternalTracker	external_tracker_format:string external_tracker_regexp_pattern:string external_tracker_style:string external_tracker_url:string
+model ExternalWiki	external_wiki_url:string
+model FileCommitResponse	author:CommitUser committer:CommitUser created:string:date-time html_url:string message:string parents:[]CommitMeta sha:string tree:CommitMeta url:string
+model FileDeleteResponse	commit:FileCommitResponse content:any verification:PayloadCommitVerification
+model FileLinksResponse	git:string html:string self:string
+model FileResponse	commit:FileCommitResponse content:ContentsResponse verification:PayloadCommitVerification
+model FilesResponse	commit:FileCommitResponse files:[]ContentsResponse verification:PayloadCommitVerification
+model ForgeLike	object
+model ForgeOutbox	object
+model GPGKey	can_certify:boolean can_encrypt_comms:boolean can_encrypt_storage:boolean can_sign:boolean created_at:string:date-time emails:[]GPGKeyEmail expires_at:string:date-time id:integer:int64 key_id:string primary_key_id:string public_key:string subkeys:[]GPGKey verified:boolean
+model GPGKeyEmail	email:string verified:boolean
+model GeneralAPISettings	default_git_trees_per_page:integer:int64 default_max_blob_size:integer:int64 default_paging_num:integer:int64 max_response_items:integer:int64
+model GeneralAttachmentSettings	allowed_types:string enabled:boolean max_files:integer:int64 max_size:integer:int64
+model GeneralRepoSettings	forks_disabled:boolean http_git_disabled:boolean lfs_disabled:boolean migrations_disabled:boolean mirrors_disabled:boolean stars_disabled:boolean time_tracking_disabled:boolean
+model GeneralUISettings	allowed_reactions:[]string custom_emojis:[]string default_theme:string
+model GenerateRepoOption	avatar:boolean default_branch:string description:string git_content:boolean git_hooks:boolean labels:boolean name:string! owner:string! private:boolean protected_branch:boolean topics:boolean webhooks:boolean
+model GitBlob	content:string encoding:string sha:string size:integer:int64 url:string
+model GitEntry	mode:string path:string sha:string size:integer:int64 type:string url:string
+model GitHook	content:string is_active:boolean name:string
+model GitObject	sha:string type:string url:string
+model GitTreeResponse	page:integer:int64 sha:string total_count:integer:int64 tree:[]GitEntry truncated:boolean url:string
+model GitignoreTemplateInfo	name:string source:string
+model Hook	active:boolean authorization_header:string branch_filter:string config:map:string content_type:string created_at:string:date-time events:[]string id:integer:int64 metadata:any type:string updated_at:string:date-time url:string
+model Identity	email:string:email name:string
+model InternalTracker	allow_only_contributors_to_track_time:boolean enable_issue_dependencies:boolean enable_time_tracker:boolean
+model Issue	assets:[]Attachment assignee:User assignees:[]User body:string closed_at:string:date-time comments:integer:int64 created_at:string:date-time due_date:string:date-time html_url:string id:integer:int64 is_locked:boolean labels:[]Label milestone:Milestone number:integer:int64 original_author:string original_author_id:integer:int64 pin_order:integer:int64 pull_request:PullRequestMeta ref:string repository:RepositoryMeta state:StateType title:string updated_at:string:date-time url:string user:User
+model IssueConfig	blank_issues_enabled:boolean contact_links:[]IssueConfigContactLink
+model IssueConfigContactLink	about:string name:string url:string
+model IssueConfigValidation	message:string valid:boolean
+model IssueDeadline	due_date:string:date-time
+model IssueFormField	attributes:map:any id:string type:IssueFormFieldType validations:map:any visible:[]IssueFormFieldVisible
+model IssueFormFieldType	string
+model IssueFormFieldVisible	string
+model IssueLabelsOption	labels:[]any updated_at:string:date-time
+model IssueLockOption	reason:string
+model IssueMeta	index:integer:int64! owner:string! repo:string!
+model IssueTemplate	about:string body:[]IssueFormField content:string file_name:string labels:IssueTemplateLabels name:string ref:string title:string
+model IssueTemplateLabels	[]string
+model Label	color:string description:string exclusive:boolean id:integer:int64 is_archived:boolean name:string url:string
+model LabelTemplate	color:string description:string exclusive:boolean name:string
+model LicenseTemplateInfo	body:string implementation:string key:string name:string url:string
+model LicensesTemplateListEntry	key:string name:string url:string
+model ListActionRunResponse	total_count:integer:int64 workflow_runs:[]ActionRun
+model MarkdownOption	Context:string Mode:string Text:string Wiki:boolean
+model MarkupOption	BranchPath:string Context:string FilePath:string Mode:string Text:string Wiki:boolean
+model MergePullRequestOption	Do:string! MergeCommitID:string MergeMessageField:string MergeTitleField:string delete_branch_after_merge:boolean force_merge:boolean head_commit_id:string merge_when_checks_succeed:boolean
+model MigrateRepoOptions	auth_password:string auth_token:string auth_username:string clone_addr:string! description:string issues:boolean labels:boolean lfs:boolean lfs_endpoint:string milestones:boolean mirror:boolean mirror_interval:string private:boolean pull_requests:boolean releases:boolean repo_name:string! repo_owner:string service:string uid:integer:int64 wiki:boolean
+model Milestone	closed_at:string:date-time closed_issues:integer:int64 created_at:string:date-time description:string due_on:string:date-time id:integer:int64 open_issues:integer:int64 state:StateType title:string updated_at:string:date-time
+model NewIssuePinsAllowed	issues:boolean pull_requests:boolean
+model NodeInfo	metadata:object openRegistrations:boolean protocols:[]string services:NodeInfoServices software:NodeInfoSoftware usage:NodeInfoUsage version:string
+model NodeInfoServices	inbound:[]string outbound:[]string
+model NodeInfoSoftware	homepage:string name:string repository:string version:string
+model NodeInfoUsage	localComments:integer:int64 localPosts:integer:int64 users:NodeInfoUsageUsers
+model NodeInfoUsageUsers	activeHalfyear:integer:int64 activeMonth:integer:int64 total:integer:int64
+model Note	commit:Commit message:string
+model NoteOptions	message:string
+model NotificationCount	new:integer:int64
+model NotificationSubject	html_url:string latest_comment_html_url:string latest_comment_url:string state:StateType title:string type:NotifySubjectType url:string
+model NotificationThread	id:integer:int64 pinned:boolean repository:Repository subject:NotificationSubject unread:boolean updated_at:string:date-time url:string
+model NotifySubjectType	string
+model OAuth2Application	client_id:string client_secret:string confidential_client:boolean created:string:date-time id:integer:int64 name:string redirect_uris:[]string
+model Organization	avatar_url:string created:string:date-time description:string email:string full_name:string id:integer:int64 location:string name:string repo_admin_change_team_access:boolean username:string visibility:string website:string
+model OrganizationPermissions	can_create_repository:boolean can_read:boolean can_write:boolean is_admin:boolean is_owner:boolean
+model PRBranchInfo	label:string ref:string repo:Repository repo_id:integer:int64 sha:string
+model Package	created_at:string:date-time creator:User html_url:string id:integer:int64 name:string owner:User repository:Repository type:string version:string
+model PackageFile	Size:integer:int64 id:integer:int64 md5:string name:string sha1:string sha256:string sha512:string
+model PayloadCommit	added:[]string author:PayloadUser committer:PayloadUser id:string message:string modified:[]string removed:[]string timestamp:string:date-time url:string verification:PayloadCommitVerification
+model PayloadCommitVerification	payload:string reason:string signature:string signer:PayloadUser verified:boolean
+model PayloadUser	email:string:email name:string username:string
+model Permission	admin:boolean pull:boolean push:boolean
+model PublicKey	created_at:string:date-time fingerprint:string id:integer:int64 key:string key_type:string read_only:boolean title:string updated_at:string:date-time url:string user:User verified:boolean
+model PullRequest	additions:integer:int64 allow_maintainer_edit:boolean assignee:User assignees:[]User base:PRBranchInfo body:string changed_files:integer:int64 closed_at:string:date-time comments:integer:int64 created_at:string:date-time deletions:integer:int64 diff_url:string draft:boolean due_date:string:date-time flow:integer:int64 head:PRBranchInfo html_url:string id:integer:int64 is_locked:boolean labels:[]Label merge_base:string merge_commit_sha:string mergeable:boolean merged:boolean merged_at:string:date-time merged_by:User milestone:Milestone number:integer:int64 patch_url:string pin_order:integer:int64 requested_reviewers:[]User requested_reviewers_teams:[]Team review_comments:integer:int64 state:StateType title:string updated_at:string:date-time url:string user:User
+model PullRequestMeta	draft:boolean html_url:string merged:boolean merged_at:string:date-time
+model PullReview	body:string comments_count:integer:int64 commit_id:string dismissed:boolean html_url:string id:integer:int64 official:boolean pull_request_url:string stale:boolean state:ReviewStateType submitted_at:string:date-time team:Team updated_at:string:date-time user:User
+model PullReviewComment	body:string commit_id:string created_at:string:date-time diff_hunk:string extra_lines_count:integer:int64 html_url:string id:integer:int64 original_commit_id:string original_position:integer:uint64 path:string position:integer:uint64 pull_request_review_id:integer:int64 pull_request_url:string resolver:User updated_at:string:date-time user:User
+model PullReviewRequestOptions	reviewers:[]string team_reviewers:[]string
+model PushMirror	branch_filter:string created:string:date-time interval:string last_error:string last_update:string:date-time public_key:string remote_address:string remote_name:string repo_name:string sync_on_commit:boolean
+model QuotaGroup	name:string rules:[]QuotaRuleInfo
+model QuotaGroupList	[]QuotaGroup
+model QuotaInfo	groups:QuotaGroupList used:QuotaUsed
+model QuotaRuleInfo	limit:integer:int64 name:string subjects:[]string
+model QuotaUsed	size:QuotaUsedSize
+model QuotaUsedArtifact	html_url:string name:string size:integer:int64
+model QuotaUsedArtifactList	[]QuotaUsedArtifact
+model QuotaUsedAttachment	api_url:string contained_in:object name:string size:integer:int64
+model QuotaUsedAttachmentList	[]QuotaUsedAttachment
+model QuotaUsedPackage	html_url:string name:string size:integer:int64 type:string version:string
+model QuotaUsedPackageList	[]QuotaUsedPackage
+model QuotaUsedSize	assets:QuotaUsedSizeAssets git:QuotaUsedSizeGit repos:QuotaUsedSizeRepos
+model QuotaUsedSizeAssets	artifacts:integer:int64 attachments:QuotaUsedSizeAssetsAttachments packages:QuotaUsedSizeAssetsPackages
+model QuotaUsedSizeAssetsAttachments	issues:integer:int64 releases:integer:int64
+model QuotaUsedSizeAssetsPackages	all:integer:int64
+model QuotaUsedSizeGit	LFS:integer:int64
+model QuotaUsedSizeRepos	private:integer:int64 public:integer:int64
+model Reaction	content:string created_at:string:date-time user:User
+model Reference	object:GitObject ref:string url:string
+model RegisterRunnerOptions	description:string ephemeral:boolean name:string!
+model RegisterRunnerResponse	id:integer:int64 token:string uuid:string
+model RegistrationToken	token:string
+model Release	archive_download_count:TagArchiveDownloadCount assets:[]Attachment author:User body:string created_at:string:date-time draft:boolean hide_archive_links:boolean html_url:string id:integer:int64 name:string prerelease:boolean published_at:string:date-time tag_name:string tarball_url:string target_commitish:string upload_url:string url:string zipball_url:string
+model RenameOrgOption	new_name:string!
+model RenameUserOption	new_username:string!
+model ReplaceFlagsOption	flags:[]string
+model RepoCollaboratorPermission	permission:string role_name:string user:User
+model RepoCommit	author:CommitUser committer:CommitUser message:string tree:CommitMeta url:string verification:PayloadCommitVerification
+model RepoTargetOption	name:string! owner:string!
+model RepoTopicOptions	topics:[]string
+model RepoTransfer	doer:User recipient:User teams:[]Team
+model Repository	allow_fast_forward_only_merge:boolean allow_merge_commits:boolean allow_rebase:boolean allow_rebase_explicit:boolean allow_rebase_update:boolean allow_squash_merge:boolean archived:boolean archived_at:string:date-time avatar_url:string clone_url:string created_at:string:date-time default_allow_maintainer_edit:boolean default_branch:string default_delete_branch_after_merge:boolean default_merge_style:string default_update_style:string description:string empty:boolean external_tracker:ExternalTracker external_wiki:ExternalWiki fork:boolean forks_count:integer:int64 full_name:string globally_editable_wiki:boolean has_actions:boolean has_issues:boolean has_packages:boolean has_projects:boolean has_pull_requests:boolean has_releases:boolean has_wiki:boolean has_wiki_contents:boolean html_url:string id:integer:int64 ignore_whitespace_conflicts:boolean internal:boolean internal_tracker:InternalTracker language:string languages_url:string link:string mirror:boolean mirror_interval:string mirror_updated:string:date-time name:string object_format_name:string open_issues_count:integer:int64 open_pr_counter:integer:int64 original_url:string owner:User parent:Repository permissions:Permission private:boolean release_counter:integer:int64 repo_transfer:RepoTransfer size:integer:int64 ssh_url:string stars_count:integer:int64 template:boolean topics:[]string updated_at:string:date-time url:string watchers_count:integer:int64 website:string wiki_branch:string wiki_clone_url:string wiki_ssh_url:string
+model RepositoryMeta	full_name:string id:integer:int64 name:string owner:string
+model ReviewStateType	string
+model SearchResults	data:[]Repository ok:boolean
+model Secret	created_at:string:date-time name:string
+model ServerVersion	version:string
+model SetUserQuotaGroupsOptions	groups:[]string!
+model StateType	string
+model StopWatch	created:string:date-time duration:string issue_index:integer:int64 issue_title:string repo_name:string repo_owner_name:string seconds:integer:int64
+model SubmitPullReviewOptions	body:string event:ReviewStateType
+model SyncForkInfo	allowed:boolean base_commit:string commits_behind:integer:int64 fork_commit:string
+model Tag	archive_download_count:TagArchiveDownloadCount commit:CommitMeta id:string message:string name:string tarball_url:string zipball_url:string
+model TagArchiveDownloadCount	tar_gz:integer:int64 zip:integer:int64
+model TagProtection	created_at:string:date-time id:integer:int64 name_pattern:string updated_at:string:date-time whitelist_teams:[]string whitelist_usernames:[]string
+model Team	can_create_org_repo:boolean description:string id:integer:int64 includes_all_repositories:boolean name:string organization:Organization permission:string units:[]string units_map:map:string
+model TimeStamp	integer:int64
+model TimelineComment	assignee:User assignee_team:Team body:string created_at:string:date-time dependent_issue:Issue html_url:string id:integer:int64 issue_url:string label:Label milestone:Milestone new_ref:string new_title:string old_milestone:Milestone old_project_id:integer:int64 old_ref:string old_title:string project_id:integer:int64 pull_request_url:string ref_action:string ref_comment:Comment ref_commit_sha:string ref_issue:Issue removed_assignee:boolean resolve_doer:User review_id:integer:int64 tracked_time:TrackedTime type:string updated_at:string:date-time user:User
+model TopicName	topics:[]string
+model TopicResponse	created:string:date-time id:integer:int64 repo_count:integer:int64 topic_name:string updated:string:date-time
+model TrackedTime	created:string:date-time id:integer:int64 issue:Issue issue_id:integer:int64 time:integer:int64 user_id:integer:int64 user_name:string
+model TransferRepoOption	new_owner:string! team_ids:[]integer:int64
+model UpdateBranchRepoOption	name:string!
+model UpdateFileOptions	author:Identity branch:string committer:Identity content:string! dates:CommitDateOptions force_overwrite_new_branch:boolean from_path:string message:string new_branch:string sha:string! signoff:boolean
+model UpdateRepoAvatarOption	image:string
+model UpdateUserAvatarOption	image:string
+model UpdateVariableOption	name:string value:string!
+model User	active:boolean avatar_url:string created:string:date-time description:string email:string:email followers_count:integer:int64 following_count:integer:int64 full_name:string html_url:string id:integer:int64 is_admin:boolean language:string last_login:string:date-time location:string login:string login_name:string prohibit_login:boolean pronouns:string restricted:boolean source_id:integer:int64 starred_repos_count:integer:int64 visibility:string website:string
+model UserHeatmapData	contributions:integer:int64 timestamp:TimeStamp
+model UserSettings	description:string diff_view_style:string enable_repo_unit_hints:boolean full_name:string hide_activity:boolean hide_email:boolean hide_pronouns:boolean language:string location:string pronouns:string theme:string website:string
+model UserSettingsOptions	description:string diff_view_style:string enable_repo_unit_hints:boolean full_name:string hide_activity:boolean hide_email:boolean hide_pronouns:boolean language:string location:string pronouns:string theme:string website:string
+model VerifyGPGKeyOption	armored_signature:string key_id:string!
+model WatchInfo	created_at:string:date-time ignored:boolean reason:any repository_url:string subscribed:boolean url:string
+model WikiCommit	author:CommitUser commiter:CommitUser message:string sha:string
+model WikiCommitList	commits:[]WikiCommit count:integer:int64
+model WikiPage	commit_count:integer:int64 content_base64:string footer:string html_url:string last_commit:WikiCommit sidebar:string sub_url:string title:string
+model WikiPageMetaData	html_url:string last_commit:WikiCommit sub_url:string title:string
+response AccessToken	any
+response AccessTokenList	[]AccessToken
+response ActionArtifact	ActionArtifact
+response ActionArtifactList	[]ActionArtifact
+response ActionRun	ActionRun
+response ActionRunJob	ActionRunJob
+response ActionRunJobList	[]ActionRunJob
+response ActionRunList	ListActionRunResponse
+response ActionRunner	ActionRunner
+response ActionRunnerList	[]ActionRunner
+response ActionVariable	ActionVariable
+response ActivityFeedsList	[]Activity
+response ActivityPub	ActivityPub
+response AnnotatedTag	AnnotatedTag
+response Attachment	Attachment
+response AttachmentList	[]Attachment
+response BlockedUserList	[]BlockedUser
+response Branch	Branch
+response BranchList	[]Branch
+response BranchProtection	BranchProtection
+response BranchProtectionList	[]BranchProtection
+response ChangedFileList	[]ChangedFile
+response ChangedFileListWithPagination	[]ChangedFile
+response CombinedStatus	CombinedStatus
+response Comment	Comment
+response CommentList	[]Comment
+response CommentListWithoutPagination	[]Comment
+response Commit	Commit
+response CommitList	[]Commit
+response CommitStatus	CommitStatus
+response CommitStatusList	[]CommitStatus
+response CommitStatusListWithoutPagination	[]CommitStatus
+response Compare	Compare
+response ContentsListResponse	[]ContentsResponse
+response ContentsResponse	ContentsResponse
+response CronList	[]Cron
+response DeployKey	DeployKey
+response DeployKeyList	[]DeployKey
+response DispatchWorkflowRun	DispatchWorkflowRun
+response EmailList	[]Email
+response EmptyRepository	APIError
+response FileDeleteResponse	FileDeleteResponse
+response FileResponse	FileResponse
+response FilesResponse	FilesResponse
+response GPGKey	GPGKey
+response GPGKeyList	[]GPGKey
+response GeneralAPISettings	GeneralAPISettings
+response GeneralAttachmentSettings	GeneralAttachmentSettings
+response GeneralRepoSettings	GeneralRepoSettings
+response GeneralUISettings	GeneralUISettings
+response GitBlob	GitBlob
+response GitBlobList	[]GitBlob
+response GitHook	GitHook
+response GitHookList	[]GitHook
+response GitTreeResponse	GitTreeResponse
+response GitignoreTemplateInfo	GitignoreTemplateInfo
+response GitignoreTemplateList	[]string
+response Hook	Hook
+response HookList	[]Hook
+response HookListWithoutPagination	[]Hook
+response Issue	Issue
+response IssueDeadline	IssueDeadline
+response IssueList	[]Issue
+response IssueListWithoutPagination	[]Issue
+response IssueTemplates	[]IssueTemplate
+response Label	Label
+response LabelList	[]Label
+response LabelListWithoutPagination	[]Label
+response LabelTemplateInfo	[]LabelTemplate
+response LabelTemplateList	[]string
+response LanguageStatistics	map:integer:int64
+response LicenseTemplateInfo	LicenseTemplateInfo
+response LicenseTemplateList	[]LicensesTemplateListEntry
+response MarkdownRender	string
+response MarkupRender	string
+response Milestone	Milestone
+response MilestoneList	[]Milestone
+response NodeInfo	NodeInfo
+response Note	Note
+response NotificationCount	NotificationCount
+response NotificationThread	NotificationThread
+response NotificationThreadList	[]NotificationThread
+response NotificationThreadListWithoutPagination	[]NotificationThread
+response OAuth2Application	any
+response OAuth2ApplicationList	[]OAuth2Application
+response Organization	Organization
+response OrganizationList	[]Organization
+response OrganizationListWithoutPagination	[]Organization
+response OrganizationPermissions	OrganizationPermissions
+response Outbox	ForgeOutbox
+response Package	Package
+response PackageFileList	[]PackageFile
+response PackageList	[]Package
+response PublicKey	PublicKey
+response PublicKeyList	[]PublicKey
+response PullRequest	PullRequest
+response PullRequestList	[]PullRequest
+response PullReview	PullReview
+response PullReviewComment	PullReviewComment
+response PullReviewCommentList	[]PullReviewComment
+response PullReviewList	[]PullReview
+response PullReviewListWithoutPagination	[]PullReview
+response PushMirror	PushMirror
+response PushMirrorList	[]PushMirror
+response QuotaGroup	QuotaGroup
+response QuotaGroupList	QuotaGroupList
+response QuotaInfo	QuotaInfo
+response QuotaRuleInfo	QuotaRuleInfo
+response QuotaRuleInfoList	[]QuotaRuleInfo
+response QuotaUsedArtifactList	QuotaUsedArtifactList
+response QuotaUsedAttachmentList	QuotaUsedAttachmentList
+response QuotaUsedPackageList	QuotaUsedPackageList
+response Reaction	Reaction
+response ReactionList	[]Reaction
+response ReactionListWithoutPagination	[]Reaction
+response Reference	Reference
+response ReferenceList	[]Reference
+response RegisterRunnerResponse	RegisterRunnerResponse
+response RegistrationToken	RegistrationToken
+response Release	Release
+response ReleaseList	[]Release
+response RepoCollaboratorPermission	RepoCollaboratorPermission
+response RepoIssueConfig	IssueConfig
+response RepoIssueConfigValidation	IssueConfigValidation
+response RepoNewIssuePinsAllowed	NewIssuePinsAllowed
+response Repository	Repository
+response RepositoryList	[]Repository
+response RepositoryListWithoutPagination	[]Repository
+response RunJobList	[]ActionRunJob
+response SearchResults	SearchResults
+response Secret	Secret
+response SecretList	[]Secret
+response ServerVersion	ServerVersion
+response StopWatch	StopWatch
+response StopWatchList	[]StopWatch
+response StringSlice	[]string
+response SyncForkInfo	SyncForkInfo
+response Tag	Tag
+response TagList	[]Tag
+response TagProtection	TagProtection
+response TagProtectionList	[]TagProtection
+response TasksList	ActionTaskResponse
+response Team	Team
+response TeamList	[]Team
+response TeamListWithoutPagination	[]Team
+response TimelineList	[]TimelineComment
+response TopicListResponse	[]TopicResponse
+response TopicNames	TopicName
+response TrackedTime	TrackedTime
+response TrackedTimeList	[]TrackedTime
+response TrackedTimeListWithoutPagination	[]TrackedTime
+response User	User
+response UserHeatmapData	[]UserHeatmapData
+response UserList	[]User
+response UserSettings	UserSettings
+response VariableList	[]ActionVariable
+response WatchInfo	WatchInfo
+response WikiCommitList	WikiCommitList
+response WikiPage	WikiPage
+response WikiPageList	[]WikiPageMetaData
+response boolean	boolean
+response conflict	any
+response empty	any
+response error	APIError
+response forbidden	APIForbiddenError
+response internalServerError	APIInternalServerError
+response invalidTopicsError	APIInvalidTopicsError
+response notFound	APINotFound
+response parameterBodies	RegisterRunnerOptions
+response quotaExceeded	any
+response redirect	any
+response repoArchivedError	APIRepoArchivedError
+response string	string
+response unauthorized	APIUnauthorizedError
+response validationError	APIValidationError

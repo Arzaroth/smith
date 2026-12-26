@@ -20,11 +20,11 @@ description = "Format every Zig source"
 run = "zig fmt build.zig build.zig.zon src tools"
 
 [tasks.upstream]
-description = "What newer releases of gh, gt and fj add or change (needs bubblewrap and network)"
+description = "What newer releases of gh, gt, fj and Forgejo add or change (needs bubblewrap and network)"
 run = "python3 -I tools/surface.py check"
 
 [tasks.upstream-pin]
-description = "Record a tool's command surface again: upstream-pin <gh|gt|fj> [version]"
+description = "Record a tool's command surface again: upstream-pin <gh|gt|fj|forgejo> [version]"
 run = "python3 -I tools/surface.py pin"
 
 [tasks.compare]
