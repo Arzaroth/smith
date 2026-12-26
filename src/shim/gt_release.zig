@@ -82,6 +82,7 @@ const Upload = struct { name: []const u8, file: Io.File, size: u64 };
 
 fn open(ctx: *Ctx, paths: []const []const u8) ![]const Upload {
     var files: std.ArrayList(Upload) = .empty;
+    errdefer for (files.items) |f| f.file.close(ctx.io);
     for (paths) |path| {
         const name = std.fs.path.basename(path);
         for (files.items) |f| if (std.mem.eql(u8, f.name, name)) return common.usage(ctx, "two files would both be uploaded as {s}; rename one of them", .{name});
@@ -89,6 +90,7 @@ fn open(ctx: *Ctx, paths: []const []const u8) ![]const Upload {
         const at = Io.Dir.cwd().statFile(ctx.io, where, .{}) catch |e| return ctx.fail("cannot read {s}: {t}", .{ path, e });
         if (at.kind != .file) return common.usage(ctx, "{s} is not a regular file", .{path});
         const file = Io.Dir.cwd().openFile(ctx.io, where, .{}) catch |e| return ctx.fail("cannot read {s}: {t}", .{ path, e });
+        errdefer file.close(ctx.io);
         try files.append(ctx.alloc, .{ .name = name, .file = file, .size = at.size });
     }
     return files.items;
