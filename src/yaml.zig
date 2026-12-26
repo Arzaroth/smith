@@ -29,6 +29,53 @@ pub fn parse(alloc: Allocator, text: []const u8) Error!json.Value {
     return value;
 }
 
+pub const FlowEnd = struct {
+    depth: usize = 0,
+    quote: ?u8 = null,
+    plain: bool = false,
+
+    pub fn scan(s: *FlowEnd, line: []const u8) ?usize {
+        var i: usize = 0;
+        while (i < line.len) : (i += 1) {
+            const c = line[i];
+            if (s.quote) |q| {
+                if (q == '"' and c == '\\') {
+                    i += 1;
+                } else if (c == q) {
+                    if (q == '\'' and i + 1 < line.len and line[i + 1] == q) {
+                        i += 1;
+                    } else {
+                        s.quote = null;
+                        if (s.depth == 0) return i;
+                    }
+                }
+                continue;
+            }
+            if (c == '#' and (i == 0 or std.ascii.isWhitespace(line[i - 1]))) return null;
+            switch (c) {
+                '"', '\'' => if (!s.plain) {
+                    s.quote = c;
+                },
+                '{', '[' => {
+                    s.depth += 1;
+                    s.plain = false;
+                },
+                '}', ']' => {
+                    if (s.depth <= 1) return i;
+                    s.depth -= 1;
+                },
+                ',', ':' => s.plain = false,
+                ' ', '\t' => {},
+                '&' => if (!s.plain) {
+                    while (i + 1 < line.len and !std.ascii.isWhitespace(line[i + 1]) and std.mem.indexOfScalar(u8, ",[]{}", line[i + 1]) == null) i += 1;
+                },
+                else => s.plain = true,
+            }
+        }
+        return null;
+    }
+};
+
 const Line = struct { indent: usize, text: []const u8 };
 
 const Parser = struct {
@@ -164,18 +211,12 @@ const Parser = struct {
         var text: std.ArrayList(u8) = .empty;
         try text.appendSlice(p.alloc, first);
         p.at += 1;
-        while (true) {
-            var flow: Flow = .{ .p = p, .text = text.items };
-            if (flow.item()) |v| {
-                const after = std.mem.trimStart(u8, text.items[flow.at..], " \t");
-                if (after.len > 0 and after[0] != '#') return error.InvalidYaml;
-                return v;
-            } else |e| switch (e) {
-                error.Incomplete => {},
-                else => |x| return x,
-            }
+        var end: FlowEnd = .{};
+        var chunk = first;
+        while (end.scan(chunk) == null) {
             if (p.at >= p.lines.items.len) return error.InvalidYaml;
             const line = p.lines.items[p.at];
+            chunk = line.text;
             p.at += 1;
             if (first[0] == '"' or first[0] == '\'') {
                 if (line.text.len == 0) try text.append(p.alloc, '\n') else {
@@ -187,6 +228,14 @@ const Parser = struct {
                 try text.appendSlice(p.alloc, line.text);
             }
         }
+        var flow: Flow = .{ .p = p, .text = text.items };
+        const v = flow.item() catch |e| switch (e) {
+            error.Incomplete => return error.InvalidYaml,
+            else => |err| return err,
+        };
+        const after = std.mem.trimStart(u8, text.items[flow.at..], " \t");
+        if (after.len > 0 and after[0] != '#') return error.InvalidYaml;
+        return v;
     }
 
     fn block(p: *Parser, header: []const u8, indent: usize) Error!json.Value {
@@ -237,7 +286,8 @@ fn folded(alloc: Allocator, text: []const u8) Allocator.Error![]const u8 {
         }
         const start = i;
         while (body[i] == '\n') i += 1;
-        const indented = body[i] == ' ' or (std.mem.lastIndexOfScalar(u8, body[0..start], '\n') orelse 0) + 1 < start and body[(std.mem.lastIndexOfScalar(u8, body[0..start], '\n') orelse 0) + 1] == ' ';
+        const previous = if (std.mem.lastIndexOfScalar(u8, body[0..start], '\n')) |at| at + 1 else 0;
+        const indented = body[i] == ' ' or (previous < start and body[previous] == ' ');
         if (indented) try out.appendNTimes(alloc, '\n', i - start) else if (i - start == 1) try out.append(alloc, ' ') else try out.appendNTimes(alloc, '\n', i - start - 1);
     }
     try out.appendSlice(alloc, text[body.len..]);
@@ -278,11 +328,11 @@ const Flow = struct {
             '"', '\'' => return .{ .string = try f.quoted() },
             '*' => {
                 f.at += 1;
-                return f.p.anchors.get(f.word()) orelse error.InvalidYaml;
+                return f.p.anchors.get(try f.anchor()) orelse error.InvalidYaml;
             },
             '&' => {
                 f.at += 1;
-                const name = f.word();
+                const name = try f.anchor();
                 const v = try f.item();
                 try f.p.anchors.put(f.p.alloc, name, v);
                 return v;
@@ -308,7 +358,8 @@ const Flow = struct {
                         const c = try f.skip();
                         if (c != ',' and c != '}') v = try f.item();
                     }
-                    try map.put(f.p.alloc, if (name == .string) name.string else return error.InvalidYaml, v);
+                    if (name != .string or map.contains(name.string)) return error.InvalidYaml;
+                    try map.put(f.p.alloc, name.string, v);
                     if (try f.skip() == ',') f.at += 1 else if (f.text[f.at] != '}') return error.InvalidYaml;
                 }
                 f.at += 1;
@@ -320,6 +371,13 @@ const Flow = struct {
                 return if (std.mem.eql(u8, plain, "~") or std.mem.eql(u8, plain, "null")) .null else .{ .string = plain };
             },
         }
+    }
+
+    fn anchor(f: *Flow) Error![]const u8 {
+        const start = f.at;
+        while (f.at < f.text.len and std.mem.indexOfScalar(u8, " \t\n,[]{}", f.text[f.at]) == null) f.at += 1;
+        if (start == f.at) return error.InvalidYaml;
+        return f.text[start..f.at];
     }
 
     fn word(f: *Flow) []const u8 {
