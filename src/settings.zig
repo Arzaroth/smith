@@ -74,15 +74,19 @@ fn read(ctx: *Ctx, lenient: bool) !Settings {
 }
 
 pub fn save(ctx: *Ctx, s: Settings) !void {
-    const d = try config.dir(ctx);
-    const cwd = Io.Dir.cwd();
-    cwd.createDirPath(ctx.io, d) catch |e| return ctx.fail("cannot create {s}: {t}", .{ d, e });
     var aw: Io.Writer.Allocating = .init(ctx.alloc);
     try std.zon.stringify.serialize(s, .{ .emit_default_optional_fields = false }, &aw.writer);
     try aw.writer.writeByte('\n');
+    return write(ctx, aw.written());
+}
+
+fn write(ctx: *Ctx, bytes: []const u8) !void {
+    const d = try config.dir(ctx);
+    const cwd = Io.Dir.cwd();
+    cwd.createDirPath(ctx.io, d) catch |e| return ctx.fail("cannot create {s}: {t}", .{ d, e });
     const p = try path(ctx);
     const tmp = try std.fmt.allocPrint(ctx.alloc, "{s}.tmp", .{p});
-    cwd.writeFile(ctx.io, .{ .sub_path = tmp, .data = aw.written() }) catch |e| return ctx.fail("cannot write {s}: {t}", .{ tmp, e });
+    cwd.writeFile(ctx.io, .{ .sub_path = tmp, .data = bytes }) catch |e| return ctx.fail("cannot write {s}: {t}", .{ tmp, e });
     cwd.rename(tmp, cwd, p, ctx.io) catch |e| return ctx.fail("cannot write {s}: {t}", .{ p, e });
 }
 
