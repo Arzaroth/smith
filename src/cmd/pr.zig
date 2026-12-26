@@ -11,7 +11,7 @@ const discussion = @import("discussion.zig").For(.pull);
 const issue = @import("issue.zig");
 
 const selector_usage = "[<number> | <url> | <branch>]";
-const draft_prefix = "WIP: ";
+pub const draft_prefix = "WIP: ";
 
 pub const command: cli.Command = .{
     .name = "pr",
@@ -415,7 +415,7 @@ fn diff(ctx: *Ctx, args: *const cli.Args) !u8 {
 /// as pushed to its upstream's remote, prefixed with the owner when that
 /// remote is a fork. The pushed branch must carry the local branch's name: a
 /// branch cut from origin/main tracks main, which is not what it holds.
-fn headFor(ctx: *Ctx, args: *const cli.Args, r: repo.Repo) !struct { head: []const u8, branch: []const u8 } {
+pub fn headFor(ctx: *Ctx, args: *const cli.Args, r: repo.Repo) !struct { head: []const u8, branch: []const u8 } {
     if (args.get("head")) |h| {
         const branch = if (std.mem.indexOfScalar(u8, h, ':')) |i| h[i + 1 ..] else h;
         return .{ .head = h, .branch = branch };
@@ -440,11 +440,11 @@ fn headFor(ctx: *Ctx, args: *const cli.Args, r: repo.Repo) !struct { head: []con
     return .{ .head = branch, .branch = branch };
 }
 
-const Fill = struct { title: []const u8, body: []const u8 };
+pub const Fill = struct { title: []const u8, body: []const u8 };
 
 /// Title and body from the commits between the base and HEAD: one commit's
 /// subject and body, or the branch name and a list of subjects.
-fn fillFromCommits(ctx: *Ctx, r: repo.Repo, base: []const u8, branch: []const u8) !Fill {
+pub fn fillFromCommits(ctx: *Ctx, r: repo.Repo, base: []const u8, branch: []const u8) !Fill {
     const remote = r.remote orelse "origin";
     const range = try std.fmt.allocPrint(ctx.alloc, "{s}/{s}..HEAD", .{ remote, base });
     const shas = try git.capture(ctx, &.{ "log", "--reverse", "--format=%H", range }) orelse "";
@@ -753,7 +753,7 @@ fn isDraft(pr: types.PullRequest) bool {
     return pr.draft or !std.mem.eql(u8, withoutDraftPrefix(pr.title), pr.title);
 }
 
-fn withoutDraftPrefix(title: []const u8) []const u8 {
+pub fn withoutDraftPrefix(title: []const u8) []const u8 {
     for (wip_prefixes) |p| {
         if (title.len >= p.len and std.ascii.eqlIgnoreCase(title[0..p.len], p))
             return std.mem.trimStart(u8, title[p.len..], " ");

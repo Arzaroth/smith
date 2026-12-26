@@ -108,7 +108,7 @@ fn dispatch(ctx: *Ctx, argv_in: []const []const u8) !u8 {
     return execute(ctx, &root, argv);
 }
 
-fn execute(ctx: *Ctx, tree: *const cli.Command, argv: []const []const u8) !u8 {
+pub fn execute(ctx: *Ctx, tree: *const cli.Command, argv: []const []const u8) !u8 {
     const r = try cli.resolve(ctx.alloc, tree, argv);
     const cmd = r.path[r.path.len - 1];
     const help_path = try helpPath(ctx, r.path);
