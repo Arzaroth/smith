@@ -163,6 +163,7 @@ test "glab accounts for every runnable command and offers only supported flags" 
     try h.init(&.{}, .{});
     defer h.deinit();
     try h.expectRun(0, &.{ "help", "glab", "mr", "create" });
+    try h.expectOut("glab mr create [flags]");
     try h.expectOut("--target-branch");
     try expect(std.mem.indexOf(u8, h.stdout(), "--create-source-branch") == null);
     try h.expectRun(0, &.{ "glab", "completion", "-s", "bash" });
