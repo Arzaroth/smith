@@ -79,6 +79,11 @@ pub const Grammar = struct {
     everywhere: []const []const u8,
 };
 
+const absent_storage = [1]u8{0};
+/// Recorded for a flag given without its optional value, and told from an
+/// empty value by its address.
+const absent: []const u8 = absent_storage[0..0];
+
 pub const Invocation = struct {
     /// Null at the top, without a command.
     command: ?*const Command,
@@ -89,6 +94,7 @@ pub const Invocation = struct {
     names: []const []const u8,
     values: []const []const u8,
     help: bool,
+    local_start: usize = 0,
 
     pub fn path(inv: *const Invocation) []const u8 {
         return if (inv.command) |c| c.path else "";
@@ -107,6 +113,11 @@ pub const Invocation = struct {
             if (std.mem.eql(u8, inv.names[i], long)) return inv.values[i];
         }
         return null;
+    }
+
+    /// Whether a flag was last given without its optional value.
+    pub fn bare(inv: *const Invocation, long: []const u8) bool {
+        return (inv.get(long) orelse return false).ptr == absent.ptr;
     }
 
     /// Whether a flag without a value is on (`--x`, not `--x=false`).
@@ -159,6 +170,7 @@ const Parser = struct {
     values: std.ArrayList([]const u8) = .empty,
     globals: std.ArrayList([]const u8) = .empty,
     help: bool = false,
+    local_start: usize = 0,
 
     fn path(p: *const Parser) []const u8 {
         return if (p.command) |c| c.path else "";
@@ -177,6 +189,14 @@ const Parser = struct {
     }
 
     fn record(p: *Parser, f: Found, value: []const u8) !void {
+        if (p.g.dialect == .clap) {
+            const name = f.flag.long;
+            if (std.mem.eql(u8, name, "style") and (p.command != null or !contains(&.{ "fancy", "minimal" }, value)))
+                return usage(p.err, "use --style fancy or --style minimal before the command", .{});
+            const previous = if (f.global) p.globals.items else p.names.items[p.local_start..];
+            if (contains(previous, name) and !contains(&.{ "add", "rm", "attach", "inputs", "team" }, name))
+                return usage(p.err, "--{s} cannot be used more than once", .{name});
+        }
         try p.names.append(p.alloc, f.flag.long);
         try p.values.append(p.alloc, value);
         if (f.global) try p.globals.append(p.alloc, f.flag.long);
@@ -231,7 +251,7 @@ const Parser = struct {
             },
             .optional => {
                 if (attached) |v| return p.record(f, v);
-                if (p.g.dialect == .cobra or p.i >= p.argv.len or looksLikeFlag(p.argv[p.i])) return p.record(f, "");
+                if (p.g.dialect == .cobra or p.i >= p.argv.len or looksLikeFlag(p.argv[p.i])) return p.record(f, absent);
                 p.i += 1;
                 return p.record(f, p.argv[p.i - 1]);
             },
@@ -245,6 +265,7 @@ const Parser = struct {
                 if (p.positionals.items.len > 0) p.leads = try p.positionals.toOwnedSlice(p.alloc);
                 if (p.command) |c| if (p.g.dialect == .clap and p.leads.len < c.min)
                     return usage(p.err, "{s} needs an argument before {s}", .{ c.path, a });
+                p.local_start = p.names.items.len;
                 p.command = next;
                 return;
             }
@@ -264,6 +285,7 @@ const Parser = struct {
             .names = p.names.items,
             .values = p.values.items,
             .help = p.help,
+            .local_start = p.local_start,
         };
         const c = p.command orelse return inv;
         if (p.help or !c.runs) return inv;
@@ -288,7 +310,7 @@ fn looksLikeFlag(s: []const u8) bool {
 }
 
 /// pflag's spellings of a boolean.
-fn boolean(v: []const u8) ?bool {
+pub fn boolean(v: []const u8) ?bool {
     if (contains(&.{ "1", "t", "T", "true", "TRUE", "True" }, v)) return true;
     if (contains(&.{ "0", "f", "F", "false", "FALSE", "False" }, v)) return false;
     return null;
@@ -375,7 +397,10 @@ test "the dialects read optional values, booleans and dashes their own way" {
     const spaced = &.{ "issue", "close", "1", "-c", "bye" };
     try testing.expectEqual(2, (try parseAs(a, .cobra, spaced)).positionals.len);
     try testing.expectEqualStrings("bye", (try parseAs(a, .clap, spaced)).get("comment").?);
-    try testing.expectEqualStrings("", (try parseAs(a, .clap, &.{ "issue", "close", "1", "-c" })).get("comment").?);
+    const bare = try parseAs(a, .clap, &.{ "issue", "close", "1", "-c" });
+    try testing.expect(bare.bare("comment"));
+    try testing.expectEqualStrings("", bare.get("comment").?);
+    try testing.expect(!(try parseAs(a, .clap, &.{ "issue", "close", "1", "-c", "" })).bare("comment"));
 
     const dashed = &.{ "issue", "comment", "5", "--body", "-x" };
     try testing.expectEqualStrings("-x", (try parseAs(a, .cobra, dashed)).get("body").?);

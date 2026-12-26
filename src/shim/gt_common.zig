@@ -184,10 +184,11 @@ pub const Reference = struct { repo: ?[]const u8 = null, number: u64 };
 /// pull request.
 pub fn reference(arg: []const u8) ?Reference {
     const bare = if (std.mem.startsWith(u8, arg, "#")) arg[1..] else arg;
-    if (std.fmt.parseInt(u64, bare, 10)) |n| return if (n > 0) .{ .number = n } else null else |_| {}
+    if (std.mem.indexOfScalar(u8, bare, '_') == null) if (std.fmt.parseInt(u64, bare, 10)) |n| return if (n > 0) .{ .number = n } else null else |_| {};
     if (std.mem.indexOf(u8, arg, "://") == null) {
         const hash = std.mem.indexOfScalar(u8, arg, '#') orelse return null;
         if (std.mem.indexOfScalar(u8, arg[0..hash], '/') == null) return null;
+        if (std.mem.indexOfScalar(u8, arg[hash + 1 ..], '_') != null) return null;
         const n = std.fmt.parseInt(u64, arg[hash + 1 ..], 10) catch return null;
         return if (n > 0) .{ .repo = arg[0..hash], .number = n } else null;
     }
@@ -195,7 +196,10 @@ pub fn reference(arg: []const u8) ?Reference {
     for ([_][]const u8{ "/issues/", "/pulls/" }) |kind| {
         const i = std.mem.lastIndexOf(u8, url, kind) orelse continue;
         const rest = url[i + kind.len ..];
-        const n = std.fmt.parseInt(u64, rest[0 .. std.mem.indexOfScalar(u8, rest, '/') orelse rest.len], 10) catch return null;
+        const digits = std.mem.sliceTo(rest, '/');
+        if (std.mem.indexOfScalar(u8, digits, '_') != null) return null;
+        const n = std.fmt.parseInt(u64, digits, 10) catch return null;
+        if (n == 0) return null;
         return .{ .repo = url[0..i], .number = n };
     }
     return null;
@@ -363,6 +367,7 @@ pub fn references(ctx: *Ctx, inv: *const Invocation, args: []const []const u8) !
     }
     if (bare != null and selected != null and !inv.given("repo")) if (try target.current(ctx, inv)) |here| {
         if (!try sameRepository(here, selected.?)) return usage(ctx, "{s} means {s} here, which cannot be combined with {s}; run one command per repository", .{ bare.?, here, selected.? });
+        if (repo.parseSpec(selected.?).?.host == null) selected = here;
     };
     return .{ .place = try target.repository(ctx, inv, selected), .numbers = numbers.items };
 }
