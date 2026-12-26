@@ -153,6 +153,8 @@ API reference: `https://<host>/swagger.v1.json`. Developed against Forgejo
 - [x] Select gh or glab 1.141.0 syntax with `--mode` or `smith config set mode`.
       [Coverage](docs/glab-1.141.0.tsv) tracks each command, the flags
       smith handles and the reasons some commands are unavailable.
+- [x] Check glab releases with `mise run upstream` and verify the command
+      inventory against the built binary in `mise run check`.
 
 ## Full stand-ins for gt and fj
 

@@ -42,8 +42,15 @@ smith mr create -R team/site -s fix-nav -b main -t 'Fix navigation' -d 'Keep the
 smith mr view 42 -R team/site --comments
 smith mr note 42 -R team/site -m 'Ready for review' --unique
 smith issue list -R team/site --label bug
+smith work-items list -R team/site --type issue --state opened -F json
+smith issue update 42 -R team/site --spend 30m
+smith timelog list -R team/site --user @me -F json
+smith todo list --type MergeRequest
+smith repo contributors -R team/site -F json
 smith ci list -R team/site --ref main
 smith ci trace test -R team/site --pipeline-id 7
+smith ci delete -R team/site --status failed --older-than 24h --dry-run
+smith cr repository list -R team/site --include-tags -F json
 smith repo view team/site -F json
 smith release view v1.0 -R team/site
 ```
@@ -51,9 +58,9 @@ smith release view v1.0 -R team/site
 ## What transfers
 
 The [command inventory](glab-1.141.0.tsv) covers all 277 runnable commands
-in the pinned glab 1.141.0 reference. The 107 translated commands list the
+in the pinned glab 1.141.0 reference. The 127 translated commands list the
 flags exposed by help. A dash means no command-specific flags. The remaining
-170 give the reason smith declines the command. Use `smith --mode glab mr create
+150 give the reason smith declines the command. Use `smith --mode glab mr create
 --help` to see short options. Flag values and combinations can have further
 restrictions.
 
@@ -61,14 +68,49 @@ restrictions.
 | --- | --- |
 | `mr` | Pull requests, reviews, general notes and inline review comments. Use `!42` or `42`, a branch, or a pull request URL. |
 | `issue` | Issues and comments. Quote `'#42'` in the shell or use `42`. Pull requests sharing the same number space are excluded. |
-| `ci` or `pipeline` | Actions runs and jobs. Run IDs serve as pipeline IDs. Use `smith --mode gh workflow run FILE` to dispatch a named workflow and `smith --mode gh run download` for artifacts. |
+| `work-items` | Create, update, list and delete issues. Lists return `data` and `pagination`. Pass the returned `next_cursor` to `--after` on the next call. |
+| `timelog` | Tracked time on issues and pull requests in a repository or organization. Use `--user @me` for your entries. |
+| `todo` | Forgejo notifications. Unread means pending. `todo done ID` marks one thread as read. **`todo done --all` marks all notifications on the host as read.** |
+| `ci` or `pipeline` | Actions runs and jobs. Run IDs serve as pipeline IDs. Use `ci delete --dry-run` to inspect the exact requests before deleting runs. |
+| `job artifact` | Extract unexpired artifacts from the latest successful run on a ref when it has a single job with the requested name. Existing files are preserved. |
 | `repo` | Repositories and collaborators. Creation defaults to private. `repo archive` downloads source. Use `repo update --archive` to archive a repository. |
 | `label`, `milestone`, `release` | Repository metadata and release assets. `release create` updates an existing release unless you pass `--no-update`. |
 | `variable` | Repository or organization Actions variables. Imports reject masked, hidden, protected, file or environment-specific values. Use `smith --mode gh secret` for secrets. |
 | `packages` | Packages linked to the selected repository. Upload and download use the generic registry. Downloads check SHA-256 by default. |
-| `runner`, `user events` | List or create Actions runners and inspect the signed-in user's activity. |
+| `container-registry` or `cr` | List, view and delete linked container images and tags. Use a named tag for tag deletion. |
+| `runner`, `user events` | List or create Actions runners, delete a runner registered to the current checkout and inspect the signed-in user's activity. |
 | `deploy-key`, `ssh-key`, `gpg-key` | Repository deploy keys and account public keys. |
 | `auth`, `config`, `alias`, `api` | smith logins and preferences, glab-specific aliases and the Forgejo REST API. |
+
+## Where the Forgejo model differs
+
+- `ci run -b main` dispatches the one workflow with a `workflow_dispatch`
+  trigger on that ref. Set declared inputs with `--input name:value`. If
+  several workflows qualify, choose one with `smith --mode gh workflow run FILE`.
+  Forgejo associates artifacts with runs. For multi-job runs, use
+  `smith --mode gh run download ID` to download by run.
+- `issue create --linked-issues 1,2` adds references to the description.
+  `--link-type blocks` and `--link-type is_blocked_by` create dependencies.
+  `--template` accepts a file path or a name in the checkout's
+  `.gitlab/issue_templates` or `.gitlab/merge_request_templates` folder.
+  With `-R`, named templates come from the selected project's default branch.
+  `--attach` takes local files and uses Forgejo attachments. Creating a
+  ticket and uploading its files are separate requests.
+- `mr update --fill` reads commits from the selected pull request.
+  `mr todo` can reopen an existing notification for that pull request.
+  Forgejo cannot create a notification on demand.
+- `repo contributors` groups commit authors by email on the default branch.
+  It reads the commit history before sorting and paging, so a large repository
+  may take a while. The report omits GitLab's addition and deletion counts.
+  `repo mirror --direction push` configures an outbound mirror for an existing
+  repository. Use an HTTPS or SSH URL without embedded passwords.
+- The ID shown by `cr repository list` is the oldest linked package version
+  ID for that image. List again if you remove that version. Repository
+  deletion removes all its linked tags. smith checks their IDs and project
+  links before sending the first delete request.
+- `config edit` opens smith's shared preferences and checks the edited ZON
+  before saving. `alias set --shell` stores a shell command for glab mode.
+  The Git credential helper works in both modes.
 
 ## Details for scripts
 

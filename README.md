@@ -354,6 +354,9 @@ mise install          # Zig 0.17.1, shellcheck, nfpm
 mise run build        # zig-out/bin/smith
 mise run test         # unit and invocation tests (-Dtest-filter=... for a subset)
 mise run check        # the gate: zig fmt --check, shellcheck, installer and packaging checks, tests, safe build
+mise run upstream     # compare gh, gt, fj and glab releases with their recorded command sets
+mise run upstream --refresh glab  # recheck even when the glab version matches
+mise run glab-inventory          # verify the command inventory against the built CLI
 mise run dist         # release archives, .deb and .rpm packages and the source tarball in dist/
 mise run aur 0.9.0    # the Arch PKGBUILDs for a published release (0.9.0 or later), in dist/aur
 mise run coverage     # line coverage under kcov (needs kcov installed)

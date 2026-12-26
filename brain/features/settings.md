@@ -58,11 +58,15 @@ its default. `config unset mode` works from either mode.
 - `src/glab/glab.zig` uses the recorded grammar and the shared command
   parser. Its supported commands feed smith's own help and completion.
   Only gt and fj participate in shim installation and executable dispatch.
-- The two alias lists are `aliases` and `glab_aliases`. A shortcut from one
-  list cannot shadow a command or alias in the other mode.
+- `Settings.aliasFor` selects `aliases` or `glab_aliases`. The gt shim uses
+  its own `gt_aliases`. The Git credential helper remains available in either
+  command mode. `config edit` validates the edited ZON and checks for
+  concurrent changes before replacing the preferences file.
 - `src/glab/common.zig` resolves repositories and validates explicit URLs
   against `-R`. `mr.zig` checks push destinations and supplies the observed
   head to `pr.submitMerge`. `ci.zig` translates pipelines to Actions runs.
+  `reports.zig` reads tracked time, commit authors and notification threads.
+  `registry.zig` groups linked container versions by image name.
   `shapes.zig` maps response fields for JSON.
 
 See the [mode guide](../../docs/glab.md) and [command inventory](../../docs/glab-1.141.0.tsv).

@@ -105,6 +105,13 @@ records a new grammar. For gt, fj and glab a new runnable command changes
 the `pending` count until smith handles it or records a refusal. The gh
 inventory in `tools/gh.zon` tracks potential features for native smith.
 These checks require downloads and run separately from the local gate.
+Use `mise run upstream --refresh glab` to compare commands even when the
+version matches. Without a tool name, `--refresh` checks all four.
+
+The local gate runs `tools/glab_inventory.py` against the built smith
+binary in a temporary home. It checks every runnable command's help or
+refusal against the glab inventory. After reviewing changes, use
+`mise run glab-inventory --write` to regenerate the inventory.
 
 What each gt and fj command still needs from smith is listed in
 `docs/shims/*.tsv`: `direct` same command and flags, `translate` other names,

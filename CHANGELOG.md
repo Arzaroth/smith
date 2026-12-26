@@ -18,6 +18,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
   `smith config set mode glab`. Both modes use smith's Forgejo login and
   have separate aliases. The default remains `gh`. See the [mode guide](docs/glab.md)
   for supported commands and flags.
+- Use glab syntax for issue work items, time reports, push mirrors,
+  contributors, notification to-dos, container images and Actions workflow
+  dispatch. The upstream check now includes glab, and `mise run check`
+  verifies the published glab command inventory.
 
 ## [0.10.2] - 2026-12-18
 
