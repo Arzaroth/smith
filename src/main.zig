@@ -196,6 +196,7 @@ test {
     _ = @import("tests/shim_gt_label_test.zig");
     _ = @import("tests/shim_gt_milestone_test.zig");
     _ = @import("tests/shim_gt_pull_test.zig");
+    _ = @import("tests/shim_gt_project_test.zig");
     _ = @import("tests/shim_gt_review_test.zig");
     _ = @import("tests/shim_gt_search_test.zig");
     _ = @import("tests/shim_gt_checkout_test.zig");
