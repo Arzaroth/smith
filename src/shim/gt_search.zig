@@ -228,16 +228,18 @@ fn failures(ctx: *Ctx, inv: *const Invocation, s: *Source, f: Filter, p: *const 
     if (!shape.on(info, "has_actions")) return;
     try result.put(ctx.alloc, "runs_repository", shapes.string(name));
     try result.put(ctx.alloc, "runs_included", .{ .bool = true });
-    if (!p.wants("failing_runs")) return;
+    if (p.out != null and !p.wants("failing_runs")) return;
     var reader = act.Reader.init(ctx, &t);
     var a: json.Array = .init(ctx.alloc);
     const runs = try t.client.listValues(try reader.path("/runs?status=failure", .{}), p.limit, "workflow_runs");
     for (runs) |item| {
         var obj = try reader.run(item);
-        try obj.put(ctx.alloc, "workflow", shapes.string(try reader.workflowName(shape.text(item, "workflow_id"))));
-        const id = std.math.cast(u63, shape.int(item, "id")) orelse return ctx.fail("invalid run ID", .{});
-        if (id == 0) return ctx.fail("missing run ID", .{});
-        try obj.put(ctx.alloc, "attempt", .{ .integer = act.latest(try reader.rawJobs(id)) });
+        if (p.out != null) {
+            try obj.put(ctx.alloc, "workflow", shapes.string(try reader.workflowName(shape.text(item, "workflow_id"))));
+            const id = std.math.cast(u63, shape.int(item, "id")) orelse return ctx.fail("invalid run ID", .{});
+            if (id == 0) return ctx.fail("missing run ID", .{});
+            try obj.put(ctx.alloc, "attempt", .{ .integer = act.latest(try reader.rawJobs(id)) });
+        }
         try a.append(.{ .object = obj });
     }
     try result.put(ctx.alloc, "failing_runs", .{ .array = a });
@@ -276,7 +278,7 @@ fn status(ctx: *Ctx, inv: *const Invocation) !u8 {
     std.mem.sort(json.Value, mentions.array.items, {}, recent);
     mentions.array.items.len = @min(p.limit, mentions.array.items.len);
     try result.put(ctx.alloc, "mentions", mentions);
-    if (p.wants("runs_included") or p.wants("runs_repository") or p.wants("failing_runs")) try failures(ctx, inv, &s, f, &p, &result);
+    if (p.out == null or p.wants("runs_included") or p.wants("runs_repository") or p.wants("failing_runs")) try failures(ctx, inv, &s, f, &p, &result);
     if (p.out == null) _ = try p.one(.{ .object = prs }, pull_fields);
     return p.one(.{ .object = result }, summary);
 }

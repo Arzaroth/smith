@@ -48,12 +48,26 @@ pub fn list(reg: Registry, kind: ?[]const u8, search: ?[]const u8, exact: ?[]con
     return reg.client.listMatching(url.items, limit, null, Filter{ .kind = kind, .exact = exact });
 }
 
+fn fraction(timestamp: []const u8) []const u8 {
+    if (timestamp.len <= 20 or timestamp[19] != '.') return "";
+    const raw = timestamp[20..];
+    const end = std.mem.indexOfNone(u8, raw, "0123456789") orelse raw.len;
+    return std.mem.trimEnd(u8, raw[0..end], "0");
+}
+
+fn newer(a: []const u8, b: []const u8) bool {
+    const parse = @import("term.zig").parseTime;
+    const left = parse(a) orelse return false;
+    const right = parse(b) orelse return true;
+    if (left != right) return left > right;
+    return std.mem.lessThan(u8, fraction(b), fraction(a));
+}
+
 fn latest(reg: Registry, kind: []const u8, name: []const u8) !json.Value {
     const versions = try reg.list(kind, null, name, std.math.maxInt(u32));
     if (versions.len == 0) return reg.client.ctx.fail("no versions of {s} found", .{name});
-    const parse = @import("term.zig").parseTime;
     var newest = versions[0];
-    for (versions[1..]) |v| if ((parse(text(newest, "created_at")) orelse std.math.minInt(i64)) < (parse(text(v, "created_at")) orelse std.math.minInt(i64))) {
+    for (versions[1..]) |v| if (newer(text(v, "created_at"), text(newest, "created_at"))) {
         newest = v;
     };
     return newest;
