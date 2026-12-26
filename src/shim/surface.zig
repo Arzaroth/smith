@@ -288,7 +288,7 @@ fn looksLikeFlag(s: []const u8) bool {
 }
 
 /// pflag's spellings of a boolean.
-fn boolean(v: []const u8) ?bool {
+pub fn boolean(v: []const u8) ?bool {
     if (contains(&.{ "1", "t", "T", "true", "TRUE", "True" }, v)) return true;
     if (contains(&.{ "0", "f", "F", "false", "FALSE", "False" }, v)) return false;
     return null;

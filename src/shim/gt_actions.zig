@@ -378,7 +378,7 @@ fn seconds(v: json.Value) i64 {
     return if (v == .string) term.parseTime(v.string) orelse 0 else 0;
 }
 
-fn latest(jobs: []const json.Value) i64 {
+pub fn latest(jobs: []const json.Value) i64 {
     var n: i64 = 1;
     for (jobs) |j| n = @max(n, shape.int(j, "attempt"));
     return n;
@@ -451,7 +451,7 @@ pub const Reference = struct {
             ref.job_attempt = if (std.mem.eql(u8, rest, "attempt")) positive(parts.next()) else null;
             if (ref.job_attempt == null or parts.next() != null) return common.usage(ctx, "a job URL requires a job number", .{});
             if (ref.attempt) |a| if (a != ref.job_attempt.?) return common.usage(ctx, "--attempt {d} cannot be combined with the URL of attempt {d}", .{ a, ref.job_attempt.? });
-        }
+        } else return common.usage(ctx, "unexpected run URL suffix", .{});
         return ref;
     }
 
@@ -480,7 +480,9 @@ pub fn select(ctx: *Ctx, inv: *const Invocation, ref: Reference, offered: []cons
         const v = try place.client.getValue(try reader.path("/runs?page=1&limit=1&run_number={d}", .{index}));
         const found = shape.elements(v, "workflow_runs");
         if (found.len == 0) return ctx.fail("run {d} not found in {s}/{s}", .{ index, place.repo.owner, place.repo.name });
-        return .{ .place = place, .id = @intCast(shape.int(found[0], "id")) };
+        const id = shape.int(found[0], "id");
+        if (id <= 0 or shape.int(found[0], "index_in_repo") != index) return ctx.fail("the server did not return run number {d}", .{index});
+        return .{ .place = place, .id = @intCast(id) };
     }
     var q: common.Query = try .init(ctx, "{s}", .{try reader.path("/runs?page=1&limit=10", .{})});
     for (offered) |s| for (filtered(s).?) |theirs| try q.add("status", theirs);
@@ -493,7 +495,9 @@ pub fn select(ctx: *Ctx, inv: *const Invocation, ref: Reference, offered: []cons
     const answer = std.mem.trim(u8, try ctx.prompt("Select a run"), " \t\r\n");
     const n = std.fmt.parseInt(usize, answer, 10) catch 0;
     if (n < 1 or n > found.len) return ctx.fail("\"{s}\" is not one of the runs listed", .{answer});
-    return .{ .place = place, .id = @intCast(shape.int(found[n - 1], "id")) };
+    const id = shape.int(found[n - 1], "id");
+    if (id <= 0) return ctx.fail("invalid run ID", .{});
+    return .{ .place = place, .id = @intCast(id) };
 }
 
 test filtered {
