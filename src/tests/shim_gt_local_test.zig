@@ -174,3 +174,62 @@ test "gt Git helper confines the response to the requested login and origin" {
     try std.testing.expect(std.mem.startsWith(u8, h.stdout(), "username=me\npassword="));
     try std.testing.expect(std.mem.endsWith(u8, h.stdout(), "\n\n"));
 }
+
+test "gt auth logout removes a scoped login with no readable username after confirmation" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = "/api/forgejo/v1/version", .body = @import("fixtures.zig").version },
+        .{ .path = "/api/v1/user", .status = 403, .body = "{}" },
+    }, .{ .config = false });
+    defer h.deinit();
+    try gt.setUp(&h);
+    h.ctx.stdin_data = "limited";
+    try gt.run(&h, 0, &.{ "auth", "login", "--with-token", "--credential-store", "file" });
+    try std.testing.expect((try config.load(&h.ctx)).hosts[0].user == null);
+    try gt.run(&h, 2, &.{ "auth", "logout" });
+    try gt.run(&h, 0, &.{ "auth", "logout", "--yes" });
+    try std.testing.expectEqual(0, (try config.load(&h.ctx)).hosts.len);
+}
+
+test "gt auth refuses a logout confirmation after a switch or replacement" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    var cfg = try config.load(&h.ctx);
+    const named = cfg.hosts[0];
+    var unnamed = named;
+    unnamed.user = null;
+    try cfg.put(h.ctx.alloc, unnamed);
+    try config.save(&h.ctx, cfg);
+    const auth = @import("../cmd/auth.zig");
+    try std.testing.expectError(error.Reported, auth.logoutConfirmed(&h.ctx, named));
+    try cfg.put(h.ctx.alloc, named);
+    try config.save(&h.ctx, cfg);
+    try std.testing.expectError(error.Reported, auth.logoutConfirmed(&h.ctx, unnamed));
+    var other = named;
+    other.token = "changed";
+    try cfg.put(h.ctx.alloc, other);
+    try config.save(&h.ctx, cfg);
+    try std.testing.expectError(error.Reported, auth.logoutConfirmed(&h.ctx, named));
+    try std.testing.expectEqual(2, (try config.load(&h.ctx)).hosts.len);
+}
+
+test "gt auth login refuses an account added between discovery and the save lock" {
+    var h: Harness = undefined;
+    var routes = [_]Harness.Mock.Route{
+        .{ .path = "/api/forgejo/v1/version", .body = @import("fixtures.zig").version },
+        .{ .path = "/api/v1/user", .status = 403, .body = "{}" },
+    };
+    try h.init(&routes, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    var raced = (try config.load(&h.ctx)).hosts[0];
+    raced.user = null;
+    var writer: std.Io.Writer.Allocating = .init(h.ctx.alloc);
+    try std.zon.stringify.serialize(config.Config{ .hosts = &.{raced} }, .{}, &writer.writer);
+    routes[1].write_before_reply = .{ .sub_path = try h.path("config/hosts.zon"), .data = writer.written() };
+    h.ctx.stdin_data = "limited";
+    try gt.run(&h, 1, &.{ "auth", "login", "--with-token", "--credential-store", "file" });
+    try h.expectErr("login changed");
+    try std.testing.expect(@import("../oauth.zig").sameLogin((try config.load(&h.ctx)).hosts[0], raced));
+}
