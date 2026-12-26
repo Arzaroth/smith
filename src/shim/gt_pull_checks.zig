@@ -174,7 +174,19 @@ fn wait(w: *Watch, arena: *std.heap.ArenaAllocator, required: bool, interval: i6
     while (start.durationTo(std.Io.Clock.awake.now(ctx.io)).toNanoseconds() < limit) {
         _ = arena.reset(.free_all);
         const quiet = if (last) |success| success.durationTo(std.Io.Clock.awake.now(ctx.io)).toSeconds() < patience else false;
-        if (once(&poll, &said, quiet, required)) |found| {
+        const budget = limit - start.durationTo(std.Io.Clock.awake.now(ctx.io)).toNanoseconds();
+        if (budget <= 0) break;
+        const Result = union(enum) { reply: anyerror!?[]const json.Value, timeout: std.Io.Cancelable!void };
+        var buffer: [2]Result = undefined;
+        var select = std.Io.Select(Result).init(ctx.io, &buffer);
+        defer select.cancelDiscard();
+        try select.concurrent(.timeout, std.Io.sleep, .{ ctx.io, .fromNanoseconds(budget), .awake });
+        try select.concurrent(.reply, once, .{ &poll, &said, quiet, required });
+        const result = switch (try select.await()) {
+            .timeout => break,
+            .reply => |reply| reply,
+        };
+        if (result) |found| {
             if (found) |items| {
                 if (start.durationTo(std.Io.Clock.awake.now(ctx.io)).toNanoseconds() >= limit) break;
                 return items;
