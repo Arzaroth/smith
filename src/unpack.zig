@@ -8,6 +8,10 @@ const Ctx = @import("Ctx.zig");
 pub const Existing = enum { refuse, replace, keep };
 
 pub fn unpack(ctx: *Ctx, archive: []const u8, dir: []const u8, existing: Existing) !void {
+    return unpackListing(ctx, archive, dir, existing, null);
+}
+
+pub fn unpackListing(ctx: *Ctx, archive: []const u8, dir: []const u8, existing: Existing, paths: ?*std.ArrayList([]const u8)) !void {
     const io = ctx.io;
     const cwd = std.Io.Dir.cwd();
     var file = cwd.openFile(io, archive, .{}) catch |e| return ctx.fail("cannot read {s}: {t}", .{ archive, e });
@@ -41,6 +45,9 @@ pub fn unpack(ctx: *Ctx, archive: []const u8, dir: []const u8, existing: Existin
         error.OutOfMemory, error.Reported => |x| return x,
         else => return ctx.fail("cannot unpack {s}: {t}", .{ e.name, why }),
     };
+    if (paths) |out| {
+        for (entries.items) |e| if (!e.directory()) try out.append(ctx.alloc, e.name);
+    }
 }
 
 const Entry = struct {
