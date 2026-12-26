@@ -21,7 +21,7 @@ check-update	unavailable	update smith through its installer or package manager
 ci cancel job	unavailable	Forgejo cancels whole runs. Use smith --mode glab ci cancel pipeline
 ci cancel pipeline	translate	--dry-run --repo
 ci config compile	unavailable	Forgejo uses Actions workflows
-ci delete	translate	--dry-run --repo
+ci delete	translate	--dry-run --older-than --page --paginate --per-page --repo --source --status
 ci get	translate	--branch --jq --merge-request --output --pipeline-id --repo --status --with-job-details
 ci lint	unavailable	Forgejo cannot lint GitLab CI files
 ci list	translate	--jq --name --order --output --page --per-page --ref --repo --sha --sort --source --status --updated-after --updated-before --username

@@ -26,7 +26,7 @@ pub const answers = [_]Tool.Answer{
     .{ .path = "ci trace", .takes = &select_flags, .run = job },
     .{ .path = "ci retry", .takes = &select_flags, .run = job },
     .{ .path = "ci cancel pipeline", .takes = &.{"repo"}, .run = change },
-    .{ .path = "ci delete", .takes = &.{"repo"}, .run = change },
+    .{ .path = "ci delete", .takes = &.{ "repo", "status", "source", "older-than", "page", "per-page", "paginate" }, .run = change },
 };
 
 pub const refusals = [_]Tool.Refusal{
@@ -151,7 +151,38 @@ fn job(ctx: *Ctx, inv: *const Invocation) !u8 {
     return 0;
 }
 
+fn filteredDelete(ctx: *Ctx, inv: *const Invocation) !u8 {
+    if (inv.arg(0) != null) return common.usage(ctx, "choose pipeline IDs or filters, not both", .{});
+    if (inv.given("status")) _ = try common.choice(ctx, inv, "status", &.{ "running", "pending", "success", "failed", "canceled", "skipped", "created" });
+    if (inv.given("source")) _ = try common.choice(ctx, inv, "source", &.{ "push", "merge_request_event", "schedule", "web" });
+    const before = if (inv.get("older-than")) |age| blk: {
+        const seconds = @import("../tracking.zig").spent(age) orelse return common.usage(ctx, "supply a positive duration such as 24h", .{});
+        break :blk ctx.now - seconds;
+    } else null;
+    var page = try common.Page.init(ctx, inv);
+    if (!inv.given("per-page")) page.per = 20;
+    var at = try common.place(ctx, inv, null);
+    const filter: Filter = .{ .ctx = ctx, .inv = inv, .after = null, .before = before };
+    const path = try at.path("/actions/runs", .{});
+    const runs = if (inv.on("paginate")) blk: {
+        const all = try at.client.listMatching(path, std.math.maxInt(u32), "workflow_runs", filter);
+        break :blk all[@min(all.len, @as(usize, page.per) * (page.number - 1))..];
+    } else try page.fetch(&at.client, path, "workflow_runs", filter);
+    for (runs) |run| {
+        if (shape.int(run, "id") <= 0 or !surface.contains(&.{ "running", "waiting", "success", "failure", "cancelled", "skipped", "blocked" }, shape.text(run, "status")))
+            return ctx.fail("unexpected pipeline data; no pipelines deleted", .{});
+    }
+    for (runs) |run| {
+        const id = shape.int(run, "id");
+        try at.delete("/actions/runs/{d}", .{id});
+        try ctx.out.print("Deleted #{d}\n", .{id});
+    }
+    return 0;
+}
+
 fn change(ctx: *Ctx, inv: *const Invocation) !u8 {
+    if (inv.given("status") or inv.given("source") or inv.given("older-than")) return filteredDelete(ctx, inv);
+    if (inv.given("page") or inv.given("per-page") or inv.given("paginate")) return common.usage(ctx, "pagination requires a pipeline filter", .{});
     const args = try common.several(ctx, inv.positionals);
     if (args.len == 0) return common.usage(ctx, "supply a pipeline ID", .{});
     const ids = try ctx.alloc.alloc(i64, args.len);
