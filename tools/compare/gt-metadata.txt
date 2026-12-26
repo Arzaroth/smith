@@ -1,0 +1,12 @@
+gt milestone create sprint --deadline 2027-02-01 --json title,state,due_date
+gt milestone edit sprint --description notes --json description,title
+gt milestone issue add sprint 1 --json number,milestone
+gt milestone issue list sprint --json number
+gt milestone issue remove sprint 1 --json number,milestone
+gt milestone close sprint --json title,state
+gt milestone reopen sprint --json title,state
+gt milestone delete sprint --yes --json title
+gt time create 1 1h20m --json seconds,issue_number,user
+gt time list --issue 1 --json seconds,repository,issue_number,user
+gt time reset 1 --yes
+gt time list --issue 1 --json seconds
