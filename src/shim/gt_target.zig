@@ -142,7 +142,10 @@ pub fn repository(ctx: *Ctx, inv: *const Invocation, selected: ?[]const u8) !Pla
     }
     const spec = repo.parseSpec(raw) orelse return invalid(ctx, raw);
     if (!segment(spec.owner) or !segment(spec.name)) return invalid(ctx, raw);
-    const at: ?[]const u8 = if (spec.host) |name| try serverUrl(ctx, name) else null;
+    const at: ?[]const u8 = if (spec.host) |name| blk: {
+        if (git.parseRemoteUrl(raw)) |u| if (!u.ssh) break :blk try std.fmt.allocPrint(ctx.alloc, "{s}://{s}", .{ u.scheme, name });
+        break :blk try serverUrl(ctx, name);
+    } else null;
     if (at) |url| if (inv.get("host")) |wanted| {
         if (!try names(ctx, try parseInstance(ctx, url), wanted)) return usage(ctx, "--host {s} does not match the server of {s}", .{ wanted, raw });
     };
@@ -170,9 +173,8 @@ pub fn segment(s: []const u8) bool {
 }
 
 fn checkRoot(ctx: *Ctx, raw: []const u8) !void {
-    const start = std.mem.indexOf(u8, raw, "://") orelse return;
-    const rest = std.mem.trimEnd(u8, raw[start + 3 ..], "/");
-    if (std.mem.countScalar(u8, rest, '/') != 2 or std.mem.indexOfAny(u8, rest, "?#") != null)
+    if (std.mem.indexOf(u8, raw, "://") == null and std.mem.indexOfScalar(u8, raw, '@') == null) return;
+    if (!git.rootRemote(raw))
         return usage(ctx, "expected a repository URL at the server root", .{});
 }
 
@@ -235,7 +237,9 @@ fn discover(ctx: *Ctx, inv: *const Invocation) ![]const u8 {
 }
 
 fn located(ctx: *Ctx, r: git.Remote) ![]const u8 {
-    try checkRoot(ctx, r.url);
+    const url = if (git.parseRemoteUrl(r.url) != null) r.url else r.configured orelse r.url;
+    if (!git.rootRemote(url)) return usage(ctx, "expected a remote at the server root", .{});
     const u = r.parse() orelse return usage(ctx, "Git remote \"{s}\" does not point at a repository", .{r.name});
+    if (!u.ssh) return url;
     return std.fmt.allocPrint(ctx.alloc, "{s}/{s}/{s}", .{ u.host, u.owner, u.repo });
 }

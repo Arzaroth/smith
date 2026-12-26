@@ -167,15 +167,13 @@ pub fn pushTarget(c: *const Clone, b: Branch) !Destination {
 
 /// `OWNER/NAME` of a URL on this server.
 fn located(c: *const Clone, url: []const u8) !?[]const u8 {
+    if (!git.rootRemote(url)) return null;
     const u = git.parseRemoteUrl(url) orelse return null;
     const h = c.place.client.host;
     if (u.ssh) {
         if (!h.matches(u.host)) return null;
     } else {
         if (!eqlIgnoreCase(h.name, u.host) or !eqlIgnoreCase(h.scheme, u.scheme)) return null;
-        const rest = url[u.scheme.len + 3 ..];
-        const path = rest[std.mem.indexOfScalar(u8, rest, '/').? + 1 ..];
-        if (std.mem.countScalar(u8, std.mem.trimEnd(u8, path, "/"), '/') != 1) return null;
     }
     if (!target.segment(u.owner) or !target.segment(u.repo)) return null;
     return try std.fmt.allocPrint(c.ctx.alloc, "{s}/{s}", .{ u.owner, u.repo });

@@ -103,7 +103,7 @@ fn ofCurrentBranch(ctx: *Ctx, inv: *const Invocation, closed: bool) !Selected {
             if (isOpen(item)) return .{ .place = t, .number = n };
             if (!eql(u8, shape.text(item, "state"), "closed")) return ctx.fail("unexpected pull request state", .{});
             recorded = n;
-        } else if (r.status != 404) return t.client.failStatus(.GET, path, r);
+        } else return t.client.failStatus(.GET, path, r);
     }
     const own = try clone.baseName();
     const push = try clone.pushTarget(branch);

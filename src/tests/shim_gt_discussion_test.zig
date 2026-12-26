@@ -138,7 +138,7 @@ test "gt timeline hides issues the account cannot read" {
     try h.expectOut("added label \"bug\"");
 }
 
-test "gt pr comment verifies the recorded base server and only falls through on a missing record" {
+test "gt pr comment verifies the recorded base server and stops on a missing record" {
     var h: Harness = undefined;
     try h.init(&.{
         .{ .path = repo ++ "/pulls/7", .status = 500, .body = "{\"message\":\"lookup failed\"}", .times = 1 },
@@ -160,7 +160,7 @@ test "gt pr comment verifies the recorded base server and only falls through on 
     try gt.run(&h, 1, args);
     try h.expectErr("lookup failed");
     try std.testing.expectEqual(1, h.mock.count(.POST, pull ++ "/comments"));
-    try gt.run(&h, 0, args);
-    try std.testing.expectEqual(2, h.mock.count(.POST, pull ++ "/comments"));
+    try gt.run(&h, 1, args);
+    try std.testing.expectEqual(1, h.mock.count(.POST, pull ++ "/comments"));
     try std.testing.expectEqual(0, h.mock.count(.POST, repo ++ "/issues/7/comments"));
 }
