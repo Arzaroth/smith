@@ -37,13 +37,14 @@ pub const command = cli.Command{ .name = "stack", .summary = "Manage a chain of 
     sub("reorder", "Replay layers in a new order", "[<branch>...]", 0, std.math.maxInt(usize), &.{ cli.repo_flag, .{ .long = "abort", .help = "Cancel a replay" }, .{ .long = "continue", .help = "Resume after resolving conflicts" } }),
     sub("sync", "Restack branches, push and reconcile pull requests", "", 0, 0, &.{ cli.repo_flag, hooks, .{ .long = "update-base", .help = "Replay onto the latest base" }, .{ .long = "skip-push", .help = "Only restack locally" }, .{ .long = "skip-mr-creation", .help = "Do not create pull requests" }, .{ .long = "skip-mr-retargeting", .help = "Keep existing pull request targets" }, .{ .long = "template", .value = "file", .help = "Pull request template name or local path" }, .{ .long = "label", .short = 'l', .value = "label", .help = "Label new pull requests" }, .{ .long = "assignee", .short = 'a', .value = "login", .help = "Assign new pull requests" }, .{ .long = "reviewer", .value = "login", .help = "Request a review" } }),
 } };
-pub const Layer = struct { branch: Str, parent: Str, pushed: Str = "" };
+pub const Layer = struct { branch: Str, parent: Str, pushed: Str = "", pull: i64 = 0 };
 pub const Stack = struct {
     name: Str,
     base: Str,
     root: Str,
     layers: []Layer = &.{},
     next: usize = 1,
+    repository: Str = "",
     fn index(s: Stack, branch: Str) ?usize {
         for (s.layers, 0..) |l, i| if (eq(l.branch, branch)) return i;
         return null;
@@ -62,8 +63,11 @@ pub const State = struct {
         return null;
     }
     fn current(self: State, branch: Str) ?*Stack {
+        const active = self.find(self.selected);
+        if (active) |s| if (eq(s.base, branch) and s.layers.len == 0) return s;
         for (self.stacks) |*s| if (s.index(branch) != null) return s;
-        return self.find(self.selected);
+        if (active) |s| if (eq(s.base, branch)) return s;
+        return null;
     }
 };
 pub fn capture(ctx: *Ctx, argv: []const Str) !Str {
@@ -75,7 +79,7 @@ pub fn rev(ctx: *Ctx, name: Str) !Str {
 pub fn branchTip(ctx: *Ctx, name: Str) !Str {
     return rev(ctx, try fmt(ctx.alloc, "refs/heads/{s}", .{try git.safeName(ctx, "branch", name)}));
 }
-fn clean(ctx: *Ctx) !void {
+pub fn clean(ctx: *Ctx) !void {
     if ((try capture(ctx, &.{ "status", "--porcelain" })).len != 0) return ctx.fail("commit or stash local changes before replaying a stack", .{});
 }
 fn checkout(ctx: *Ctx, name: Str) !void {
@@ -115,6 +119,7 @@ fn execute(ctx: *Ctx, args: *const Args, op: Str) !u8 {
         try resumeReplay(ctx, file, &state, args.has("abort"));
         return 0;
     }
+    if (try rebasing(ctx)) return ctx.fail("finish the current Git rebase first", .{});
     if (eq(op, "create")) {
         if (branch.len == 0) return ctx.fail("start on a local base branch", .{});
         const s = try add(ctx, &state, args.arg(0) orelse try ask(ctx, "stack name"), branch, try rev(ctx, "HEAD"));
@@ -126,8 +131,8 @@ fn execute(ctx: *Ctx, args: *const Args, op: Str) !u8 {
         try infer(ctx, file, &state, args, branch);
         return 0;
     }
-    const named = eq(op, "switch") or eq(op, "delete");
-    const s = if (named and args.arg(0) != null) state.find(args.arg(0).?) orelse return ctx.fail("unknown stack", .{}) else if (eq(op, "switch")) state.find(try ask(ctx, "stack name")) orelse return ctx.fail("unknown stack", .{}) else state.current(branch) orelse return ctx.fail("no active stack, use stack create or switch", .{});
+    const requested = if (eq(op, "switch")) args.arg(0) orelse try ask(ctx, "stack name") else if (eq(op, "delete")) args.arg(0) else null;
+    const s = if (requested) |name| state.find(name) orelse return ctx.fail("unknown stack {s}", .{name}) else state.current(branch) orelse return ctx.fail("no active stack, use stack create or switch", .{});
     if (eq(op, "delete")) {
         if (!try ctx.confirm(try fmt(ctx.alloc, "Forget stack {s} and keep its branches?", .{s.name}), args.has("yes"))) return 1;
         if (eq(s.name, state.selected)) state.selected = "";
@@ -147,7 +152,8 @@ fn execute(ctx: *Ctx, args: *const Args, op: Str) !u8 {
         if (eq(op, "sync") or eq(op, "reorder")) {
             if (branch.len == 0) return ctx.fail("check out a branch before replay", .{});
             const sync = eq(op, "sync");
-            const root = if (sync and args.has("update-base")) try publish.latest(ctx, args, s) else s.root;
+            const root = if (sync) try publish.prepare(ctx, args, s, file, &state, branch) else s.root;
+            if (s.layers.len == 0) return 0;
             const order = if (sync) try ctx.alloc.dupe(Layer, s.layers) else try reordered(ctx, args, s);
             try replay(ctx, file, &state, s, branch, root, order);
             if (sync and !args.has("skip-push")) try publish.push(ctx, args, s, file, &state);
@@ -265,7 +271,7 @@ fn reordered(ctx: *Ctx, args: *const Args, s: *Stack) ![]Layer {
 fn worktree(ctx: *Ctx) !Str {
     return capture(ctx, &.{ "rev-parse", "--absolute-git-dir" });
 }
-fn checkWorktrees(ctx: *Ctx, order: []Layer, original: Str) !void {
+pub fn checkWorktrees(ctx: *Ctx, order: []Layer, original: Str) !void {
     var lines = std.mem.tokenizeScalar(u8, try capture(ctx, &.{ "worktree", "list", "--porcelain" }), '\n');
     const prefix = "branch refs/heads/";
     while (lines.next()) |line| {
@@ -325,7 +331,7 @@ fn resumeReplay(ctx: *Ctx, file: File, state: *State, abort: bool) !void {
                     if (try rebasing(ctx)) return ctx.fail("another rebase is in progress", .{});
                     r.waiting = true;
                     try file.write(state.*);
-                    git.run(ctx, &.{ "rebase", "--no-update-refs", "--keep-empty", "--empty=keep", "--onto", parent, l.parent, r.old[i] }) catch return ctx.fail("resolve and stage conflicts, then run stack reorder --continue, or use --abort", .{});
+                    git.run(ctx, &.{ "rebase", "--no-update-refs", "--reapply-cherry-picks", "--keep-empty", "--empty=keep", "--onto", parent, l.parent, r.old[i] }) catch return ctx.fail("resolve and stage conflicts, then run stack reorder --continue, or use --abort", .{});
                 }
                 const tip = try rev(ctx, "HEAD");
                 if (try git.currentBranch(ctx) != null or eq(tip, parent) or try git.capture(ctx, &.{ "merge-base", "--is-ancestor", parent, tip }) == null) return ctx.fail("unexpected replay result, use stack reorder --abort", .{});

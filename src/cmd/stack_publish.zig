@@ -12,19 +12,75 @@ const Str = []const u8;
 const fmt = std.fmt.allocPrint;
 const same = std.ascii.eqlIgnoreCase;
 
+fn sameTarget(r: repo.Repo, url: Str) bool {
+    const u = git.parseRemoteUrl(url) orelse return false;
+    const host = if (u.ssh) r.host.matches(u.host) else same(r.host.name, u.host) and same(r.host.scheme, u.scheme);
+    return host and same(r.owner, u.owner) and same(r.name, u.repo);
+}
 fn remote(ctx: *Ctx, r: repo.Repo) !Str {
     const name = r.remote orelse try repo.remoteFor(ctx, r.host, r.owner, r.name) orelse return ctx.fail("no remote for this repository", .{});
     _ = try git.safeName(ctx, "remote", name);
     const url = try stack.capture(ctx, &.{ "remote", "get-url", "--push", "--all", name });
-    const u = git.parseRemoteUrl(url) orelse return ctx.fail("unrecognized push URL", .{});
-    if (std.mem.indexOfScalar(u8, url, '\n') != null or !r.host.matches(u.host) or !same(r.owner, u.owner) or !same(r.name, u.repo)) return ctx.fail("push URL does not match the selected repository", .{});
+    const fetch = try stack.capture(ctx, &.{ "remote", "get-url", name });
+    if (std.mem.indexOfScalar(u8, url, '\n') != null or !sameTarget(r, url) or !sameTarget(r, fetch)) return ctx.fail("remote does not match the selected repository", .{});
     return name;
 }
-pub fn latest(ctx: *Ctx, args: *const Args, s: *stack.Stack) !Str {
-    if (args.has("skip-push") and !args.has("repo")) return stack.branchTip(ctx, s.base);
-    const name = try remote(ctx, try repo.resolve(ctx, args));
-    try git.run(ctx, &.{ "fetch", "--no-tags", name, try fmt(ctx.alloc, "refs/heads/{s}", .{try git.safeName(ctx, "base", s.base)}) });
+fn fetchTip(ctx: *Ctx, name: Str, branch: Str) !Str {
+    try git.run(ctx, &.{ "fetch", "--no-tags", name, try fmt(ctx.alloc, "refs/heads/{s}", .{try git.safeName(ctx, "branch", branch)}) });
     return stack.rev(ctx, "FETCH_HEAD");
+}
+fn fastForward(ctx: *Ctx, name: Str, l: *stack.Layer, current: Str) !void {
+    const ref = try fmt(ctx.alloc, "refs/heads/{s}", .{try git.safeName(ctx, "layer", l.branch)});
+    const ls = try stack.capture(ctx, &.{ "ls-remote", "--heads", name, ref });
+    if (ls.len == 0) return ctx.fail("published branch {s} has been deleted remotely", .{l.branch});
+    if (eq(std.mem.sliceTo(ls, '\t'), l.pushed)) return;
+    const tip = try fetchTip(ctx, name, l.branch);
+    const local = try stack.branchTip(ctx, l.branch);
+    if (try git.capture(ctx, &.{ "merge-base", "--is-ancestor", l.pushed, tip }) == null) return ctx.fail("remote history changed for {s}, inspect it before syncing", .{l.branch});
+    if (try git.capture(ctx, &.{ "merge-base", "--is-ancestor", tip, local }) == null) {
+        if (try git.capture(ctx, &.{ "merge-base", "--is-ancestor", local, tip }) == null) return ctx.fail("local and remote changes diverged on {s}", .{l.branch});
+        if (eq(current, l.branch)) {
+            try stack.clean(ctx);
+            try git.run(ctx, &.{ "merge", "--ff-only", tip });
+        } else try git.run(ctx, &.{ "update-ref", ref, tip, local });
+    }
+    l.pushed = tip;
+}
+fn eq(a: Str, b: Str) bool {
+    return std.mem.eql(u8, a, b);
+}
+pub fn prepare(ctx: *Ctx, args: *const Args, s: *stack.Stack, file: File, state: *stack.State, current: Str) !Str {
+    if (args.has("skip-push")) return if (args.has("update-base")) stack.branchTip(ctx, s.base) else s.root;
+    const r = try repo.resolve(ctx, args);
+    const name = try remote(ctx, r);
+    const key = try r.webUrl(ctx.alloc, "", .{});
+    if (s.repository.len != 0 and !same(s.repository, key)) return ctx.fail("the stack belongs to another repository", .{});
+    s.repository = key;
+    var client = try r.client(ctx);
+    try stack.checkWorktrees(ctx, s.layers, current);
+    var completed: usize = 0;
+    for (s.layers, 0..) |*l, i| {
+        if (l.pushed.len == 0) continue;
+        if (l.pull != 0) {
+            const pr = try client.getValue(try r.path(ctx.alloc, "/pulls/{d}", .{l.pull}));
+            if (!eq(shape.text(pr, "head.ref"), l.branch)) return ctx.fail("unexpected source branch on pull request #{d}", .{l.pull});
+            if (shape.on(pr, "merged")) {
+                if (i != completed or !eq(shape.text(pr, "base.ref"), s.base)) return ctx.fail("pull request #{d} merged out of order, inspect the stack", .{l.pull});
+                if (!eq(l.pushed, try stack.branchTip(ctx, l.branch))) return ctx.fail("{s} has local changes since it was merged", .{l.branch});
+                completed += 1;
+                continue;
+            }
+        }
+        try fastForward(ctx, name, l, current);
+    }
+    const root = if (completed != 0 or args.has("update-base")) try fetchTip(ctx, name, s.base) else s.root;
+    if (completed != 0) {
+        for (s.layers[0..completed]) |l| try ctx.out.print("Merged #{d}, keeping local branch {s}\n", .{ l.pull, l.branch });
+        s.layers = s.layers[completed..];
+        if (s.layers.len == 0) s.root = root;
+    }
+    try file.write(state.*);
+    return root;
 }
 fn values(ctx: *Ctx, args: *const Args, key: Str) ![]const Str {
     var list: std.ArrayList(Str) = .empty;
@@ -68,18 +124,21 @@ pub fn push(ctx: *Ctx, args: *const Args, s: *stack.Stack, file: File, state: *s
     for (s.layers, tips) |*l, tip| l.pushed = tip;
     try file.write(state.*);
     var base = s.base;
-    for (s.layers, tips) |l, tip| {
+    for (s.layers, tips) |*l, tip| {
         defer base = l.branch;
         for (pulls) |p| {
             if (!std.mem.eql(u8, shape.text(p, "head.ref"), l.branch) or !same(shape.text(p, "head.repo.full_name"), full)) continue;
+            l.pull = shape.int(p, "number");
             if (retarget and !std.mem.eql(u8, shape.text(p, "base.ref"), base))
                 try client.sendNoContent(.PATCH, try r.path(ctx.alloc, "/pulls/{d}", .{shape.int(p, "number")}), .{ .base = base });
             break;
-        } else if (create) {
+        } else if (create and l.pull == 0) {
             const title = try stack.capture(ctx, &.{ "log", "-1", "--format=%s", tip });
             const text = try stack.capture(ctx, &.{ "log", "-1", "--format=%b", tip });
             const body = if (preamble.len == 0) text else try fmt(ctx.alloc, "{s}\n\n{s}", .{ preamble, text });
             const made = try client.sendValue(.POST, try r.path(ctx.alloc, "/pulls", .{}), .{ .head = l.branch, .base = base, .title = title, .body = body, .labels = labels, .assignees = assignees });
+            l.pull = shape.int(made, "number");
+            try file.write(state.*);
             try ctx.out.print("{s}\n", .{shape.text(made, "html_url")});
             if (reviewers.len != 0) try client.sendNoContent(.POST, try r.path(ctx.alloc, "/pulls/{d}/requested_reviewers", .{shape.int(made, "number")}), .{ .reviewers = reviewers });
         }
