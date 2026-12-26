@@ -443,3 +443,9 @@ test "what it does not read is an error on its line" {
     try expectBadLine(3, "a: 1\nb: 2\na: 3\n");
     try expectBadLine(2, "a: 1\n\tb");
 }
+
+test "yaml template flow comments and ambiguous mappings" {
+    try expectJson("{\"labels\":[\"bug\",\"ui\"]}", "labels: [bug, # triage ]\n  ui # review ]\n]");
+    try expectJson("[\"# one\",\"tag#2\"]", "['# one', tag#2]");
+    try expectBadLine(1, "{ref: main, ref: release}");
+}

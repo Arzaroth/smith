@@ -441,3 +441,13 @@ test "matches as Rust's regex does" {
     for ([_][]const u8{ "(", "a)", "[a", "*", "(?=x)", "\\p{L}", "\\1", "a{3,2}" }) |bad|
         try std.testing.expectError(error.InvalidRegex, matches(arena.allocator(), bad, "a"));
 }
+
+test "regex handles nested empty repeats and fails closed on unsupported word properties" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    try std.testing.expect(try matches(alloc, "^(((){1000}){1000}){1000}$", ""));
+    try std.testing.expectError(error.InvalidRegex, matches(alloc, "^\\w+$", "\u{1f60a}"));
+    try std.testing.expectError(error.InvalidRegex, matches(alloc, "a\\b", "a\u{2014}"));
+    try std.testing.expect(try matches(alloc, "^\\w+$", "a_b1"));
+}

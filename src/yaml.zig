@@ -481,3 +481,20 @@ test parse {
     for ([_][]const u8{ "a: [1", "a: 1\n b: 2", "a: *none", "a: 1\na: 2", "a: \"x\" y", "a: |x\n  b", "\ta: 1" }) |bad|
         try std.testing.expectError(error.InvalidYaml, parse(arena.allocator(), bad));
 }
+
+test "yaml flow aliases, duplicate keys and first line folding" {
+    try expectYaml("{\"options\":[\"dev\",\"dev\"]}", "options: [&primary dev, *primary]");
+    try expectYaml("{\"name\":\"A build job\"}", "name: >-\n  A build\n  job\n");
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    try std.testing.expectError(error.InvalidYaml, parse(arena.allocator(), "{default: staging, default: production}"));
+}
+
+test "yaml long multiline lists consume bounded space" {
+    const memory = try std.testing.allocator.alloc(u8, 1024 * 1024);
+    defer std.testing.allocator.free(memory);
+    var buffer = std.heap.FixedBufferAllocator.init(memory);
+    const text = "[\n" ++ @import("tests/fixtures.zig").repeat("  item,\n", 512) ++ "]";
+    const value = try parse(buffer.allocator(), text);
+    try std.testing.expectEqual(512, value.array.items.len);
+}
