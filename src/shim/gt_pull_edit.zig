@@ -17,11 +17,11 @@ const eql = std.mem.eql;
 const eqlIgnoreCase = std.ascii.eqlIgnoreCase;
 
 pub const flags = [_][]const u8{
-    "add-assignee",          "add-blocked-by",  "add-blocking",      "add-label",       "add-project",
-    "add-reviewer",          "base",            "body",              "body-file",       "deadline",
-    "allow-maintainer-edit", "draft",           "editor",            "milestone",       "ready",
-    "remove-assignee",       "remove-blocking", "remove-blocked-by", "remove-label",    "remove-milestone",
-    "remove-project",        "remove-reviewer", "set-assignees",     "set-labels",      "title",
+    "add-assignee",          "add-blocked-by",  "add-blocking",      "add-label",    "add-project",
+    "add-reviewer",          "base",            "body",              "body-file",    "deadline",
+    "allow-maintainer-edit", "draft",           "editor",            "milestone",    "ready",
+    "remove-assignee",       "remove-blocking", "remove-blocked-by", "remove-label", "remove-milestone",
+    "remove-project",        "remove-reviewer", "set-assignees",     "set-labels",   "title",
 };
 
 /// The numbers stand in the order the server can take them: a dependency
