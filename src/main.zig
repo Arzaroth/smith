@@ -224,4 +224,5 @@ test {
     _ = @import("tests/shim_fj_org_test.zig");
     _ = @import("tests/shim_fj_user_test.zig");
     _ = @import("tests/shim_test.zig");
+    _ = @import("tests/shared_test.zig");
 }
