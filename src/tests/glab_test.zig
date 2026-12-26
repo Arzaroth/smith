@@ -534,3 +534,51 @@ test "glab to-dos expose notification IDs and mark only the requested thread" {
     try equal(1, h.mock.count(.PATCH, "/api/v1/notifications/threads/9"));
     try equal(0, h.mock.count(.PUT, "/api/v1/notifications"));
 }
+
+test "glab registry groups project tags and checks every version before deletion" {
+    const path = "/api/v1/packages/o";
+    const first =
+        \\{"id":2,"name":"demo","version":"latest","type":"container","repository":{"full_name":"o/r"}}
+    ;
+    const other =
+        \\{"id":3,"name":"demo","version":"old","type":"container","repository":{"full_name":"o/r"}}
+    ;
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = path, .body = "[" ++ other ++ "," ++ first ++
+            \\,{"id":1,"name":"demo","version":"v0","type":"container","repository":{"full_name":"o/else"}}]
+        },
+        .{ .path = path ++ "/container/demo/old", .body = other },
+        .{ .path = path ++ "/container/demo/latest", .body = "{\"id\":9,\"repository\":{\"full_name\":\"o/r\"}}" },
+        .{ .path = path ++ "/container/demo/old", .method = .DELETE, .status = 204 },
+    }, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "--mode", "glab", "cr", "repository", "list", "-R", "o/r", "--include-tags", "-Fjson" });
+    try h.expectOut("\"tags_count\":2");
+    try h.expectOut("\"id\":2");
+    try h.expectRun(0, &.{ "--mode", "glab", "cr", "tag", "view", "2", "latest", "-R", "o/r", "-Fjson" });
+    try h.expectOut("o/demo:latest");
+    try h.expectRun(1, &.{ "--mode", "glab", "cr", "tag", "delete", "2", "v0", "-R", "o/r", "-y" });
+    try h.expectRun(1, &.{ "--mode", "glab", "cr", "repository", "delete", "2", "-R", "o/r", "-y" });
+    try h.expectErr("have changed");
+    try equal(0, h.mock.count(.DELETE, path ++ "/container/demo/old"));
+    try h.expectRun(0, &.{ "--mode", "glab", "cr", "tag", "delete", "2", "old", "-R", "o/r", "-y" });
+    try equal(1, h.mock.count(.DELETE, path ++ "/container/demo/old"));
+}
+
+test "glab runner deletion requires a matching registration in the checkout" {
+    const runners = root ++ "/actions/runners";
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = root, .body = "{\"id\":12}" },
+        .{ .path = runners ++ "/5", .body = "{\"id\":5,\"repo_id\":12}" },
+        .{ .path = runners ++ "/6", .body = "{\"id\":6,\"repo_id\":0}" },
+        .{ .path = runners ++ "/5", .method = .DELETE, .status = 204 },
+    }, .{});
+    defer h.deinit();
+    try h.clone("work", "o", "r");
+    try h.expectRun(1, &.{ "--mode", "glab", "runner", "delete", "6", "--force" });
+    try equal(0, h.mock.count(.DELETE, runners ++ "/6"));
+    try h.expectRun(0, &.{ "--mode", "glab", "runner", "delete", "5", "--force" });
+    try equal(1, h.mock.count(.DELETE, runners ++ "/5"));
+}
