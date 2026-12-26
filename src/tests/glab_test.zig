@@ -753,3 +753,29 @@ test "glab ci delete preselects pipeline IDs by status, source and update time" 
     try h.expectRun(0, &args);
     try equal(1, h.mock.count(.DELETE, runs ++ "/11"));
 }
+
+test "glab push mirrors require explicit direction and no embedded passwords" {
+    var h: Harness = undefined;
+    try h.init(&.{.{ .path = root ++ "/push_mirrors", .method = .POST, .body = "{\"remote_name\":\"remote1\",\"public_key\":\"ssh-key\"}" }}, .{});
+    defer h.deinit();
+    try h.expectRun(1, &.{ "--mode", "glab", "repo", "mirror", "o/r", "--url", "https://example.test/x/y" });
+    try h.expectRun(1, &.{ "--mode", "glab", "repo", "mirror", "o/r", "--direction", "push", "--url", "https://git:secret@example.test/x/y" });
+    try equal(0, h.mock.requests.items.len);
+    try h.expectRun(0, &.{ "--mode", "glab", "repo", "mirror", "o/r", "--direction", "push", "--url", "ssh://git@example.test/x/y" });
+    try body(&h, .POST, root ++ "/push_mirrors", "\"use_ssh\":true");
+    try h.expectOut("ssh-key");
+}
+
+test "glab mr todo reopens only a matching notification" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = pr, .body = pull },
+        .{ .path = root ++ "/notifications", .body =
+        \\[{"id":2,"subject":{"html_url":"elsewhere"}},{"id":3,"subject":{"html_url":"url"}}]
+        },
+        .{ .path = "/api/v1/notifications/threads/3", .method = .PATCH, .query = "to-status=unread", .status = 204 },
+    }, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "--mode", "glab", "mr", "todo", "7", "-R", "o/r" });
+    try equal(1, h.mock.count(.PATCH, "/api/v1/notifications/threads/3"));
+}
