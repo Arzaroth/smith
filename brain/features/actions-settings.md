@@ -26,7 +26,16 @@
 - `variable set` tries `PUT` (update) and falls back to `POST` (create) on a
   404; `variable get` prints the value.
 
+## Workflow inspection
+
+`workflow view` reads the definition at an optional `--ref`, opens it
+with `--web` or prints it with `--yaml`. The reader discovers workflows
+in repository files. A dispatch validates declared inputs. A server may
+return a run ID without a web URL.
+
 ## Sources
+
+- `src/shim/gt_workflow.zig`
 
 - `src/cmd/workflow.zig`
 - `src/cmd/secret.zig`

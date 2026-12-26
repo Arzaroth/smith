@@ -24,7 +24,19 @@ with a port, and `http(s)://` with credentials or a path prefix.
 `repo.remoteFor` finds the remote pointing at a given repository, which `pr
 checkout` fetches from.
 
+## Other command dialects
+
+[Shim selection](../features/shim.md) covers gt and fj precedence. Native
+commands bound to the same handlers still call `repo.resolve`. Before
+publishing a PR branch, each configured push URL must identify the
+intended repository. HTTP remotes must match the web origin including
+scheme and port. SSH remotes may use the configured SSH name.
+
 ## Sources
+
+- `src/shim/gt_target.zig`
+- `src/shim/gt_pull_git.zig`
+- `src/shim/fj_common.zig`
 
 - `src/repo.zig`
 - `src/git.zig`

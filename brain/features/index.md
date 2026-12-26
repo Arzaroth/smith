@@ -4,6 +4,17 @@ One doc per command group.
 
 | Feature | Doc |
 |---|---|
+| Branches | [branch.md](branch.md) |
+| Tags | [tag.md](tag.md) |
+| Commits | [commit.md](commit.md) |
+| Wiki pages | [wiki.md](wiki.md) |
+| Packages | [package.md](package.md) |
+| Actions runners | [runner.md](runner.md) |
+| Webhooks | [webhook.md](webhook.md) |
+| User profiles | [user.md](user.md) |
+| Organizations | [org.md](org.md) |
+| Teams | [team.md](team.md) |
+| Instance administration | [admin.md](admin.md) |
 | Authentication, hosts and accounts, keyring | [auth.md](auth.md) |
 | Repositories | [repo.md](repo.md) |
 | Issues | [issue.md](issue.md) |
@@ -13,7 +24,7 @@ One doc per command group.
 | Releases | [release.md](release.md) |
 | Issue time and stopwatches | [time.md](time.md) |
 | Labels, milestones | [planning.md](planning.md) |
-| Search, status, notifications, keys, organizations | [account.md](account.md) |
+| Search, status, notifications, keys | [account.md](account.md) |
 | Preferences and aliases | [settings.md](settings.md) |
 | Standing in for gt and fj; the upstream check | [shim.md](shim.md) |
-| API, browse, completion, help (reference, agent skill), --jq, --template | [tools.md](tools.md) |
+| API, browse, completion, doctor, help (reference, agent skill), --jq, --template | [tools.md](tools.md) |

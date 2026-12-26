@@ -49,7 +49,17 @@
   `max_filtered_pages` (100).
   `/issues/{n}/comments` ignores paging and is read in one request.
 
+## Rehearsing writes
+
+`api.DryRun` records intended mutations and retains real reads for planning.
+Sensitive fields and webhook destination URLs are masked in the report.
+Request headers supplied to `gt api` stay on the original origin. The
+status line and headers from `--include` go to stderr.
+
 ## Sources
+
+- `src/shim/gt_api.zig`
+- `src/shim/Tool.zig`
 
 - `src/api.zig`
 - `src/types.zig`

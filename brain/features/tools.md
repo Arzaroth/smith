@@ -36,7 +36,17 @@ codes, asking before `--yes`, and to read `help reference` rather than
 guess from gh. Install it with
 `smith help skill > ~/.claude/skills/smith/SKILL.md`.
 
+## Checks and PowerShell
+
+`doctor` checks the configuration, instance, account, repository and Git.
+Use `-R` for an explicit repository. `completion powershell` builds a
+command table that includes nested subcommands, valued options and
+implicit output filters. It emits a script for Register-ArgumentCompleter.
+
 ## Sources
+
+- `src/shim/gt_local.zig`
+- `src/shim/completion.zig`
 
 - `src/cmd/api.zig`
 - `src/cmd/browse.zig`

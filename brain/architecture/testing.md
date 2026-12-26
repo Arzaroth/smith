@@ -58,7 +58,17 @@ backend's debug info to the sources.
   not write to the test binary's stdout, which is the build runner's protocol
   pipe; git's output goes to stderr for that reason as well.
 
+## Pinned command comparisons
+
+See the [comparison guide](../../docs/shims/README.md) for the isolated
+release crawler and paired Forgejo servers. Invocation tests check unknown
+flags, account selection and refusal before writes. The pinned CLI binaries
+stay outside PATH. Re-run changed sequences separately from the normal
+gate, which does not require the network.
+
 ## Sources
+
+- `src/testing/Harness.zig`
 
 - `src/testing/Mock.zig`
 - `src/testing/Harness.zig`
