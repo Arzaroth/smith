@@ -84,6 +84,17 @@ const user_flag: cli.Flag = .{ .long = "user", .short = 'u', .value = "login", .
 const Route = enum { web, password, token };
 
 fn login(ctx: *Ctx, args: *const cli.Args) !u8 {
+    return signIn(ctx, args, .{});
+}
+
+pub const LoginOptions = struct {
+    user: ?[]const u8 = null,
+    scopes: ?[]const u8 = null,
+    confirm_replace: bool = false,
+    require_keyring: bool = false,
+};
+
+pub fn signIn(ctx: *Ctx, args: *const cli.Args, opts: LoginOptions) !u8 {
     const cfg = try config.load(ctx);
     const name = args.get("hostname") orelse ctx.getenv("SMITH_HOST") orelse
         if (ctx.interactive()) try ctx.prompt("Forgejo hostname:") else return ctx.fail("--hostname is required when not running interactively", .{});
@@ -140,7 +151,7 @@ fn login(ctx: *Ctx, args: *const cli.Args) !u8 {
             const client_id = args.get("client-id") orelse (if (known) |k| k.oauth_client_id else null) orelse
                 (if (found.builtin_client) |b| b.id else null) orelse
                 try askForClient(ctx, host);
-            host = try oauth.login(ctx, host, client_id);
+            host = try oauth.login(ctx, host, client_id, opts.scopes);
         },
     }
 
@@ -153,6 +164,8 @@ fn login(ctx: *Ctx, args: *const cli.Args) !u8 {
         else => return client.failStatus(.GET, "/user", who),
     }
 
+    if (opts.user) |u| if (!std.ascii.eqlIgnoreCase(u, host.user orelse "")) return ctx.fail("credentials do not belong to the requested account", .{});
+    host.require_keyring = opts.require_keyring;
     if (host.ssh_host == null) host.ssh_host = try discoverSshHost(ctx, &client, host);
 
     host.keyring = !args.has("insecure-storage") and keyring.backend(ctx) != .none;
@@ -160,6 +173,13 @@ fn login(ctx: *Ctx, args: *const cli.Args) !u8 {
         const lock = try config.lockHosts(ctx);
         defer lock.close(ctx.io);
         var latest = try config.load(ctx);
+        if (opts.confirm_replace and latest.account(host) != null) {
+            if (!ctx.interactive()) {
+                try ctx.err.writeAll("pass --yes to replace an existing login\n");
+                return error.Usage;
+            }
+            if (!try ctx.confirm(try std.fmt.allocPrint(ctx.alloc, "Replace the login for {s} on {s}?", .{ host.user orelse "", host.name }), false)) return error.Canceled;
+        }
         try latest.put(ctx.alloc, host);
         if (latest.default_host == null) latest.default_host = host.name;
         try config.save(ctx, latest);

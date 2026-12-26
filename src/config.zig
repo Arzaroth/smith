@@ -31,6 +31,7 @@ pub const Host = struct {
     active: bool = true,
     /// The token and refresh token live in the system keyring, not here.
     keyring: bool = false,
+    require_keyring: bool = false,
     keyring_revision: ?[]const u8 = null,
 
     pub fn apiBase(h: Host, alloc: Allocator) ![]const u8 {
@@ -273,6 +274,7 @@ pub fn load(ctx: *Ctx) !Config {
 fn moveSecrets(ctx: *Ctx, config: Config) !Config {
     const hosts = try ctx.alloc.dupe(Host, config.hosts);
     for (hosts) |*h| {
+        if (h.require_keyring and !h.keyring) return ctx.fail("system keyring required for {s}", .{h.name});
         if (!h.keyring) {
             h.keyring_revision = null;
             continue;
@@ -288,6 +290,7 @@ fn moveSecrets(ctx: *Ctx, config: Config) !Config {
             h.token = null;
             h.refresh_token = null;
         } else {
+            if (h.require_keyring) return ctx.fail("the system keyring could not store credentials for {s}", .{h.name});
             try keyring.remove(ctx, h.name, h.user, .token);
             h.keyring = false;
             h.keyring_revision = null;
