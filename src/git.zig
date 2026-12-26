@@ -20,6 +20,21 @@ pub fn capture(ctx: *Ctx, args: []const []const u8) !?[]const u8 {
     return std.mem.trim(u8, result.stdout, " \r\n\t");
 }
 
+pub fn checkLiteral(ctx: *Ctx, url: []const u8) !void {
+    const names = try capture(ctx, &.{"remote"}) orelse return ctx.fail("cannot verify Git remotes", .{});
+    var list = std.mem.tokenizeAny(u8, names, "\n\r");
+    while (list.next()) |name| if (std.mem.eql(u8, name, url)) return ctx.fail("Git destination is also a remote name", .{});
+    const result = ctx.run(.{ .argv = try argv(ctx, &.{ "config", "--null", "--get-regexp", "^url\\..*\\.(push)?insteadof$" }), .environ_map = ctx.env }) catch |e|
+        return ctx.fail("cannot check Git URL rewrites: {t}", .{e});
+    if (result.term == .exited and result.term.exited == 1 and result.stdout.len == 0 and result.stderr.len == 0) return;
+    if (result.term != .exited or result.term.exited != 0) return ctx.fail("cannot check Git URL rewrites", .{});
+    var rules = std.mem.tokenizeScalar(u8, result.stdout, 0);
+    while (rules.next()) |rule| {
+        const sep = std.mem.indexOfScalar(u8, rule, '\n') orelse return ctx.fail("cannot read Git URL rewrite", .{});
+        if (std.mem.startsWith(u8, url, rule[sep + 1 ..])) return ctx.fail("Git would rewrite the selected repository URL", .{});
+    }
+}
+
 /// Runs git with its output on stderr, keeping smith's stdout for smith's own
 /// output; a failure is reported.
 pub fn run(ctx: *Ctx, args: []const []const u8) !void {
@@ -106,17 +121,19 @@ pub const RemoteUrl = struct {
     owner: []const u8,
     repo: []const u8,
     ssh: bool,
+    ssh_port: ?u16 = null,
     /// "https", "http" or "ssh".
     scheme: []const u8 = "ssh",
 };
 
 /// Understands `git@host:owner/repo.git`, `ssh://git@host:22/owner/repo.git`
 /// and `https://host[:port]/owner/repo(.git)`. An http(s) host keeps its port,
-/// since it is part of the web address; an ssh one drops it.
+/// since it is part of the web address. SSH keeps its port separately.
 pub fn parseRemoteUrl(url: []const u8) ?RemoteUrl {
     var host: []const u8 = undefined;
     var path: []const u8 = undefined;
     var ssh = false;
+    var ssh_port: ?u16 = null;
     var url_scheme: []const u8 = "ssh";
     if (std.mem.indexOf(u8, url, "://")) |i| {
         const scheme = url[0..i];
@@ -127,7 +144,17 @@ pub fn parseRemoteUrl(url: []const u8) ?RemoteUrl {
         ssh = std.mem.eql(u8, scheme, "ssh") or std.mem.eql(u8, scheme, "git+ssh");
         if (!ssh) url_scheme = scheme;
         if (!ssh and !std.mem.eql(u8, scheme, "https") and !std.mem.eql(u8, scheme, "http")) return null;
-        host = if (ssh) (if (std.mem.indexOfScalar(u8, authority, ':')) |c| authority[0..c] else authority) else authority;
+        host = authority;
+        if (ssh) {
+            const start = if (std.mem.startsWith(u8, authority, "[")) (std.mem.indexOfScalar(u8, authority, ']') orelse return null) + 1 else 0;
+            if (std.mem.indexOfScalarPos(u8, authority, start, ':')) |c| {
+                const port = authority[c + 1 ..];
+                if (std.mem.indexOfNone(u8, port, "0123456789") != null) return null;
+                ssh_port = std.fmt.parseInt(u16, port, 10) catch return null;
+                if (ssh_port == 0) return null;
+                host = authority[0..c];
+            }
+        }
         path = rest[slash + 1 ..];
     } else {
         const colon = std.mem.indexOfScalar(u8, url, ':') orelse return null;
@@ -144,7 +171,7 @@ pub fn parseRemoteUrl(url: []const u8) ?RemoteUrl {
     const before = path[0..last];
     const owner = if (std.mem.lastIndexOfScalar(u8, before, '/')) |s| before[s + 1 ..] else before;
     if (host.len == 0 or owner.len == 0 or repo.len == 0) return null;
-    return .{ .host = host, .owner = owner, .repo = repo, .ssh = ssh, .scheme = url_scheme };
+    return .{ .host = host, .owner = owner, .repo = repo, .ssh = ssh, .ssh_port = ssh_port, .scheme = url_scheme };
 }
 
 const testing = std.testing;
