@@ -71,6 +71,7 @@ test {
     refAll(@import("caps.zig"));
     refAll(@import("oauth.zig"));
     refAll(@import("dotenv.zig"));
+    refAll(@import("webhook.zig"));
     refAll(@import("template.zig"));
     refAll(@import("settings.zig"));
     refAll(@import("keyring.zig"));
@@ -148,6 +149,7 @@ test {
     _ = @import("tests/actions_test.zig");
     _ = @import("tests/account_test.zig");
     _ = @import("tests/runner_test.zig");
+    _ = @import("tests/webhook_test.zig");
     _ = @import("tests/settings_test.zig");
     _ = @import("tests/keyring_test.zig");
     _ = @import("tests/core_test.zig");
