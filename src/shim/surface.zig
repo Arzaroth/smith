@@ -79,11 +79,6 @@ pub const Grammar = struct {
     everywhere: []const []const u8,
 };
 
-const absent_storage = [1]u8{0};
-/// Recorded for a flag given without its optional value, and told from an
-/// empty value by its address.
-const absent: []const u8 = absent_storage[0..0];
-
 pub const Invocation = struct {
     /// Null at the top, without a command.
     command: ?*const Command,
@@ -93,6 +88,7 @@ pub const Invocation = struct {
     gitflags: []const []const u8,
     names: []const []const u8,
     values: []const []const u8,
+    omitted: []const usize = &.{},
     help: bool,
     local_start: usize = 0,
 
@@ -117,7 +113,12 @@ pub const Invocation = struct {
 
     /// Whether a flag was last given without its optional value.
     pub fn bare(inv: *const Invocation, long: []const u8) bool {
-        return (inv.get(long) orelse return false).ptr == absent.ptr;
+        var i = inv.names.len;
+        while (i > 0) {
+            i -= 1;
+            if (std.mem.eql(u8, inv.names[i], long)) return std.mem.indexOfScalar(usize, inv.omitted, i) != null;
+        }
+        return false;
     }
 
     /// Whether a flag without a value is on (`--x`, not `--x=false`).
@@ -169,6 +170,7 @@ const Parser = struct {
     names: std.ArrayList([]const u8) = .empty,
     values: std.ArrayList([]const u8) = .empty,
     globals: std.ArrayList([]const u8) = .empty,
+    omitted: std.ArrayList(usize) = .empty,
     help: bool = false,
     local_start: usize = 0,
 
@@ -251,7 +253,10 @@ const Parser = struct {
             },
             .optional => {
                 if (attached) |v| return p.record(f, v);
-                if (p.g.dialect == .cobra or p.i >= p.argv.len or looksLikeFlag(p.argv[p.i])) return p.record(f, absent);
+                if (p.g.dialect == .cobra or p.i >= p.argv.len or looksLikeFlag(p.argv[p.i])) {
+                    try p.omitted.append(p.alloc, p.names.items.len);
+                    return p.record(f, "");
+                }
                 p.i += 1;
                 return p.record(f, p.argv[p.i - 1]);
             },
@@ -284,6 +289,7 @@ const Parser = struct {
             .gitflags = p.gitflags,
             .names = p.names.items,
             .values = p.values.items,
+            .omitted = p.omitted.items,
             .help = p.help,
             .local_start = p.local_start,
         };
