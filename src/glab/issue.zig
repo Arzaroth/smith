@@ -2,6 +2,7 @@ const std = @import("std");
 const json = std.json;
 const Ctx = @import("../Ctx.zig");
 const common = @import("common.zig");
+const tracking = @import("../tracking.zig");
 const note = @import("note.zig");
 const shape = @import("../shim/shape.zig");
 const shapes = @import("shapes.zig");
@@ -13,8 +14,12 @@ const Invocation = surface.Invocation;
 const Place = common.Place;
 
 pub const answers = [_]Tool.Answer{
+    .{ .path = "work-items create", .takes = &(common.read_flags ++ [_][]const u8{ "type", "title", "description", "description-file" }), .run = create },
+    .{ .path = "work-items delete", .takes = &common.read_flags, .run = delete },
+    .{ .path = "work-items list", .takes = &(common.read_flags ++ [_][]const u8{ "after", "type", "per-page", "state", "created-after", "created-before", "updated-after", "updated-before", "closed-after", "closed-before", "due-after", "due-before" }), .run = workList },
+    .{ .path = "work-items update", .takes = &(common.read_flags ++ [_][]const u8{ "title", "description", "description-file", "duedate", "assignee", "milestone" }), .run = update },
     .{ .path = "issue close", .takes = &.{"repo"}, .run = close },
-    .{ .path = "issue create", .takes = &.{ "repo", "assignee", "description", "description-file", "due-date", "label", "linked-mr", "milestone", "no-editor", "title", "web", "yes" }, .run = create },
+    .{ .path = "issue create", .takes = &.{ "repo", "assignee", "description", "description-file", "due-date", "label", "linked-mr", "milestone", "no-editor", "time-spent", "title", "web", "yes" }, .run = create },
     .{ .path = "issue delete", .takes = &.{"repo"}, .run = delete },
     .{ .path = "issue list", .takes = &.{ "repo", "jq", "output", "output-format", "page", "per-page", "all", "assignee", "author", "closed", "created-after", "created-before", "in", "issue-type", "label", "milestone", "mine", "not-assignee", "not-author", "not-label", "opened", "order", "search", "sort", "updated-after", "updated-before" }, .run = list },
     .{ .path = "issue note", .takes = &.{ "repo", "message" }, .run = comment },
@@ -22,7 +27,7 @@ pub const answers = [_]Tool.Answer{
     .{ .path = "issue reopen", .takes = &.{"repo"}, .run = reopen },
     .{ .path = "issue subscribe", .takes = &.{"repo"}, .run = subscribe },
     .{ .path = "issue unsubscribe", .takes = &.{"repo"}, .run = unsubscribe },
-    .{ .path = "issue update", .takes = &.{ "repo", "assignee", "description", "description-file", "due-date", "label", "lock-discussion", "milestone", "title", "unassign", "unlabel", "unlock-discussion" }, .run = update },
+    .{ .path = "issue update", .takes = &.{ "repo", "assignee", "description", "description-file", "due-date", "label", "lock-discussion", "milestone", "spend", "title", "unassign", "unlabel", "unlock-discussion" }, .run = update },
     .{ .path = "issue view", .takes = &(common.list_flags ++ [_][]const u8{ "comments", "web" }), .run = view },
 };
 
@@ -30,7 +35,6 @@ pub const refusals = [_]Tool.Refusal{
     .{ .path = "issue board", .why = "Forgejo has no API for project boards" },
     .{ .path = "incident", .why = "Forgejo has no incidents" },
     .{ .path = "iteration", .why = "Forgejo has no iterations" },
-    .{ .path = "work-items", .why = "Forgejo has no work items; use `smith --mode glab issue`" },
     .{ .path = "timelog", .why = "a timelog in GitLab spans projects, which Forgejo has no API for" },
 };
 
@@ -185,8 +189,76 @@ fn view(ctx: *Ctx, inv: *const Invocation) !u8 {
     return 0;
 }
 
+fn issueType(ctx: *Ctx, inv: *const Invocation) !void {
+    for (try common.listed(ctx, inv, "type")) |kind| {
+        if (!std.ascii.eqlIgnoreCase(kind, "issue")) return common.usage(ctx, "Forgejo only supports work items of type issue", .{});
+    }
+}
+
+fn workItem(ctx: *Ctx, v: json.Value) !json.Value {
+    var item = try shapes.build(ctx, &.{ .{ .name = "title" }, .{ .name = "webUrl", .from = "html_url" } }, v);
+    try shapes.put(ctx, &item, "iid", try std.fmt.allocPrint(ctx.alloc, "{d}", .{shape.int(v, "number")}));
+    try shapes.put(ctx, &item, "state", shapes.stateOf(v));
+    try shapes.put(ctx, &item, "author", try shapes.build(ctx, &.{.{ .name = "username", .from = "user.login" }}, v));
+    var kind: json.Value = .{ .object = .empty };
+    try shapes.put(ctx, &kind, "name", "Issue");
+    try shapes.put(ctx, &item, "workItemType", kind);
+    return item;
+}
+
+const WorkFilter = struct {
+    const dates = .{ .{ "created", "created_at" }, .{ "updated", "updated_at" }, .{ "closed", "closed_at" }, .{ "due", "due_date" } };
+    ranges: [dates.len][2]?i64,
+
+    pub fn keep(f: WorkFilter, v: json.Value) !bool {
+        if (shape.at(v, "pull_request") == .object) return false;
+        inline for (dates, 0..) |pair, i| {
+            if (!common.between(v, pair[1], f.ranges[i][0], f.ranges[i][1])) return false;
+        }
+        return true;
+    }
+};
+
+fn workList(ctx: *Ctx, inv: *const Invocation) !u8 {
+    try issueType(ctx, inv);
+    const as_json = try common.wantsJson(ctx, inv);
+    const state = try common.choice(ctx, inv, "state", &.{ "opened", "closed", "all" });
+    const per = if (inv.given("per-page")) (try common.Page.init(ctx, inv)).per else 20;
+    const offset = if (inv.get("after")) |value| std.fmt.parseInt(u31, value, 10) catch return common.usage(ctx, "invalid work item cursor", .{}) else 0;
+    var filter: WorkFilter = undefined;
+    inline for (WorkFilter.dates, 0..) |pair, i| {
+        const before = try common.Moment.flag(ctx, inv, pair[0] ++ "-before");
+        filter.ranges[i] = .{ try common.Moment.flag(ctx, inv, pair[0] ++ "-after"), if (before) |b| if (i == 3) b + 86399 else b else null };
+    }
+    var at = try common.place(ctx, inv, null);
+    const path = try smith_common.query(ctx, try at.path("/issues", .{}), &.{ .{ "type", "issues" }, .{ "state", if (common.eql(state, "opened")) "open" else state }, .{ "sort", "latest" } });
+    const end = offset + per;
+    const found = try at.client.listMatching(path, end + 1, null, filter);
+    var data: json.Array = .init(ctx.alloc);
+    for (found[@min(offset, found.len)..@min(found.len, end)]) |v| {
+        if (as_json) try data.append(try workItem(ctx, v)) else try ctx.out.print("#{d}\tIssue\t{s}\t{s}\n", .{ shape.int(v, "number"), shapes.stateOf(v), try common.clean(ctx, shape.text(v, "title")) });
+    }
+    if (!as_json) {
+        if (found.len > end) try ctx.out.print("Next page: --after {d}\n", .{end});
+        return 0;
+    }
+    var pagination: json.Value = .{ .object = .empty };
+    try shapes.put(ctx, &pagination, "per_page", per);
+    try shapes.put(ctx, &pagination, "has_next", found.len > end);
+    if (found.len > end) try shapes.put(ctx, &pagination, "next_cursor", try std.fmt.allocPrint(ctx.alloc, "{d}", .{end}));
+    var result: json.Value = .{ .object = .empty };
+    try shapes.put(ctx, &result, "pagination", pagination);
+    try shapes.put(ctx, &result, "data", json.Value{ .array = data });
+    return common.printJson(ctx, result);
+}
+
+fn timeSpent(ctx: *Ctx, inv: *const Invocation) !?i64 {
+    const duration = inv.get("time-spent") orelse inv.get("spend") orelse return null;
+    return tracking.spent(duration) orelse common.usage(ctx, "expected a positive duration such as 1h30m", .{});
+}
+
 fn due(ctx: *Ctx, inv: *const Invocation) !?[]const u8 {
-    const text = inv.get("due-date") orelse return null;
+    const text = inv.get("due-date") orelse inv.get("duedate") orelse return null;
     if (text.len == 0) return "";
     if (text.len != 10 or term.parseTime(try std.fmt.allocPrint(ctx.alloc, "{s}T00:00:00Z", .{text})) == null)
         return common.usage(ctx, "--due-date takes YYYY-MM-DD, not \"{s}\"", .{text});
@@ -194,8 +266,11 @@ fn due(ctx: *Ctx, inv: *const Invocation) !?[]const u8 {
 }
 
 fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
+    const as_json = try common.wantsJson(ctx, inv);
+    const spent = try timeSpent(ctx, inv);
     const deadline = try due(ctx, inv);
     var at = try common.place(ctx, inv, null);
+    try issueType(ctx, inv);
     if (inv.on("web")) {
         try common.only(ctx, inv, &.{ "repo", "web" });
         try ctx.openBrowser(try at.repo.webUrl(ctx.alloc, "/issues/new", .{}));
@@ -221,6 +296,8 @@ fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
         .milestone = try smith_common.milestoneId(ctx, &at.client, at.repo, inv.get("milestone")),
         .due_date = if (deadline) |d| (if (d.len > 0) d else null) else null,
     });
+    if (spent) |seconds| _ = try tracking.record(ctx, &at.client, try at.path("/issues/{d}", .{shape.int(made, "number")}), seconds);
+    if (as_json) return common.printJson(ctx, try workItem(ctx, made));
     try (Issue{ .at = &at, .number = shape.int(made, "number"), .value = made }).print();
     return 0;
 }
@@ -228,6 +305,8 @@ fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
 fn update(ctx: *Ctx, inv: *const Invocation) !u8 {
     try common.exclusive(ctx, inv, &.{ "lock-discussion", "unlock-discussion" });
     try common.exclusive(ctx, inv, &.{ "assignee", "unassign" });
+    const as_json = try common.wantsJson(ctx, inv);
+    const spent = try timeSpent(ctx, inv);
     const deadline = try due(ctx, inv);
     const i = try find(ctx, inv);
     var change: json.Value = .{ .object = .empty };
@@ -246,11 +325,14 @@ fn update(ctx: *Ctx, inv: *const Invocation) !u8 {
         try said.append(ctx.alloc, if (d.len > 0) try std.fmt.allocPrint(ctx.alloc, "set due date to {s}", .{d[0..10]}) else "removed due date");
     }
     const extras = try note.Extras.init(ctx, inv, i.at, i.value, &said);
+    if (spent != null) try said.append(ctx.alloc, "recorded time spent");
     if (said.items.len == 0) return common.usage(ctx, "nothing to update; pass what should change", .{});
-    try ctx.out.print("- Updating issue #{d}\n", .{i.number});
+    if (!as_json) try ctx.out.print("- Updating issue #{d}\n", .{i.number});
     var value = i.value;
     if (change.object.count() > 0) value = try i.at.send(.PATCH, "/issues/{d}", .{i.number}, change);
     try extras.apply(ctx, i.at, i.number);
+    if (spent) |seconds| _ = try tracking.record(ctx, &i.at.client, try i.at.path("/issues/{d}", .{i.number}), seconds);
+    if (as_json) return common.printJson(ctx, try workItem(ctx, value));
     for (said.items) |s| try ctx.out.print("✓ {s}\n", .{try common.clean(ctx, s)});
     try (Issue{ .at = i.at, .number = i.number, .value = value }).print();
     return 0;
@@ -277,9 +359,15 @@ fn reopen(ctx: *Ctx, inv: *const Invocation) !u8 {
 }
 
 fn delete(ctx: *Ctx, inv: *const Invocation) !u8 {
+    const as_json = try common.wantsJson(ctx, inv);
     const i = try find(ctx, inv);
-    try ctx.out.writeAll("- Deleting issue...\n");
+    if (!as_json) try ctx.out.writeAll("- Deleting issue...\n");
     try i.at.delete("/issues/{d}", .{i.number});
+    if (as_json) {
+        var result: json.Value = .{ .object = .empty };
+        try shapes.put(ctx, &result, "deleted_work_item_id", i.number);
+        return common.printJson(ctx, result);
+    }
     try ctx.out.writeAll("✓ Issue deleted.\n");
     return 0;
 }
