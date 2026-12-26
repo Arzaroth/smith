@@ -22,6 +22,7 @@ exit: Exit,
 expand: ?*const fn (*Ctx, []const []const u8) anyerror![]const []const u8 = null,
 /// Set to `json` in this variable, failures print as one JSON object.
 error_format: ?[]const u8 = null,
+help: ?*const fn (*Ctx, *std.Io.Writer, *const Invocation) anyerror!void = null,
 
 pub const Answer = struct {
     path: []const u8,
@@ -97,7 +98,7 @@ fn execute(tool: *const Tool, ctx: *Ctx, given: []const []const u8) !u8 {
         const code = if (inv.help) 0 else tool.exit.no_command;
         const w = if (code == 0) ctx.out else ctx.err;
         try w.print("smith answering as {s}, {s} {s}.\n\n", .{ tool.name, tool.title, tool.grammar.surface.version });
-        try surface.writeHelp(w, tool.name, tool.grammar, inv.command);
+        if (tool.help) |help| try help(ctx, w, &inv) else try surface.writeHelp(w, tool.name, tool.grammar, inv.command);
         return code;
     }
 

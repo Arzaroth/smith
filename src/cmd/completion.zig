@@ -13,8 +13,16 @@ pub const command: cli.Command = .{
 };
 
 fn run(ctx: *Ctx, args: *const cli.Args) !u8 {
-    const root = &@import("../app.zig").root;
-    const shell = args.arg(0).?;
+    var root = @import("../app.zig").root;
+    const groups = try ctx.alloc.dupe(cli.Command, root.subs);
+    for (groups) |*group| {
+        if (std.mem.eql(u8, group.name, "glab")) group.* = try @import("../shim/glab.zig").commandTree(ctx);
+    }
+    root.subs = groups;
+    return generate(ctx, &root, args.arg(0).?);
+}
+
+pub fn generate(ctx: *Ctx, root: *const cli.Command, shell: []const u8) !u8 {
     if (std.mem.eql(u8, shell, "bash")) {
         try bash(ctx.out, root);
     } else if (std.mem.eql(u8, shell, "zsh")) {

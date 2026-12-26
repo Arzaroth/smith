@@ -87,6 +87,10 @@ const conventions =
 fn run(ctx: *Ctx, args: *const cli.Args) !u8 {
     const root = &@import("../app.zig").root;
     const words = args.positionals;
+    if (words.len > 0 and std.mem.eql(u8, words[0], "glab")) {
+        const argv = try std.mem.concat(ctx.alloc, []const u8, &.{ words[1..], &.{"--help"} });
+        return @import("../shim/glab.zig").tool.run(ctx, argv);
+    }
     if (words.len == 1 and std.mem.eql(u8, words[0], "reference")) {
         try reference(ctx.out, root);
         return 0;
