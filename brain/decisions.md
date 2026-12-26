@@ -310,3 +310,17 @@ A command or flag smith does not handle is refused, never ignored.
   code only the shim reaches.
 - gt's text is documented as unstable, so its JSON and exit codes are matched.
   fj has no JSON, so its piped English text is.
+
+## Keep glab parsing separate from native commands (2026-12-26)
+
+`smith glab` and the optional `glab` launcher share a grammar. Rewriting
+`mr` to `pr` before parsing would change the meaning of short flags. For
+example, `glab mr create -d` takes a description and `smith pr create -d`
+marks a draft. The adapter parses the flags first, then calls a shared
+command or a Forgejo endpoint.
+
+The generated command pages in the glab source release identify which flags
+take values. The upstream checker reads those pages and records the grammar
+in `glab.zon`. The handlers own the translation to Forgejo and explain
+operations for which the server has no equivalent. Login, token storage and
+the REST API remain smith's.
