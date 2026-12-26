@@ -1,0 +1,53 @@
+# gt's tags and their protection.
+gt tag list
+gt tag list --limit 1 --page 2
+gt tag list --json name,commit
+gt tag view v0.1
+gt tag view nope
+gt tag view "a b"
+gt tag create t1
+gt tag create t1
+gt tag create t2 --target feat
+gt tag create t3 --target feat --message "A message"
+gt tag create t4 -m "Another\n\nwith a body"
+gt tag view t3
+gt tag view t3 --json name,annotated,message
+gt tag view t3 --json tagger,verified
+gt tag list
+gt tag create nope --target missing
+gt tag create nope --target ""
+gt tag create "bad~name"
+gt tag create t5 --dry-run --json name
+gt tag create t5 --repo alice/none
+~gt tag delete t1
+~gt tag delete t1 t1 --yes
+~gt tag delete t1 --dry-run
+~gt tag delete t1 nope t2 --yes
+~gt tag delete nope --yes
+~gt tag delete v0.1 --yes
+gt tag list
+gt tag protection list
+~gt tag protect "v*"
+~gt tag protect "v*" --allow-user ""
+~gt tag protect "v*" --allow-user a,,b
+~gt tag protect "v*" --allow-user alice --dry-run
+~gt tag protect "v*" "rel-*" --allow-user alice,bob
+~gt tag protect "v*" --allow-user alice
+~gt tag protect "v*" --allow-user ""
+~gt tag protect "v*" --allow-team devs
+~gt tag protect x --allow-user nobody-here
+~gt tag protect "" --allow-user alice
+gt tag protection list
+~gt tag protect "v*" --allow-team devs --repo acme/tools
+gt tag protection list --repo acme/tools
+~gt tag unprotect "v*"
+~gt tag unprotect "v*" nope --yes
+~gt tag unprotect "rel-*" --dry-run
+gt tag protection list
+$ git clone -q $SERVER/alice/proj.git t && cd t && git commit -q --allow-empty -m new && git tag only-here && git tag older HEAD~1
+cd t
+gt tag create from-local --target older --repo alice/proj
+~gt tag create from-local2 --target only-here --repo alice/proj
+gt tag create from-head --target HEAD~1
+~gt tag create from-head2 --target HEAD
+gt tag list

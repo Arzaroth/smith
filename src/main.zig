@@ -129,6 +129,7 @@ test {
     _ = @import("tests/issue_test.zig");
     _ = @import("tests/discussion_test.zig");
     _ = @import("tests/branch_test.zig");
+    _ = @import("tests/tag_test.zig");
     _ = @import("tests/repo_test.zig");
     _ = @import("tests/pr_test.zig");
     _ = @import("tests/run_test.zig");
