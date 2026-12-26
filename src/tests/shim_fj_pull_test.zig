@@ -33,6 +33,9 @@ test "fj pr create opens a pull request from the pushed branch" {
 
     try fj.run(&h, 2, &.{ "pr", "create", "--agit", "Three", "--body", "text", "--milestone", "v1" });
     try std.testing.expectEqual(2, h.mock.count(.POST, repository ++ "/pulls"));
+    try h.git(&.{ "-C", "clone", "config", "remote.origin.pushurl", "https://other.invalid/o/r" });
+    try fj.run(&h, 1, &.{ "pr", "create", "--agit", "Three", "--body", "text" });
+    try h.expectErr("Git destination does not match");
 }
 
 test "fj pr create --base ^ targets the parent of a fork" {
@@ -67,6 +70,9 @@ test "fj pr view finds the pull request of the branch" {
     try fj.run(&h, 0, &.{ "pr", "view", "o/r#3" });
     try h.expectOut("Three #3\nBy ann \u{2014} Open \u{2014} +4 -1\nFrom `topic` into `main`\n\n> text\n");
     try fj.run(&h, 1, &.{ "pr", "view", "o/r#4" });
+    try fj.run(&h, 1, &.{ "pr", "close", "o/r#4" });
+    try std.testing.expectEqual(2, h.mock.count(.GET, repository ++ "/pulls/4"));
+    try std.testing.expectEqual(0, h.mock.count(.PATCH, repository ++ "/issues/4"));
 
     try h.clone("clone", "o", "r");
     try h.git(&.{ "-C", "clone", "checkout", "-q", "-b", "local" });
@@ -102,6 +108,11 @@ test "fj pr checkout takes the pull request's head to a branch of its own" {
     try served.git(&.{ "-C", "clone", "rev-parse", "--verify", "refs/heads/mine" });
     try fj.run(&served, 0, &.{ "pr", "checkout", "3", "--ssh=false", "--branch-name", "mine" });
     try served.expectOut("Updated branch to latest commit\n");
+
+    try served.git(&.{ "-C", "clone", "commit", "-q", "--allow-empty", "-m", "unpublished" });
+    try fj.run(&served, 1, &.{ "pr", "checkout", "3", "--ssh=false", "--branch-name", "mine" });
+    try served.expectErr("has commits outside the pull request");
+    try served.git(&.{ "-C", "clone", "rev-parse", "--verify", "mine^" });
 
     try served.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "clone/new", .data = "x" });
     try served.git(&.{ "-C", "clone", "add", "new" });

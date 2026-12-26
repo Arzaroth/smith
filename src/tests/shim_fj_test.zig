@@ -141,3 +141,14 @@ test "fj rejects excessive nesting in remote forms" {
 test "fj has an explicit answer for every recorded command" {
     try std.testing.expectEqual(0, tool.pending());
 }
+
+test "fj rejects repository paths that change the request target" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try h.env.put("FJ_FALLBACK_HOST", try h.base());
+    for ([_][]const u8{ "o/r?x", "o/r#x", "o/..", "o/r%3fx", "git@example.test:more/o/r.git" }) |bad| {
+        try run(&h, 2, &.{ "repo", "edit", bad, "--unset-avatar" });
+    }
+    try std.testing.expectEqual(0, h.mock.requests.items.len);
+}

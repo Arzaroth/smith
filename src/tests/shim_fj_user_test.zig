@@ -228,3 +228,17 @@ test "fj user gpg exports, signs and verifies with gpg" {
     try fj.run(&h, 0, &.{ "user", "gpg", "delete", "4", "-f" });
     try expectOut(&h, "Key with ID 4 deleted successfully.\n");
 }
+
+test "fj user gpg verify rejects an arbitrary challenge before signing" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = api ++ "/user/gpg_keys/4", .body = gpg_key },
+        .{ .path = api ++ "/user/gpg_key_token", .content_type = "text/plain", .body = "sign this document" },
+    }, .{});
+    defer h.deinit();
+    try fj.setUp(&h);
+    try h.env.put("SMITH_GPG", "no-such-command");
+    try fj.run(&h, 1, &.{ "user", "gpg", "verify", "4" });
+    try h.expectErr("invalid Forgejo verification challenge");
+    try std.testing.expectEqual(0, h.mock.count(.POST, api ++ "/user/gpg_key_verify"));
+}

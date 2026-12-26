@@ -68,11 +68,16 @@ test "fj org visibility does what it says" {
         .{ .path = api ++ "/orgs/acme/members/me", .status = 204 },
         .{ .path = api ++ "/orgs/other/members/me", .status = 404 },
         .{ .path = public, .status = 404 },
+        .{ .path = api ++ "/orgs/failed/members/me", .status = 500 },
+        .{ .path = api ++ "/orgs/denied/members/me", .status = 204 },
+        .{ .path = api ++ "/orgs/denied/public_members/me", .status = 403 },
         .{ .method = .PUT, .path = public, .status = 204 },
         .{ .method = .DELETE, .path = public, .status = 204 },
     }, .{});
     defer h.deinit();
     try fj.setUp(&h);
+    try fj.run(&h, 1, &.{ "org", "visibility", "failed", "--set", "private" });
+    try fj.run(&h, 1, &.{ "org", "visibility", "denied" });
     try fj.run(&h, 0, &.{ "org", "visibility", "acme" });
     try expectOut(&h, "You are a private member of acme\n");
     try fj.run(&h, 0, &.{ "org", "visibility", "acme", "--set", "public" });
@@ -102,6 +107,8 @@ test "fj org labels are found by name and painted" {
     try fj.run(&h, 0, &.{ "org", "label", "add", "acme", "a/b", "#0000ff" });
     try expectOut(&h, "Created new label \x1b[48;2;0;0;255m a/b \n");
     try expectSent(&h, .POST, labels, "{\"name\":\"a/b\",\"color\":\"0000ff\",\"exclusive\":false,\"is_archived\":false}");
+    try fj.run(&h, 0, &.{ "org", "label", "edit", "acme", "kind/ui", "--description", "updated" });
+    try expectSent(&h, .PATCH, labels ++ "/7", "{\"description\":\"updated\"}");
     try fj.run(&h, 0, &.{ "org", "label", "edit", "acme", "kind/ui", "-n", "ui", "-a", "true" });
     try expectOut(&h, "Changed label \x1b[48;2;0;216;0m kind \x1b[48;2;0;255;0m ui  to \x1b[48;2;0;255;0m ui \n");
     try expectSent(&h, .PATCH, labels ++ "/7", "{\"name\":\"ui\",\"exclusive\":false,\"is_archived\":true}");
@@ -144,6 +151,8 @@ test "fj org teams sort by permission and list what they reach" {
         .{ .path = teams, .body = teams_body },
         .{ .method = .POST, .path = teams, .status = 201, .body = "{\"name\":\"ops\",\"organization\":{\"name\":\"acme\"}}" },
         .{ .method = .PATCH, .path = api ++ "/teams/4", .body = "{}" },
+        .{ .path = api ++ "/teams/3", .body = "{\"permission\":\"write\",\"units_map\":{\"repo.code\":\"write\",\"repo.issues\":\"read\"}}" },
+        .{ .method = .PATCH, .path = api ++ "/teams/3", .body = "{}" },
         .{ .method = .DELETE, .path = api ++ "/teams/3", .status = 204 },
     }, .{});
     defer h.deinit();
@@ -155,6 +164,8 @@ test "fj org teams sort by permission and list what they reach" {
     try fj.run(&h, 0, &.{ "org", "team", "create", "acme", "ops", "-A", "-r", "code,issues", "-w", "code" });
     try expectOut(&h, "created new admin team ops in org acme\n");
     try expectSent(&h, .POST, teams, "{\"name\":\"ops\",\"can_create_org_repo\":false,\"includes_all_repositories\":false,\"permission\":\"admin\",\"units_map\":{\"repo.code\":\"write\",\"repo.issues\":\"read\"}}");
+    try fj.run(&h, 0, &.{ "org", "team", "edit", "acme", "devs", "--include-all-repos", "true" });
+    try expectSent(&h, .PATCH, api ++ "/teams/3", "{\"name\":\"devs\",\"includes_all_repositories\":true,\"permission\":\"write\",\"units_map\":{\"repo.code\":\"write\",\"repo.issues\":\"read\"}}");
     try fj.run(&h, 0, &.{ "org", "team", "edit", "acme", "boss", "-A", "false", "-w", "code" });
     try expectSent(&h, .PATCH, api ++ "/teams/4", "{\"name\":\"boss\",\"permission\":\"write\",\"units_map\":{\"repo.code\":\"write\"}}");
 
