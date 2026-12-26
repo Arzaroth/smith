@@ -182,16 +182,20 @@ pub fn remoteRepository(c: *const Clone, name: []const u8) !?[]const u8 {
 /// several that differ.
 pub fn pushRepository(c: *const Clone, name: []const u8) !?[]const u8 {
     if (name.len == 0) return null;
-    const urls = try c.read(&.{ "remote", "get-url", "--push", "--all", name }) orelse return null;
+    const urls = try c.read(&.{ "remote", "get-url", "--push", "--all", "--", name }) orelse return null;
     var found: ?[]const u8 = null;
     var lines = std.mem.tokenizeScalar(u8, urls, '\n');
     while (lines.next()) |url| {
-        const this = try c.located(git.parseRemoteUrl(url) orelse continue) orelse continue;
+        const this = try c.located(git.parseRemoteUrl(url) orelse return null) orelse return null;
         if (found) |f| if (!eqlIgnoreCase(f, this)) return null;
         found = this;
     }
-    if (found == null and try c.read(&.{ "config", "--get", try std.fmt.allocPrint(c.ctx.alloc, "remote.{s}.pushurl", .{name}) }) == null) return c.remoteRepository(name);
     return found;
+}
+
+pub fn checkPush(c: *const Clone, remote: []const u8, expected: []const u8) !void {
+    const destination = try c.pushRepository(remote) orelse "";
+    if (!eqlIgnoreCase(destination, expected)) return c.ctx.fail("Git remote \"{s}\" does not push exclusively to {s}", .{ remote, expected });
 }
 
 pub fn owns(c: *const Clone, remote: []const u8) !bool {

@@ -142,7 +142,9 @@ fn locate(ctx: *Ctx, inv: *const Invocation) !Located {
         if (values[2].len == 0) return common.usage(ctx, "{{branch}} requires a checked-out Git branch", .{});
     }
     var client: api.Client = undefined;
-    if (std.mem.indexOf(u8, endpoint, "{owner}") != null or std.mem.indexOf(u8, endpoint, "{repo}") != null) {
+    if (inv.given("repo") or inv.given("remote") or (ctx.getenv("GITEA_CLI_REPO") orelse @as([]const u8, "")).len != 0 or
+        std.mem.indexOf(u8, endpoint, "{owner}") != null or std.mem.indexOf(u8, endpoint, "{repo}") != null)
+    {
         const t = try target.repository(ctx, inv, null);
         client = t.client;
         values[0] = t.repo.owner;
@@ -216,7 +218,7 @@ fn put(ctx: *Ctx, fields: *json.ObjectMap, key: []const u8, value: json.Value) !
     };
     if (open == 0) return invalidField(ctx, key);
     const entry = try fields.getOrPut(ctx.alloc, key[0..open]);
-    if (!entry.found_existing) entry.value_ptr.* = .null;
+    if (!entry.found_existing) entry.value_ptr.* = .null else if (entry.value_ptr.* == .null) return invalidField(ctx, key);
     try putAt(ctx, entry.value_ptr, key[open..], key, value);
 }
 
@@ -247,7 +249,7 @@ fn putAt(ctx: *Ctx, at: *json.Value, rest: []const u8, key: []const u8, value: j
     if (at.* == .null) at.* = .{ .object = .empty };
     if (at.* != .object) return invalidField(ctx, key);
     const entry = try at.object.getOrPut(ctx.alloc, name);
-    if (!entry.found_existing) entry.value_ptr.* = .null;
+    if (!entry.found_existing) entry.value_ptr.* = .null else if (entry.value_ptr.* == .null) return invalidField(ctx, key);
     return putAt(ctx, entry.value_ptr, after, key, value);
 }
 

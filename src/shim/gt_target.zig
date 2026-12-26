@@ -119,14 +119,16 @@ pub const Place = struct { client: api.Client, repo: repo.Repo };
 
 /// `selected` is a repository a command's argument named.
 pub fn repository(ctx: *Ctx, inv: *const Invocation, selected: ?[]const u8) !Place {
+    var requested = selected;
     if (selected) |s| if (inv.get("repo")) |r| {
         const a = repo.parseSpec(s) orelse return invalid(ctx, s);
         const b = repo.parseSpec(r) orelse return invalid(ctx, r);
         const same_host = a.host == null or b.host == null or std.ascii.eqlIgnoreCase(a.host.?, b.host.?);
         if (!same_host or !std.ascii.eqlIgnoreCase(a.owner, b.owner) or !std.ascii.eqlIgnoreCase(a.name, b.name))
             return usage(ctx, "--repo {s} does not match {s}", .{ r, s });
+        if (a.host == null and b.host != null) requested = r;
     };
-    const named = selected orelse inv.get("repo") orelse if (inv.given("remote")) null else ctx.getenv("GITEA_CLI_REPO");
+    const named = requested orelse inv.get("repo") orelse if (inv.given("remote")) null else ctx.getenv("GITEA_CLI_REPO");
     const raw = named orelse try discover(ctx, inv);
     if (std.mem.indexOfAny(u8, raw, "/:") == null) {
         if (raw.len == 0) return invalid(ctx, raw);

@@ -59,12 +59,14 @@ const Attachment = struct { name: []const u8, file: std.Io.File, size: u64 };
 
 fn openAttachments(ctx: *Ctx, inv: *const Invocation) ![]const Attachment {
     var list: std.ArrayList(Attachment) = .empty;
+    errdefer for (list.items) |a| a.file.close(ctx.io);
     for (inv.names, inv.values) |n, path| {
         if (!eql(u8, n, "attachment")) continue;
         const file = std.Io.Dir.cwd().openFile(ctx.io, try common.inCwd(ctx, path), .{}) catch |e| switch (e) {
             error.IsDir => return common.usage(ctx, "{s} is not a regular file", .{path}),
             else => return ctx.fail("cannot read {s}: {t}", .{ path, e }),
         };
+        errdefer file.close(ctx.io);
         const stat = file.stat(ctx.io) catch |e| return ctx.fail("cannot read {s}: {t}", .{ path, e });
         if (stat.kind != .file) return common.usage(ctx, "{s} is not a regular file", .{path});
         try list.append(ctx.alloc, .{ .name = std.fs.path.basename(path), .file = file, .size = stat.size });
@@ -256,8 +258,7 @@ const Creation = struct {
             if (pulls.isOpen(existing)) return ctx.fail("a pull request for {s} into {s} already exists in {s}; see {s}", .{ try h.name(ctx), c.base, try c.clone.baseName(), shape.text(existing, "html_url") });
         }
         if (!h.needs_fork) try pulls.agree(ctx, c.inv, "Push branch {s} to {s} first?", .{ h.local, h.remote });
-        const destination = try c.clone.pushRepository(h.remote);
-        if (destination != null and !eqlIgnoreCase(destination.?, h.repository)) return ctx.fail("Git remote \"{s}\" does not push to {s}", .{ h.remote, h.repository });
+        try c.clone.checkPush(h.remote, h.repository);
         const ref = try std.fmt.allocPrint(ctx.alloc, "refs/heads/{s}:refs/heads/{s}", .{ h.local, h.local });
         try c.clone.reach(h.remote, if (h.keep_upstream) &.{ "push", "--quiet", "--", h.remote, ref } else &.{ "push", "--set-upstream", "--quiet", "--", h.remote, ref });
         try common.done(ctx, c.inv, "Pushed {s} to {s}", .{ h.local, h.remote });
@@ -481,6 +482,7 @@ fn pushAgit(c: *Creation, raw: []const u8, title: []const u8, body: []const u8) 
     if (eql(u8, topic, c.base)) return topicIsBase(ctx, topic);
     if (!try c.clone.validBranch(head) or !try c.clone.validBranch(topic)) return common.usage(ctx, "invalid branch or topic name", .{});
     const remote = try c.clone.requireBaseRemote(c.inv);
+    try c.clone.checkPush(remote, try c.clone.baseName());
     try c.checkEnabled();
     const me = try target.me(ctx, &c.t.client);
     if (given_topic.len == 0) if ((try c.clone.branchConfig(head)).number) |n| {
