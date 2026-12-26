@@ -268,10 +268,7 @@ fn logs(ctx: *Ctx, inv: *const Invocation) !u8 {
         }
         try ctx.out.flush();
         if (act.completed(focus)) return if (progress.count() > 0) 0 else ctx.fail("no matching job logs", .{});
-        const left = poll.timeout - start.durationTo(std.Io.Clock.awake.now(ctx.io)).nanoseconds;
-        if (left <= 0) return 3;
-        try ctx.io.sleep(.fromNanoseconds(@min(left, poll.interval)), .awake);
-        if (start.durationTo(std.Io.Clock.awake.now(ctx.io)).nanoseconds >= poll.timeout) return 3;
+        if (!try common.waitForPoll(ctx.io, start, poll.interval, poll.timeout)) return 3;
     }
 }
 
@@ -331,10 +328,7 @@ pub const Poll = struct {
                 if (p) |printer| _ = try printer.one(run, act.detail_fields) else try emitLogs(ctx, &reader, shape.elements(run, "jobs"), .{});
                 return if (eql(u8, act.state(run), "success")) 0 else 5;
             }
-            const left = poll.timeout - start.durationTo(std.Io.Clock.awake.now(ctx.io)).nanoseconds;
-            if (left <= 0) return 3;
-            try ctx.io.sleep(.fromNanoseconds(@min(left, poll.interval)), .awake);
-            if (start.durationTo(std.Io.Clock.awake.now(ctx.io)).nanoseconds >= poll.timeout) return 3;
+            if (!try common.waitForPoll(ctx.io, start, poll.interval, poll.timeout)) return 3;
         }
     }
 };
