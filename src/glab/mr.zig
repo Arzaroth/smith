@@ -24,7 +24,7 @@ pub const answers = [_]Tool.Answer{
     .{ .path = "mr approvers", .takes = &common.read_flags, .run = approvers },
     .{ .path = "mr checkout", .takes = &(on_branch ++ [_][]const u8{ "branch", "force" }), .run = checkout },
     .{ .path = "mr close", .takes = &on_branch, .run = close },
-    .{ .path = "mr create", .takes = &(on_branch ++ [_][]const u8{ "allow-collaboration", "assignee", "auto-merge", "copy-issue-labels", "description", "description-file", "draft", "fill", "fill-commit-body", "head", "label", "milestone", "no-editor", "push", "related-issue", "remove-source-branch", "reviewer", "signoff", "source-branch", "squash-before-merge", "target-branch", "title", "web", "wip", "yes" }), .run = create },
+    .{ .path = "mr create", .takes = &(on_branch ++ [_][]const u8{ "attach", "allow-collaboration", "assignee", "auto-merge", "copy-issue-labels", "description", "description-file", "draft", "fill", "fill-commit-body", "head", "label", "milestone", "no-editor", "push", "related-issue", "remove-source-branch", "reviewer", "signoff", "source-branch", "squash-before-merge", "target-branch", "title", "web", "wip", "yes" }), .run = create },
     .{ .path = "mr delete", .takes = &on_branch, .run = delete },
     .{ .path = "mr diff", .takes = &(on_branch ++ [_][]const u8{ "color", "raw" }), .run = diff },
     .{ .path = "mr list", .takes = &(common.list_flags ++ [_][]const u8{ "all", "assignee", "author", "closed", "created-after", "created-before", "draft", "label", "merged", "milestone", "mine", "not-draft", "not-label", "opened", "order", "reviewer", "search", "sort", "source-branch", "target-branch" }), .run = list },
@@ -34,7 +34,7 @@ pub const answers = [_]Tool.Answer{
     .{ .path = "mr revoke", .takes = &on_branch, .run = revoke },
     .{ .path = "mr subscribe", .takes = &on_branch, .run = subscribe },
     .{ .path = "mr unsubscribe", .takes = &on_branch, .run = unsubscribe },
-    .{ .path = "mr update", .takes = &(on_branch ++ [_][]const u8{ "assignee", "description", "description-file", "draft", "fill", "fill-title", "fill-description", "fill-commit-body", "state", "label", "lock-discussion", "milestone", "ready", "remove-source-branch", "reviewer", "squash-before-merge", "target-branch", "title", "unassign", "unlabel", "unlock-discussion", "wip", "yes" }), .run = update },
+    .{ .path = "mr update", .takes = &(on_branch ++ [_][]const u8{ "attach", "assignee", "description", "description-file", "draft", "fill", "fill-title", "fill-description", "fill-commit-body", "state", "label", "lock-discussion", "milestone", "ready", "remove-source-branch", "reviewer", "squash-before-merge", "target-branch", "title", "unassign", "unlabel", "unlock-discussion", "wip", "yes" }), .run = update },
     .{ .path = "mr view", .takes = &(common.list_flags ++ [_][]const u8{ "comments", "resolved", "unresolved", "web" }), .run = view },
 } ++ note.answers;
 
@@ -442,6 +442,8 @@ fn refuseMergeOptions(ctx: *Ctx, inv: *const Invocation) !void {
 }
 
 fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
+    const files = try common.Attachments.open(ctx, inv);
+    defer files.close();
     try refuseMergeOptions(ctx, inv);
     try common.exclusive(ctx, inv, &.{ "description", "description-file" });
     const fill = inv.on("fill") and !inv.given("related-issue");
@@ -513,6 +515,7 @@ fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
     try source.publish(ctx);
     const made = try at.send(.POST, "/pulls", .{}, payload);
     const m: Mr = .{ .at = &at, .number = shape.int(made, "number"), .value = made };
+    try files.send(&at, m.number, .issue);
     if (reviewers.len > 0) _ = try at.send(.POST, "/pulls/{d}/requested_reviewers", .{m.number}, .{ .reviewers = reviewers });
     if (inv.on("allow-collaboration")) _ = try at.send(.PATCH, "/pulls/{d}", .{m.number}, .{ .allow_maintainer_edit = true });
     try m.print();
@@ -614,6 +617,8 @@ fn fillUpdate(ctx: *Ctx, inv: *const Invocation, m: Mr, title: *?[]const u8, des
 }
 
 fn update(ctx: *Ctx, inv: *const Invocation) !u8 {
+    const files = try common.Attachments.open(ctx, inv);
+    defer files.close();
     try refuseMergeOptions(ctx, inv);
     try common.exclusive(ctx, inv, &.{ "draft", "wip", "ready" });
     try common.exclusive(ctx, inv, &.{ "lock-discussion", "unlock-discussion" });
@@ -648,6 +653,7 @@ fn update(ctx: *Ctx, inv: *const Invocation) !u8 {
     const reviewers = shape.elements(m.value, "requested_reviewers");
     const wanted: ?[]const []const u8 = if (inv.given("reviewer")) try common.people(ctx, &m.at.client, "reviewer", try common.listed(ctx, inv, "reviewer"), reviewers) else null;
     if (wanted) |w| try said.append(ctx.alloc, try std.fmt.allocPrint(ctx.alloc, "requested review from {s}", .{try std.mem.join(ctx.alloc, ", ", w)}));
+    if (files.files.len > 0) try said.append(ctx.alloc, "attached files");
     if (said.items.len == 0) return common.usage(ctx, "nothing to update; pass what should change", .{});
 
     if ((inv.on("fill") or inv.on("fill-title") or inv.on("fill-description")) and !try common.confirmed(ctx, inv, "Update merge request !{d} from commits?", .{m.number})) return error.Canceled;
@@ -655,6 +661,7 @@ fn update(ctx: *Ctx, inv: *const Invocation) !u8 {
     var value = m.value;
     if (change.object.count() > 0) value = try m.at.send(.PATCH, "/pulls/{d}", .{m.number}, change);
     try extras.apply(ctx, m.at, m.number);
+    try files.send(m.at, m.number, .issue);
     if (wanted) |w| {
         var gone: std.ArrayList([]const u8) = .empty;
         for (reviewers) |r| {

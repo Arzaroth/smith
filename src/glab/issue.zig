@@ -14,20 +14,20 @@ const Invocation = surface.Invocation;
 const Place = common.Place;
 
 pub const answers = [_]Tool.Answer{
-    .{ .path = "work-items create", .takes = &(common.read_flags ++ [_][]const u8{ "type", "title", "description", "description-file" }), .run = create },
+    .{ .path = "work-items create", .takes = &(common.read_flags ++ [_][]const u8{ "attach", "type", "title", "description", "description-file" }), .run = create },
     .{ .path = "work-items delete", .takes = &common.read_flags, .run = delete },
     .{ .path = "work-items list", .takes = &(common.read_flags ++ [_][]const u8{ "after", "type", "per-page", "state", "created-after", "created-before", "updated-after", "updated-before", "closed-after", "closed-before", "due-after", "due-before" }), .run = workList },
-    .{ .path = "work-items update", .takes = &(common.read_flags ++ [_][]const u8{ "title", "description", "description-file", "duedate", "assignee", "milestone" }), .run = update },
+    .{ .path = "work-items update", .takes = &(common.read_flags ++ [_][]const u8{ "attach", "title", "description", "description-file", "duedate", "assignee", "milestone" }), .run = update },
     .{ .path = "issue close", .takes = &.{"repo"}, .run = close },
-    .{ .path = "issue create", .takes = &.{ "repo", "assignee", "description", "description-file", "due-date", "label", "linked-mr", "milestone", "no-editor", "time-spent", "title", "web", "yes" }, .run = create },
+    .{ .path = "issue create", .takes = &.{ "repo", "attach", "assignee", "description", "description-file", "due-date", "label", "linked-mr", "milestone", "no-editor", "time-spent", "title", "web", "yes" }, .run = create },
     .{ .path = "issue delete", .takes = &.{"repo"}, .run = delete },
     .{ .path = "issue list", .takes = &.{ "repo", "jq", "output", "output-format", "page", "per-page", "all", "assignee", "author", "closed", "created-after", "created-before", "in", "issue-type", "label", "milestone", "mine", "not-assignee", "not-author", "not-label", "opened", "order", "search", "sort", "updated-after", "updated-before" }, .run = list },
-    .{ .path = "issue note", .takes = &.{ "repo", "message" }, .run = comment },
+    .{ .path = "issue note", .takes = &.{ "repo", "attach", "message" }, .run = comment },
     .{ .path = "issue note update", .takes = &.{ "repo", "message" }, .run = updateNote },
     .{ .path = "issue reopen", .takes = &.{"repo"}, .run = reopen },
     .{ .path = "issue subscribe", .takes = &.{"repo"}, .run = subscribe },
     .{ .path = "issue unsubscribe", .takes = &.{"repo"}, .run = unsubscribe },
-    .{ .path = "issue update", .takes = &.{ "repo", "assignee", "description", "description-file", "due-date", "label", "lock-discussion", "milestone", "spend", "title", "unassign", "unlabel", "unlock-discussion" }, .run = update },
+    .{ .path = "issue update", .takes = &.{ "repo", "attach", "assignee", "description", "description-file", "due-date", "label", "lock-discussion", "milestone", "spend", "title", "unassign", "unlabel", "unlock-discussion" }, .run = update },
     .{ .path = "issue view", .takes = &(common.list_flags ++ [_][]const u8{ "comments", "web" }), .run = view },
 };
 
@@ -265,6 +265,8 @@ fn due(ctx: *Ctx, inv: *const Invocation) !?[]const u8 {
 }
 
 fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
+    const files = try common.Attachments.open(ctx, inv);
+    defer files.close();
     const as_json = try common.wantsJson(ctx, inv);
     const spent = try timeSpent(ctx, inv);
     const deadline = try due(ctx, inv);
@@ -295,6 +297,7 @@ fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
         .milestone = try smith_common.milestoneId(ctx, &at.client, at.repo, inv.get("milestone")),
         .due_date = if (deadline) |d| (if (d.len > 0) d else null) else null,
     });
+    try files.send(&at, shape.int(made, "number"), .issue);
     if (spent) |seconds| _ = try tracking.record(ctx, &at.client, try at.path("/issues/{d}", .{shape.int(made, "number")}), seconds);
     if (as_json) return common.printJson(ctx, try workItem(ctx, made));
     try (Issue{ .at = &at, .number = shape.int(made, "number"), .value = made }).print();
@@ -302,6 +305,8 @@ fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
 }
 
 fn update(ctx: *Ctx, inv: *const Invocation) !u8 {
+    const files = try common.Attachments.open(ctx, inv);
+    defer files.close();
     try common.exclusive(ctx, inv, &.{ "lock-discussion", "unlock-discussion" });
     try common.exclusive(ctx, inv, &.{ "assignee", "unassign" });
     const as_json = try common.wantsJson(ctx, inv);
@@ -325,11 +330,13 @@ fn update(ctx: *Ctx, inv: *const Invocation) !u8 {
     }
     const extras = try note.Extras.init(ctx, inv, i.at, i.value, &said);
     if (spent != null) try said.append(ctx.alloc, "recorded time spent");
+    if (files.files.len > 0) try said.append(ctx.alloc, "attached files");
     if (said.items.len == 0) return common.usage(ctx, "nothing to update; pass what should change", .{});
     if (!as_json) try ctx.out.print("- Updating issue #{d}\n", .{i.number});
     var value = i.value;
     if (change.object.count() > 0) value = try i.at.send(.PATCH, "/issues/{d}", .{i.number}, change);
     try extras.apply(ctx, i.at, i.number);
+    try files.send(i.at, i.number, .issue);
     if (spent) |seconds| _ = try tracking.record(ctx, &i.at.client, try i.at.path("/issues/{d}", .{i.number}), seconds);
     if (as_json) return common.printJson(ctx, try workItem(ctx, value));
     for (said.items) |s| try ctx.out.print("✓ {s}\n", .{try common.clean(ctx, s)});

@@ -432,3 +432,29 @@ pub fn required(ctx: *Ctx, inv: *const Invocation, comptime name: []const u8) ![
 pub fn only(ctx: *Ctx, inv: *const Invocation, allowed: []const []const u8) !void {
     for (inv.names) |n| if (!surface.contains(allowed, n)) return usage(ctx, "--{s} cannot be applied in this mode", .{n});
 }
+
+pub const Attachments = struct {
+    const discussion = @import("../shim/gt_discussion.zig");
+    ctx: *Ctx,
+    files: []const discussion.Upload,
+
+    pub fn open(ctx: *Ctx, inv: *const Invocation) !Attachments {
+        const paths = try discussion.repeated(ctx, inv, "attach");
+        for (paths) |path| if (eql(path, "-")) return usage(ctx, "pass a local filename to --attach on Forgejo", .{});
+        return .{ .ctx = ctx, .files = try discussion.openFiles(ctx, paths) };
+    }
+
+    pub fn close(a: Attachments) void {
+        discussion.closeFiles(a.ctx, a.files);
+    }
+
+    pub fn send(a: Attachments, at: *Place, id_: i64, target: enum { issue, comment }) !void {
+        if (a.files.len == 0) return;
+        if (id_ <= 0) return a.ctx.fail("Forgejo did not return an ID for the attachment target", .{});
+        const path = switch (target) {
+            .issue => try at.path("/issues/{d}/assets", .{id_}),
+            .comment => try at.path("/issues/comments/{d}/assets", .{id_}),
+        };
+        for (a.files) |file| _ = try discussion.upload(a.ctx, &at.client, path, file);
+    }
+};

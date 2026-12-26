@@ -15,9 +15,9 @@ const Place = common.Place;
 
 pub const answers = [_]Tool.Answer{
     .{ .path = "mr note", .takes = &.{ "repo", "message", "unique" }, .run = create },
-    .{ .path = "mr note create", .takes = &.{ "repo", "message", "unique", "file", "line", "old-line" }, .run = create },
+    .{ .path = "mr note create", .takes = &.{ "repo", "attach", "message", "unique", "file", "line", "old-line" }, .run = create },
     .{ .path = "mr note list", .takes = &(common.read_flags ++ [_][]const u8{ "file", "state", "type" }), .run = list },
-    .{ .path = "mr note update", .takes = &.{ "repo", "message" }, .run = update },
+    .{ .path = "mr note update", .takes = &.{ "repo", "attach", "message" }, .run = update },
     .{ .path = "mr note delete", .takes = &.{ "repo", "yes" }, .run = delete },
 };
 
@@ -159,12 +159,15 @@ pub fn print(ctx: *Ctx, all: []const Thread) !void {
 }
 
 pub fn post(ctx: *Ctx, inv: *const Invocation, at: *Place, n: i64, body: []const u8) !u8 {
+    const files = try common.Attachments.open(ctx, inv);
+    defer files.close();
     if (inv.on("unique")) for (try comments(at, n)) |c| {
         if (!std.mem.eql(u8, std.mem.trim(u8, shape.text(c, "body"), " \r\n"), std.mem.trim(u8, body, " \r\n"))) continue;
         try ctx.out.print("{s}\n", .{shape.text(c, "html_url")});
         return 0;
     };
     const made = try at.send(.POST, "/issues/{d}/comments", .{n}, .{ .body = body });
+    try files.send(at, shape.int(made, "id"), .comment);
     try ctx.out.print("{s}\n", .{shape.text(made, "html_url")});
     return 0;
 }
@@ -176,7 +179,7 @@ fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
         return post(ctx, inv, m.at, m.number, try common.message(ctx, inv, ""));
     };
     try common.exclusive(ctx, inv, &.{ "line", "old-line" });
-    try common.exclusive(ctx, inv, &.{ "file", "unique" });
+    try common.exclusive(ctx, inv, &.{ "file", "unique", "attach" });
     const text = inv.get("line") orelse inv.get("old-line") orelse return common.usage(ctx, "Forgejo comments on a line, not on a file; pass --line or --old-line", .{});
     const at_line = try common.id(ctx, text, "line number");
     const m = try mr.find(ctx, inv, inv.arg(0));
@@ -219,7 +222,10 @@ fn chosen(ctx: *Ctx, inv: *const Invocation) !Chosen {
 
 fn update(ctx: *Ctx, inv: *const Invocation) !u8 {
     const c = try chosen(ctx, inv);
+    const files = try common.Attachments.open(ctx, inv);
+    defer files.close();
     const made = try c.m.at.send(.PATCH, "/issues/comments/{d}", .{c.id}, .{ .body = try common.message(ctx, inv, shape.text(c.note, "body")) });
+    try files.send(c.m.at, c.id, .comment);
     const url = shape.text(made, "html_url");
     try ctx.out.print("{s}\n", .{if (url.len > 0) url else shape.text(c.note, "html_url")});
     return 0;
