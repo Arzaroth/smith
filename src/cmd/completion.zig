@@ -89,9 +89,9 @@ fn bash(w: *Writer, trees: Trees) !void {
         \\        key="$key $w"
         \\    done
         \\    if [[ $cur == -* ]]; then
-        \\        COMPREPLY=($(compgen -W "${_smith_flags[$key]} --help" -- "$cur"))
+        \\        COMPREPLY=($(compgen -W "${_smith_flags["$key"]} --help" -- "$cur"))
         \\    else
-        \\        COMPREPLY=($(compgen -W "${_smith_subs[$key]}" -- "$cur"))
+        \\        COMPREPLY=($(compgen -W "${_smith_subs["$key"]}" -- "$cur"))
         \\    fi
         \\}
         \\complete -o default -F _smith smith
