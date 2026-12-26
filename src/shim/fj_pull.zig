@@ -617,7 +617,7 @@ fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
         return 0;
     }
     const given = inv.get("body") orelse try issue.bodyFile(ctx, inv);
-    if (agit) return pushForReview(ctx, inv, &t, into, if (upstream) null else t.repo.remote, base, given);
+    if (agit) return pushForReview(ctx, inv, &t, into, if (upstream) null else t.repo.remote, shape.text(target, "ssh_url"), base, given);
 
     const milestone = if (inv.get("milestone")) |m| try issue.milestoneId(ctx, &t.client, into, m) else null;
     const text = try describe(ctx, inv, &t, given, .{ .compare = .{ .into = into, .base = base, .head = head, .branch = branch } });
@@ -675,33 +675,42 @@ fn describe(ctx: *Ctx, inv: *const Invocation, t: *common.Target, given: ?[]cons
     return .{ .title = title, .body = given orelse if (fill) guessed.body else try issue.edit(ctx, "fj.md", guessed.body) };
 }
 
-fn checkDestination(ctx: *Ctx, into: repo.Repo, url: []const u8) !void {
+fn checkDestination(ctx: *Ctx, into: repo.Repo, ssh_url: []const u8, url: []const u8) !void {
     try common.checkPath(ctx, url, false);
     const parsed = git.parseRemoteUrl(url) orelse return ctx.fail("cannot verify Git destination", .{});
-    const matches = if (parsed.ssh) into.host.matches(parsed.host) else std.ascii.eqlIgnoreCase(into.host.name, parsed.host) and std.mem.eql(u8, into.host.scheme, parsed.scheme);
+    const matches = if (parsed.ssh) blk: {
+        const trusted = git.parseRemoteUrl(ssh_url) orelse break :blk false;
+        break :blk trusted.ssh and git.rootRemote(ssh_url) and into.host.matches(parsed.host) and
+            std.ascii.eqlIgnoreCase(trusted.host, parsed.host) and trusted.ssh_port == parsed.ssh_port and
+            std.ascii.eqlIgnoreCase(trusted.owner, parsed.owner) and std.ascii.eqlIgnoreCase(trusted.repo, parsed.repo);
+    } else std.ascii.eqlIgnoreCase(into.host.name, parsed.host) and std.mem.eql(u8, into.host.scheme, parsed.scheme);
     if (!matches or !std.ascii.eqlIgnoreCase(into.owner, parsed.owner) or !std.ascii.eqlIgnoreCase(into.name, parsed.repo))
         return ctx.fail("Git destination does not match the selected repository", .{});
 }
 
-fn checkRemote(ctx: *Ctx, into: repo.Repo, remote: []const u8) !void {
+fn checkRemote(ctx: *Ctx, into: repo.Repo, remote: []const u8, ssh_url: []const u8, is_named: bool) !void {
+    if (!is_named) {
+        try git.checkLiteral(ctx, remote);
+        return checkDestination(ctx, into, ssh_url, remote);
+    }
     const fetch_url = try git.capture(ctx, &.{ "remote", "get-url", "--", remote }) orelse return ctx.fail("cannot verify fetch URL", .{});
-    try checkDestination(ctx, into, fetch_url);
+    try checkDestination(ctx, into, ssh_url, fetch_url);
     const push = try git.capture(ctx, &.{ "remote", "get-url", "--push", "--all", "--", remote }) orelse return ctx.fail("cannot verify push URL", .{});
     if (push.len == 0) return ctx.fail("missing push URL", .{});
     var lines = std.mem.splitScalar(u8, push, '\n');
-    while (lines.next()) |url| try checkDestination(ctx, into, url);
+    while (lines.next()) |url| try checkDestination(ctx, into, ssh_url, url);
 }
 
 /// Opens a pull request by pushing to `refs/for/<base>`, with no branch.
-fn pushForReview(ctx: *Ctx, inv: *const Invocation, t: *common.Target, into: repo.Repo, known: ?[]const u8, base: []const u8, given: ?[]const u8) !u8 {
+fn pushForReview(ctx: *Ctx, inv: *const Invocation, t: *common.Target, into: repo.Repo, known: ?[]const u8, ssh_url: []const u8, base: []const u8, given: ?[]const u8) !u8 {
     const branch = try git.currentBranch(ctx) orelse return ctx.fail("HEAD is not on a branch", .{});
     const remote = known orelse try into.webUrl(ctx.alloc, ".git", .{});
-    if (known != null) try checkRemote(ctx, into, remote);
+    try checkRemote(ctx, into, remote, ssh_url, known != null);
     _ = try git.safeName(ctx, "base branch", base);
     try git.run(ctx, &.{ "fetch", "-q", "--", remote, base });
     const from = try git.capture(ctx, &.{ "merge-base", "FETCH_HEAD", "HEAD" }) orelse return ctx.fail("{s} and {s} have no commit in common", .{ base, branch });
     const text = try describe(ctx, inv, t, given, .{ .local = .{ .range = try std.fmt.allocPrint(ctx.alloc, "{s}..HEAD", .{from}), .branch = branch } });
-    if (known != null) try checkRemote(ctx, into, remote);
+    try checkRemote(ctx, into, remote, ssh_url, known != null);
     try git.run(ctx, &.{
         "push",
         "-q",
@@ -785,7 +794,7 @@ fn checkout(ctx: *Ctx, inv: *const Invocation) !u8 {
         if (try git.capture(ctx, &.{ "merge-base", "--is-ancestor", dest, "FETCH_HEAD" }) == null)
             return ctx.fail("branch {s} has commits outside the pull request; choose a different --branch-name", .{branch});
         try git.run(ctx, &.{ "switch", "-q", "--no-overwrite-ignore", "--", branch });
-        try git.run(ctx, &.{ "merge", "--ff-only", "--quiet", "FETCH_HEAD" });
+        try git.run(ctx, &.{ "merge", "--ff-only", "--no-overwrite-ignore", "--quiet", "FETCH_HEAD" });
     } else try git.run(ctx, &.{ "checkout", "-q", "--no-overwrite-ignore", "--no-track", "-b", branch, "FETCH_HEAD" });
 
     try ctx.out.print("Checked out PR #{d}: {s}\n", .{ number, try render.line(ctx, pr, "title") });

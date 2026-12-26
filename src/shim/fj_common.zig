@@ -129,13 +129,26 @@ pub fn segment(value: []const u8) bool {
 }
 
 pub fn checkPath(ctx: *Ctx, raw: []const u8, allow_port: bool) !void {
-    if (std.mem.indexOfAny(u8, raw, "?#%\\") != null) return usage(ctx, "invalid repository URL", .{});
+    if (std.mem.indexOfAny(u8, raw, "?#\\") != null) return usage(ctx, "invalid repository URL", .{});
+    const target = if (std.mem.indexOf(u8, raw, "://")) |start| blk: {
+        const rest = raw[start + 3 ..];
+        const slash = std.mem.indexOfScalar(u8, rest, '/') orelse return usage(ctx, "missing repository path", .{});
+        const at = std.mem.lastIndexOfScalar(u8, rest[0..slash], '@') orelse break :blk rest;
+        break :blk rest[at + 1 ..];
+    } else raw;
+    if (std.mem.indexOfScalar(u8, target, '%') != null) return usage(ctx, "invalid repository URL", .{});
     if (allow_port and std.mem.indexOf(u8, raw, "://") == null) {
         const colon = std.mem.indexOfScalar(u8, raw, ':') orelse return;
         const end = std.mem.indexOfScalar(u8, raw, '/') orelse return usage(ctx, "missing repository path", .{});
         if (end <= colon) return;
         const port = raw[colon + 1 .. end];
-        if (std.mem.indexOfScalar(u8, raw[0..colon], '@') == null and port.len > 0 and std.mem.indexOfNone(u8, port, "0123456789") == null) return;
+        if (std.mem.indexOfScalar(u8, raw[0..colon], '@') == null and port.len > 0 and std.mem.indexOfNone(u8, port, "0123456789") == null) {
+            const path = std.mem.trimEnd(u8, raw[end + 1 ..], "/");
+            if (std.mem.countScalar(u8, path, '/') != 1) return usage(ctx, "expected HOST:PORT/OWNER/NAME", .{});
+            const number = std.fmt.parseInt(u16, port, 10) catch return usage(ctx, "invalid repository port", .{});
+            if (number == 0) return usage(ctx, "invalid repository port", .{});
+            return;
+        }
     }
     if (!git.rootRemote(raw))
         return usage(ctx, "expected a repository URL ending in /OWNER/NAME at the server root", .{});
