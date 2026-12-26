@@ -582,3 +582,48 @@ test "glab runner deletion requires a matching registration in the checkout" {
     try h.expectRun(0, &.{ "--mode", "glab", "runner", "delete", "5", "--force" });
     try equal(1, h.mock.count(.DELETE, runners ++ "/5"));
 }
+
+test "glab ci run validates dispatch inputs and refuses ambiguous workflows" {
+    const dir = root ++ "/contents/.forgejo/workflows";
+    const file = "{\"name\":\"ci.yml\",\"path\":\".forgejo/workflows/ci.yml\"}";
+    const other = "{\"name\":\"build.yml\",\"path\":\".forgejo/workflows/build.yml\"}";
+    const dispatch = root ++ "/actions/workflows/ci.yml/dispatches";
+    const yaml = "{\"content\":\"b246CiAgd29ya2Zsb3dfZGlzcGF0Y2g6CiAgICBpbnB1dHM6CiAgICAgIGVudjoKICAgICAgICByZXF1aXJlZDogdHJ1ZQo=\"}";
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = dir, .body = "[" ++ file ++ "]", .times = 2 },
+        .{ .path = dir, .body = "[" ++ file ++ "," ++ other ++ "]" },
+        .{ .path = dir ++ "/ci.yml", .body = yaml },
+        .{ .path = dir ++ "/build.yml", .body = yaml },
+        .{ .path = dispatch, .method = .POST, .body = "{\"id\":12}" },
+    }, .{});
+    defer h.deinit();
+    try h.expectRun(1, &.{ "--mode", "glab", "ci", "run", "-R", "o/r", "-b", "main", "--input", "foo:bar" });
+    try equal(0, h.mock.count(.POST, dispatch));
+    try h.expectRun(0, &.{ "--mode", "glab", "ci", "run", "-R", "o/r", "-b", "main", "--input", "env:string(dev)" });
+    try body(&h, .POST, dispatch, "\"inputs\":{\"env\":\"dev\"}");
+    try h.expectRun(1, &.{ "--mode", "glab", "ci", "run", "-R", "o/r", "-b", "main", "--input", "env:dev" });
+    try h.expectErr("multiple workflows");
+    try equal(1, h.mock.count(.POST, dispatch));
+}
+
+test "glab artifact checks job ownership before extracting and listing files" {
+    const fixtures = @import("actions_test.zig");
+    const runs = root ++ "/actions/runs";
+    const archive = root ++ "/actions/artifacts/3/zip";
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try fixtures.setRoutes(&h, &.{
+        .{ .path = runs, .body = "{\"workflow_runs\":[{\"id\":9,\"status\":\"success\"}]}" },
+        .{ .path = runs ++ "/9/jobs", .body = "[{\"name\":\"build\"},{\"name\":\"test\"}]", .times = 1 },
+        .{ .path = runs ++ "/9/jobs", .body = "[{\"name\":\"build\"}]" },
+        .{ .path = runs ++ "/9/artifacts", .body = "{\"artifacts\":[{\"id\":3,\"run_id\":9}]}" },
+        .{ .path = archive, .body = try fixtures.zip(h.ctx.alloc, "result.txt", "ok") },
+    });
+    try h.expectRun(1, &.{ "--mode", "glab", "job", "artifact", "main", "build", "-R", "o/r", "--path", "out" });
+    try equal(0, h.mock.count(.GET, archive));
+    try h.expectRun(0, &.{ "--mode", "glab", "job", "artifact", "main", "build", "-R", "o/r", "--path", "out", "--list-paths" });
+    try h.expectOut("result.txt");
+    try std.testing.expectEqualStrings("ok", try h.tmp.dir.readFileAlloc(std.testing.io, "out/result.txt", h.ctx.alloc, .limited(8)));
+}
