@@ -134,6 +134,9 @@ test {
     refAll(@import("shim/gt_wiki.zig"));
     refAll(@import("shim/gt_local.zig"));
     refAll(@import("shim/fj_issue.zig"));
+    refAll(@import("shim/fj_form.zig"));
+    refAll(@import("shim/regex.zig"));
+    refAll(@import("shim/yaml.zig"));
     refAll(@import("shim/fj_pull.zig"));
     refAll(@import("shim/fj_repo.zig"));
     refAll(@import("shim/fj_release.zig"));
