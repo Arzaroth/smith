@@ -642,3 +642,35 @@ test "glab config edit validates the file before replacing smith preferences" {
     try h.expectRun(0, &.{ "config", "get", "mode" });
     try h.expectOut("glab");
 }
+
+test "glab mr update fills from the selected pull and respects explicit titles" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = pr, .body = pull },
+        .{ .path = pr ++ "/commits", .body =
+        \\[{"commit":{"message":"Subject\n\nBody\n"}}]
+        },
+        .{ .path = pr, .method = .PATCH, .body = pull },
+    }, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "--mode", "glab", "mr", "update", "7", "--fill", "-t", "Explicit", "-R", "o/r", "-y" });
+    try body(&h, .PATCH, pr, "\"title\":\"Explicit\"");
+    try body(&h, .PATCH, pr, "\"body\":\"Body\"");
+    try h.expectRun(0, &.{ "--mode", "glab", "mr", "update", "7", "--fill-title", "-R", "o/r", "-y" });
+    try body(&h, .PATCH, pr, "\"title\":\"Subject\"");
+    try h.expectRun(1, &.{ "--mode", "glab", "mr", "update", "7", "--fill-commit-body", "-R", "o/r" });
+    try equal(2, h.mock.count(.PATCH, pr));
+}
+
+test "glab mr update separates merged and unmerged closed pulls with the same branch" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = root ++ "/pulls", .query = "state=closed", .body =
+        \\[{"number":6,"state":"closed","title":"Old","html_url":"url","base":{"ref":"main","sha":"a"},"head":{"ref":"fix","sha":"b","repo":{"name":"r","full_name":"o/r","html_url":"url","owner":{"login":"o"}}}},{"number":7,"state":"closed","merged":true,"title":"Fix","html_url":"url","base":{"ref":"main","sha":"a"},"head":{"ref":"fix","sha":"b","repo":{"name":"r","full_name":"o/r","html_url":"url","owner":{"login":"o"}}}}]
+        },
+        .{ .path = pr, .method = .PATCH, .body = pull },
+    }, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "--mode", "glab", "mr", "update", "fix", "--state", "merged", "-t", "Rename", "-R", "o/r" });
+    try equal(1, h.mock.count(.PATCH, pr));
+}
