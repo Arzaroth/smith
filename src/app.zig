@@ -46,6 +46,7 @@ pub const root: cli.Command = .{
         @import("cmd/settings.zig").config_command,
         @import("cmd/api.zig").command,
         @import("cmd/browse.zig").command,
+        @import("cmd/shared.zig").command("doctor", "", "Check the connection, account and Git setup."),
         @import("cmd/completion.zig").command,
         @import("cmd/shim.zig").command,
         @import("cmd/help.zig").command,

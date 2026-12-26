@@ -1,3 +1,4 @@
+const shared = @import("shared.zig");
 const std = @import("std");
 const cli = @import("../cli.zig");
 const Ctx = @import("../Ctx.zig");
@@ -91,6 +92,9 @@ pub const command: cli.Command = .{
             .flags = &.{cli.repo_flag},
             .run = cancel,
         },
+        shared.command("run jobs", "[<run>]", "List the jobs of a run."),
+        shared.command("run delete", "[<run>]", "Delete a workflow run."),
+        shared.renamed("artifacts", shared.command("run artifact list", "[<run>]", "List artifacts from a run.")),
     },
 };
 

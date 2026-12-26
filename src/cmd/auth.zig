@@ -1,3 +1,4 @@
+const shared = @import("shared.zig");
 const std = @import("std");
 const cli = @import("../cli.zig");
 const Ctx = @import("../Ctx.zig");
@@ -76,6 +77,7 @@ pub const command: cli.Command = .{
             .max_args = 1,
             .run = gitCredential,
         },
+        shared.command("auth refresh", "", "Renew the active OAuth session."),
     },
 };
 

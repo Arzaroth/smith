@@ -1,3 +1,4 @@
+const shared = @import("shared.zig");
 const std = @import("std");
 const cli = @import("../cli.zig");
 const Ctx = @import("../Ctx.zig");
@@ -26,6 +27,11 @@ pub const command: cli.Command = .{
             .flags = &.{ .{ .long = "all", .short = 'a', .help = "Mark every notification as read" }, hostname_flag },
             .run = read,
         },
+        shared.command("notification view", "<id>", "Read a notification."),
+        shared.command("notification mark-unread", "[<id>...]", "Mark notifications unread."),
+        shared.command("notification pin", "[<id>...]", "Pin notifications."),
+        shared.command("notification unpin", "[<id>...]", "Unpin notifications."),
+        shared.command("notification watch", "", "Follow the inbox."),
     },
 };
 
