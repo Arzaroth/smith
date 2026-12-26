@@ -279,10 +279,15 @@ pub fn editText(ctx: *Ctx, name: []const u8, initial: []const u8) ![]const u8 {
 
     try ctx.out.flush();
     try ctx.err.flush();
-    const argv: []const []const u8 = if (platform.windows)
-        try std.mem.concat(ctx.alloc, []const u8, &.{ try platform.words(ctx.alloc, editor), &.{path} })
+    const program = if (platform.windows)
+        try platform.words(ctx.alloc, editor)
     else
-        &.{ "sh", "-c", "exec $0 \"$1\"", editor, path };
+        @import("settings.zig").split(ctx.alloc, editor) catch |err| switch (err) {
+            error.UnterminatedQuote => return ctx.fail("unclosed quote in editor command", .{}),
+            else => return err,
+        };
+    if (program.len == 0 or program[0].len == 0) return ctx.fail("empty editor command", .{});
+    const argv = try std.mem.concat(ctx.alloc, []const u8, &.{ program, &.{path} });
     var child = try ctx.spawn(.{ .argv = argv, .environ_map = ctx.env });
     const term = try child.wait(ctx.io);
     if (term != .exited or term.exited != 0) return ctx.fail("editor exited with an error", .{});
