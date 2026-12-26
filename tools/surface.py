@@ -171,6 +171,19 @@ def cobra(text, path):
     }
 
 
+# Names forgejo-cli answers to without its help saying so.
+HIDDEN = {
+    "auth add-token": ["add-key"],
+    "repo labels": ["label"],
+    "repo units": ["unit"],
+    "repo units issues": ["issue"],
+    "repo units packages": ["package"],
+    "repo units projects": ["project"],
+    "repo units prs": ["pr"],
+    "repo units releases": ["release"],
+}
+
+
 def clap(text, path):
     head, _, options = text.partition("Options:\n")
     subs = []
@@ -186,7 +199,7 @@ def clap(text, path):
     low, high = arity(parts)
     flags = [flag(*m.groups()) for m in map(FLAG.match, options.splitlines()) if m]
     return subs, {
-        "aliases": [],
+        "aliases": HIDDEN.get(" ".join(path), []),
         "runs": bool(path) and "<COMMAND>" not in parts,
         "min": low,
         "max": high,
