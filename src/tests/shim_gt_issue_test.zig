@@ -166,3 +166,17 @@ test "gt issue delete asks first and leaves pull requests alone" {
     try gt.run(&h, 0, &.{ "issue", "delete", "1", "--yes" });
     try std.testing.expectEqual(1, h.mock.count(.DELETE, issue));
 }
+
+test "gt issue deadlines accept Unix timestamps up to nanoseconds" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    const tool = @import("../shim/Tool.zig").byName("gt").?;
+    const common = @import("../shim/gt_common.zig");
+    for ([_][]const u8{ "1775000000", "1775000000000", "1775000000000000", "1775000000000000000" }) |value| {
+        const inv = try @import("../shim/surface.zig").parse(h.ctx.alloc, tool.grammar, &.{ "issue", "create", "--deadline", value }, h.ctx.err);
+        try std.testing.expectEqualStrings("2026-03-31T23:59:59Z", (try common.deadline(&h.ctx, &inv)).?);
+    }
+    const inv = try @import("../shim/surface.zig").parse(h.ctx.alloc, tool.grammar, &.{ "issue", "create", "--deadline", "999999999999" }, h.ctx.err);
+    try std.testing.expectError(error.Usage, common.deadline(&h.ctx, &inv));
+}

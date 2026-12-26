@@ -271,3 +271,31 @@ test "gt pr create fails before writing when a name is unknown" {
     try gt.run(&h, 2, &.{ "pr", "create" });
     try expectEqual(0, h.mock.count(.POST, pulls));
 }
+
+test "gt pr edit preserves the host in --repo when a selection names only the repository" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 4, &.{ "pr", "edit", "o/r#1", "-R", "elsewhere.invalid/o/r", "--title", "Renamed" });
+    try gt.run(&h, 2, &.{ "pr", "edit", "https://third.invalid/o/r/pulls/1", "-R", "elsewhere.invalid/o/r", "--title", "Renamed" });
+    try expectEqual(0, h.mock.requests.items.len);
+}
+
+test "gt pr create requires every push URL to name the intended repository" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try h.clone("work", "o", "r");
+    const tool = @import("../shim/Tool.zig").byName("gt").?;
+    const inv = try @import("../shim/surface.zig").parse(h.ctx.alloc, tool.grammar, &.{ "pr", "create" }, h.ctx.err);
+    var place = try @import("../shim/gt_target.zig").repository(&h.ctx, &inv, null);
+    const clone: @import("../shim/gt_pull_git.zig") = .{ .ctx = &h.ctx, .place = &place };
+    try clone.checkPush("origin", "o/r");
+    try h.git(&.{ "-C", "work", "config", "--add", "remote.origin.pushurl", try std.fmt.allocPrint(h.ctx.alloc, "{s}/o/r.git", .{try h.base()}) });
+    try h.git(&.{ "-C", "work", "config", "--add", "remote.origin.pushurl", "https://other.invalid/o/r.git" });
+    try std.testing.expectError(error.Reported, clone.checkPush("origin", "o/r"));
+    try h.git(&.{ "-C", "work", "config", "--replace-all", "remote.origin.pushurl", "../elsewhere" });
+    try std.testing.expectError(error.Reported, clone.checkPush("origin", "o/r"));
+}
