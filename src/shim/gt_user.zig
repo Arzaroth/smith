@@ -14,7 +14,7 @@ const Invocation = surface.Invocation;
 
 pub const answers = [_]Tool.Answer{
     .{ .path = "activity", .takes = &(common.page_flags ++ [_][]const u8{ "date", "only-performed-by" }), .run = activity },
-} ++ @import("gt_keys.zig").answers;
+} ++ @import("gt_keys.zig").answers ++ @import("gt_notification.zig").answers;
 
 pub const refusals = [_]Tool.Refusal{};
 

@@ -34,7 +34,6 @@ pub const answers = [_]Tool.Answer{
     .{ .path = "org list", .takes = &(common.page_flags ++ [_][]const u8{ "all", "query", "username" }), .run = orgList },
     .{ .path = "ssh-key list", .takes = &common.page_flags, .run = sshKeyList },
     .{ .path = "gpg-key list", .takes = &common.page_flags, .run = gpgKeyList },
-    .{ .path = "notification list", .takes = &(common.page_flags ++ [_][]const u8{ "all-accounts", "repo", "since", "status", "this-repo", "type", "until" }), .run = notificationList },
     .{ .path = "search repo", .takes = &(common.page_flags ++ [_][]const u8{ "archived", "order", "owner", "private", "sort", "topic", "type" }), .run = searchRepos },
     .{ .path = "secret list", .takes = &(common.in_repo ++ [_][]const u8{"org"}), .run = secretList },
     .{ .path = "variable list", .takes = &(common.in_repo ++ [_][]const u8{ "org", "account", "global" }), .run = variableList },
@@ -572,89 +571,6 @@ fn gpgKeyList(ctx: *Ctx, inv: *const Invocation) !u8 {
     return p.list(try p.fetch(&client, "/user/gpg_keys", null), shapes.gpg_key_fields, &.{ "id", "key_id", "emails", "created_at", "expires_at" });
 }
 
-fn notificationList(ctx: *Ctx, inv: *const Invocation) !u8 {
-    const p = try common.Printer.init(ctx, inv);
-    const range = try common.range(ctx, inv);
-    const given = try common.listed(ctx, inv, "status");
-    const statuses: []const []const u8 = if (given.len > 0) given else &.{ "unread", "pinned" };
-    for (statuses) |s| if (!surface.contains(&.{ "unread", "read", "pinned" }, s)) return common.usage(ctx, "--status takes unread, read, pinned, not \"{s}\"", .{s});
-    const types = try common.listed(ctx, inv, "type");
-    for (types) |s| if (!surface.contains(&.{ "issue", "pull", "commit", "repository" }, s)) return common.usage(ctx, "--type takes issue, pull, commit, repository, not \"{s}\"", .{s});
-    if (inv.on("all-accounts")) return accountNotifications(ctx, inv, &p, range, statuses, types);
-    var client: api.Client = undefined;
-    var q: common.Query = undefined;
-    if (inv.on("this-repo") or inv.given("repo")) {
-        const t = try target.repository(ctx, inv, null);
-        client = t.client;
-        q = try .init(ctx, "/repos/{s}/{s}/notifications", .{ t.repo.owner, t.repo.name });
-    } else {
-        client = try target.server(ctx, inv);
-        q = try .init(ctx, "/notifications", .{});
-    }
-    const items = try inbox(ctx, &p, &client, &q, range, statuses, types);
-    return p.list(items, shapes.notification_fields, &.{ "id", "repository", "type", "state", "title" });
-}
-
-fn inbox(ctx: *Ctx, p: *const common.Printer, client: *api.Client, q: *common.Query, range: common.Range, statuses: []const []const u8, types: []const []const u8) ![]json.Value {
-    try q.add("since", range.since);
-    try q.add("before", range.until);
-    for (statuses) |s| try q.add("status-types", s);
-    for (types) |s| try q.add("subject-type", s);
-    const items = try ctx.alloc.dupe(json.Value, try p.fetch(client, q.path.items, null));
-    const host = try client.host.webBase(ctx.alloc);
-    const user = try target.me(ctx, client);
-    for (items) |*item| if (item.* == .object) {
-        try item.object.put(ctx.alloc, "gt_host", shapes.string(host));
-        try item.object.put(ctx.alloc, "gt_user", shapes.string(user));
-    };
-    return items;
-}
-
-fn updatedLast(_: void, a: json.Value, b: json.Value) bool {
-    return (term.parseTime(shape.text(a, "updated_at")) orelse 0) > (term.parseTime(shape.text(b, "updated_at")) orelse 0);
-}
-
-/// Every stored login's inbox. One that fails does not hide the others.
-fn accountNotifications(ctx: *Ctx, inv: *const Invocation, p: *const common.Printer, range: common.Range, statuses: []const []const u8, types: []const []const u8) !u8 {
-    for ([_][]const u8{ "repo", "this-repo", "page" }) |f| if (inv.given(f)) return common.usage(ctx, "--all-accounts cannot be combined with --{s}", .{f});
-    if (ctx.getenv("GITEA_TOKEN")) |token| if (token.len > 0) return common.usage(ctx, "--all-accounts cannot be combined with GITEA_TOKEN", .{});
-    const cfg = try config.load(ctx);
-    var all: std.ArrayList(json.Value) = .empty;
-    var tried: usize = 0;
-    var failed: usize = 0;
-    for (cfg.hosts) |h| {
-        if (target.instance(ctx, inv)) |url| if (!try target.names(ctx, h, url)) continue;
-        if (inv.get("user")) |u| if (!std.ascii.eqlIgnoreCase(h.user orelse "", u)) continue;
-        tried += 1;
-        const items = accountInbox(ctx, p, cfg, h, range, statuses, types) catch |e| switch (e) {
-            error.Reported, error.AuthRequired => {
-                failed += 1;
-                try ctx.err.print("{s} on {s}: failed\n", .{ h.user orelse "", h.name });
-                continue;
-            },
-            else => return e,
-        };
-        try all.appendSlice(ctx.alloc, items);
-    }
-    if (tried == 0) {
-        try ctx.err.writeAll("no login matches; run `smith auth login`\n");
-        return error.AuthRequired;
-    }
-    if (failed == tried) return 1;
-    std.mem.sort(json.Value, all.items, {}, updatedLast);
-    if (all.items.len > p.limit) try common.warn(ctx, "More notifications exist; raise --limit to list them", .{});
-    const code = try p.list(all.items[0..@min(all.items.len, p.limit)], shapes.notification_fields, &.{ "host", "user", "id", "repository", "type", "state", "title" });
-    return if (failed > 0) 1 else code;
-}
-
-fn accountInbox(ctx: *Ctx, p: *const common.Printer, cfg: config.Config, stored: config.Host, range: common.Range, statuses: []const []const u8, types: []const []const u8) ![]json.Value {
-    const h = try target.withToken(ctx, cfg, stored);
-    if (h.token == null) return error.AuthRequired;
-    var client = try api.Client.init(ctx, h);
-    var q: common.Query = try .init(ctx, "/notifications", .{});
-    return inbox(ctx, p, &client, &q, range, statuses, types);
-}
-
 fn searchRepos(ctx: *Ctx, inv: *const Invocation) !u8 {
     const p = try common.Printer.init(ctx, inv);
     if (inv.given("order") and !inv.given("sort")) return common.usage(ctx, "--order requires --sort", .{});
@@ -724,7 +640,7 @@ fn variableGet(ctx: *Ctx, inv: *const Invocation) !u8 {
 }
 
 /// Compile-time check that every field gt prints for a command has a source.
-fn covers(comptime path: []const u8, comptime fields: []const Field) void {
+pub fn covers(comptime path: []const u8, comptime fields: []const Field) void {
     @setEvalBranchQuota(200_000);
     const recorded: surface.Surface = @import("gt.zon");
     for (recorded.find(path).?.json) |name| if (!shape.has(fields, name)) @compileError(path ++ " lacks " ++ name);
@@ -745,7 +661,6 @@ comptime {
     covers("org list", shapes.organization_fields);
     covers("ssh-key list", shapes.ssh_key_fields);
     covers("gpg-key list", shapes.gpg_key_fields);
-    covers("notification list", shapes.notification_fields);
     covers("search repo", shapes.repository_fields);
     covers("secret list", shapes.secret_fields);
     covers("variable list", shapes.variable_fields);

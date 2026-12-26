@@ -105,6 +105,7 @@ test {
     refAll(@import("shim/gt_admin.zig"));
     refAll(@import("shim/gt_user.zig"));
     refAll(@import("shim/gt_keys.zig"));
+    refAll(@import("shim/gt_notification.zig"));
     refAll(@import("shim/gt_time.zig"));
     refAll(@import("shim/gt_package.zig"));
     refAll(@import("shim/gt_run.zig"));
@@ -166,8 +167,7 @@ test {
     _ = @import("tests/shim_gt_org_test.zig");
     _ = @import("tests/shim_gt_admin_test.zig");
     _ = @import("tests/shim_gt_user_test.zig");
-    _ = @import("tests/shim_gt_admin_test.zig");
-    _ = @import("tests/shim_gt_user_test.zig");
+    _ = @import("tests/shim_gt_notification_test.zig");
     _ = @import("tests/shim_gt_time_test.zig");
     _ = @import("tests/shim_gt_package_test.zig");
     _ = @import("tests/shim_gt_run_test.zig");

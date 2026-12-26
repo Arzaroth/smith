@@ -7,7 +7,9 @@ const api = @import("../api.zig");
 const output = @import("output.zig");
 const common = @import("gt_common.zig");
 const shape = @import("shape.zig");
+const repo = @import("../repo.zig");
 const surface = @import("surface.zig");
+const target = @import("gt_target.zig");
 const Invocation = surface.Invocation;
 const Field = shape.Field;
 
@@ -83,4 +85,51 @@ pub fn confirmTyped(ctx: *Ctx, inv: *const Invocation, word: []const u8, comptim
 pub fn joined(ctx: *Ctx, names: []const []const u8) ![]const u8 {
     if (names.len < 2) return std.mem.join(ctx.alloc, "", names);
     return std.fmt.allocPrint(ctx.alloc, "{s} and {s}", .{ try std.mem.join(ctx.alloc, ", ", names[0 .. names.len - 1]), names[names.len - 1] });
+}
+
+/// Where a command acts that takes a repository only when one is named.
+pub const Scope = struct { client: api.Client, repo: ?repo.Repo };
+
+pub fn scope(ctx: *Ctx, inv: *const Invocation, needed: bool) !Scope {
+    if (!needed and !inv.given("remote") and !repositoryNamed(ctx, inv)) return .{ .client = try target.server(ctx, inv), .repo = null };
+    const t = try target.repository(ctx, inv, null);
+    return .{ .client = t.client, .repo = t.repo };
+}
+
+pub fn repositoryNamed(ctx: *Ctx, inv: *const Invocation) bool {
+    const env = ctx.getenv("GITEA_CLI_REPO") orelse return inv.given("repo");
+    return inv.given("repo") or env.len > 0;
+}
+
+/// Nanoseconds of a duration as Go writes them, such as `1h25m` or `1.5s`.
+pub fn nanoseconds(text: []const u8) ?i64 {
+    const signed = text.len > 0 and (text[0] == '-' or text[0] == '+');
+    var rest = if (signed) text[1..] else text;
+    if (std.mem.eql(u8, rest, "0")) return 0;
+    if (rest.len == 0) return null;
+    var total: f64 = 0;
+    while (rest.len > 0) {
+        const digits = std.mem.indexOfNone(u8, rest, "0123456789.") orelse return null;
+        if (digits == 0) return null;
+        const n = std.fmt.parseFloat(f64, rest[0..digits]) catch return null;
+        rest = rest[digits..];
+        const units = [_]struct { []const u8, f64 }{ .{ "ns", 1 }, .{ "us", 1e3 }, .{ "µs", 1e3 }, .{ "ms", 1e6 }, .{ "s", 1e9 }, .{ "m", 60e9 }, .{ "h", 3600e9 } };
+        total += for (units) |u| {
+            if (std.mem.startsWith(u8, rest, u[0])) {
+                rest = rest[u[0].len..];
+                break n * u[1];
+            }
+        } else return null;
+    }
+    if (total > 9e18) return null;
+    const whole: i64 = @round(total);
+    return if (text[0] == '-') -whole else whole;
+}
+
+test nanoseconds {
+    try std.testing.expectEqual(5100 * std.time.ns_per_s, nanoseconds("1h25m").?);
+    try std.testing.expectEqual(1500 * std.time.ns_per_ms, nanoseconds("1.5s").?);
+    try std.testing.expectEqual(-std.time.ns_per_min, nanoseconds("-1m").?);
+    try std.testing.expectEqual(0, nanoseconds("0").?);
+    for ([_][]const u8{ "", "-", "5", "1d", "h", "1h5", "1.2.3s" }) |s| try std.testing.expectEqual(null, nanoseconds(s));
 }
