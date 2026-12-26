@@ -301,10 +301,13 @@ pub fn deadline(ctx: *Ctx, inv: *const Invocation) !?[]const u8 {
     const value = inv.get("deadline") orelse return null;
     if (value.len == 0) return "";
     const seconds = when: {
-        if (value.len == 10) break :when term.parseTime(try std.fmt.allocPrint(ctx.alloc, "{s}T00:00:00Z", .{value}));
         if (std.fmt.parseInt(i64, value, 10)) |n| {
-            break :when if (n < 100_000_000) null else if (n < 1_000_000_000_000) n else @divFloor(n, 1000);
+            if (n < 100_000_000) break :when null;
+            const scale: i64 = if (n < 1_000_000_000_000) 1 else if (n < 1_000_000_000_000_000) 1_000 else if (n < 1_000_000_000_000_000_000) 1_000_000 else 1_000_000_000;
+            const seconds = @divFloor(n, scale);
+            break :when if (seconds <= 253402300799) seconds else null;
         } else |_| {}
+        if (value.len == 10) break :when term.parseTime(try std.fmt.allocPrint(ctx.alloc, "{s}T00:00:00Z", .{value}));
         // The day is the one written, whatever its offset.
         break :when if (term.parseTime(value) != null) term.parseTime(try std.fmt.allocPrint(ctx.alloc, "{s}T00:00:00Z", .{value[0..10]})) else null;
     } orelse return usage(ctx, "invalid --deadline; use YYYY-MM-DD, RFC3339 or a Unix timestamp", .{});
