@@ -940,7 +940,7 @@ test "glab prune protects checked out branches, exclusions, stack bases and prot
     var h: Harness = undefined;
     try h.init(&.{
         .{ .path = root, .body = "{\"default_branch\":\"main\"}" },
-        .{ .path = root ++ "/branch_protections", .body = "[{\"branch_name\":\"release-*\"}]" },
+        .{ .path = root ++ "/branch_protections", .body = "[{\"rule_name\":\"release-*\"}]" },
     }, .{});
     defer h.deinit();
     try h.clone("work", "o", "r");
@@ -971,4 +971,22 @@ test "glab changelog uses a bounded revision range and Git trailers" {
     try h.expectOut("new entry");
     try expect(std.mem.indexOf(u8, h.stdout(), "old") == null and std.mem.indexOf(u8, h.stdout(), "ignored") == null);
     try equal(0, h.mock.requests.items.len);
+}
+
+test "glab repo prune requires a merged pull with an exact local tip and source repository" {
+    var h: Harness = undefined;
+    var routes = [_]@import("../testing/Mock.zig").Route{
+        .{ .path = root, .body = "{\"default_branch\":\"main\"}" },
+        .{ .path = root ++ "/branch_protections", .body = "[]" },
+        .{ .path = root ++ "/pulls", .query = "state=closed", .body = "[]" },
+    };
+    try h.init(&routes, .{});
+    defer h.deinit();
+    try h.clone("work", "o", "r");
+    const sha = (try @import("../git.zig").capture(&h.ctx, &.{ "rev-parse", "HEAD" })).?;
+    for ([_][]const u8{ "merged", "ahead", "fork" }) |b| try h.git(&.{ "-C", "work", "branch", b });
+    const src = "[{\"merged\":true,\"head\":{\"ref\":\"merged\",\"sha\":\"SHA\",\"repo\":{\"full_name\":\"o/r\"}}},{\"merged\":true,\"head\":{\"ref\":\"ahead\",\"sha\":\"old\",\"repo\":{\"full_name\":\"o/r\"}}},{\"merged\":true,\"head\":{\"ref\":\"fork\",\"sha\":\"SHA\",\"repo\":{\"full_name\":\"other/r\"}}}]";
+    routes[2].body = try std.mem.replaceOwned(u8, h.ctx.alloc, src, "SHA", sha);
+    try h.expectRun(0, &.{ "--mode", "glab", "repo", "prune", "--dry-run" });
+    try std.testing.expectEqualStrings("merged\n", h.stdout());
 }
