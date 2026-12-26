@@ -41,3 +41,22 @@ test "gt auth refuses unsupported credentials before login and keeps git setup l
     try std.testing.expect(std.mem.startsWith(u8, helpers, "old\n"));
     try std.testing.expectEqual(1, std.mem.count(u8, helpers, "auth git-credential"));
 }
+
+test "gt aliases have dynamic fields and cannot run smith shell aliases" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try std.testing.expectEqual(0, h.run(&.{ "alias", "set", "co", "pr checkout" }));
+    try gt.run(&h, 2, &.{ "alias", "set", "danger", "!echo no" });
+    try gt.run(&h, 2, &.{ "alias", "set", "issue", "pr list" });
+    try gt.run(&h, 0, &.{ "alias", "set", "co", "version" });
+    try gt.run(&h, 0, &.{ "alias", "set", "v", "co" });
+    try gt.run(&h, 2, &.{ "alias", "set", "co", "v", "--clobber" });
+    try gt.run(&h, 0, &.{"v"});
+    try std.testing.expect(std.mem.startsWith(u8, h.stdout(), "gt version"));
+    try gt.run(&h, 0, &.{ "alias", "list", "--json", "v,co" });
+    try std.testing.expectEqualStrings("{\"co\":\"version\",\"v\":\"co\"}\n", h.stdout());
+    try gt.run(&h, 2, &.{ "alias", "delete", "--all" });
+    try gt.run(&h, 0, &.{ "alias", "delete", "v", "co" });
+    try std.testing.expectEqualStrings("pr checkout", (try @import("../settings.zig").load(&h.ctx)).alias("co").?.expansion);
+}
