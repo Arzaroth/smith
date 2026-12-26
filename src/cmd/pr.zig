@@ -636,28 +636,7 @@ fn merge(ctx: *Ctx, args: *const cli.Args) !u8 {
         .merge_when_checks_succeed = auto,
         .force_merge = args.has("admin"),
     }, .{ .emit_null_optional_fields = false });
-    var tries: u32 = 0;
-    const resp = while (true) : (tries += 1) {
-        const answer = try client.raw(.POST, try r.path(ctx.alloc, "/pulls/{d}/merge", .{pr.number}), .{ .body = merge_body });
-        // Forgejo says "try again later" both while it is still checking the
-        // branch (after a push or an update), which settles in seconds, and
-        // for conflicts, which do not.
-        const busy = answer.status == 405 and std.mem.indexOf(u8, api.errorMessage(ctx.alloc, answer.body) orelse "", "try again later") != null;
-        if (!busy or tries == merge_retries) break answer;
-        if (tries == 0) try ctx.err.print("- Forgejo cannot merge #{d} yet; retrying for a few seconds\n", .{pr.number});
-        try ctx.io.sleep(.fromSeconds(1), .awake);
-    };
-    if (!resp.ok()) {
-        const msg = api.errorMessage(ctx.alloc, resp.body);
-        return switch (resp.status) {
-            405 => if (std.mem.indexOf(u8, msg orelse "", "try again later") != null)
-                ctx.fail("pull request #{d} cannot be merged: it has conflicts, or Forgejo is still checking it; see {s}", .{ pr.number, pr.html_url })
-            else
-                ctx.fail("pull request #{d} is not mergeable: {s}", .{ pr.number, msg orelse "checks, reviews or conflicts are in the way" }),
-            409 => ctx.fail("pull request #{d} cannot be merged now: {s}", .{ pr.number, msg orelse "it changed while merging, or is already scheduled" }),
-            else => client.failStatus(.POST, "/pulls/merge", resp),
-        };
-    }
+    const resp = try submitMerge(ctx, &client, r, pr.number, pr.html_url, merge_body);
     // Forgejo answers 201 when it schedules the merge, 200 when the checks
     // already passed and it merged at once.
     if (auto and resp.status == 201) {
@@ -667,6 +646,32 @@ fn merge(ctx: *Ctx, args: *const cli.Args) !u8 {
     try ctx.err.print("✓ Merged pull request #{d} ({s}) with {s}\n", .{ pr.number, pr.title, method.? });
     if (delete) try deleteLocalBranch(ctx, r, pr, true);
     return 0;
+}
+
+pub fn submitMerge(ctx: *Ctx, client: *api.Client, r: repo.Repo, number: i64, url: []const u8, merge_body: []const u8) !api.Client.Response {
+    var tries: u32 = 0;
+    const resp = while (true) : (tries += 1) {
+        const answer = try client.raw(.POST, try r.path(ctx.alloc, "/pulls/{d}/merge", .{number}), .{ .body = merge_body });
+        // Forgejo says "try again later" both while it is still checking the
+        // branch (after a push or an update), which settles in seconds, and
+        // for conflicts, which do not.
+        const busy = answer.status == 405 and std.mem.indexOf(u8, api.errorMessage(ctx.alloc, answer.body) orelse "", "try again later") != null;
+        if (!busy or tries == merge_retries) break answer;
+        if (tries == 0) try ctx.err.print("- Forgejo cannot merge #{d} yet; retrying for a few seconds\n", .{number});
+        try ctx.io.sleep(.fromSeconds(1), .awake);
+    };
+    if (!resp.ok()) {
+        const msg = api.errorMessage(ctx.alloc, resp.body);
+        return switch (resp.status) {
+            405 => if (std.mem.indexOf(u8, msg orelse "", "try again later") != null)
+                ctx.fail("pull request #{d} cannot be merged: it has conflicts, or Forgejo is still checking it; see {s}", .{ number, url })
+            else
+                ctx.fail("pull request #{d} is not mergeable: {s}", .{ number, msg orelse "checks, reviews or conflicts are in the way" }),
+            409 => ctx.fail("pull request #{d} cannot be merged now: {s}", .{ number, msg orelse "it changed while merging, or is already scheduled" }),
+            else => client.failStatus(.POST, "/pulls/merge", resp),
+        };
+    }
+    return resp;
 }
 
 const merge_retries = 5;
