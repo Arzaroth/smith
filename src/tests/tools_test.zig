@@ -161,7 +161,7 @@ test "completion covers every command and flag" {
     try h.expectOut(" review update-branch status checks");
     try h.expectOut("_smith_flags[\"smith pr merge\"]=\"--merge -m --squash -s");
     try h.expectRun(0, &.{ "completion", "fish" });
-    try h.expectOut("complete -c smith -n 'test \"(__smith_path)\" = \"run\"' -a watch");
+    try h.expectOut("complete -c smith -n 'test \"$(__smith_path)\" = \"run\"' -a watch");
     try h.expectRun(0, &.{ "completion", "zsh" });
     try h.expectOut("bashcompinit");
     try h.expectRun(1, &.{ "completion", "tcsh" });

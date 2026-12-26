@@ -161,12 +161,12 @@ fn fishKnown(w: *Writer, path: []const u8, cmd: *const cli.Command) Writer.Error
 fn fishEntry(w: *Writer, path: []const u8, cmd: *const cli.Command) Writer.Error!void {
     const p = trimPath(path);
     for (cmd.subs) |s| {
-        try w.print("complete -c smith -n 'test \"(__smith_path)\" = \"{s}\"' -a {s} -d '", .{ p, s.name });
+        try w.print("complete -c smith -n 'test \"$(__smith_path)\" = \"{s}\"' -a {s} -d '", .{ p, s.name });
         try fishQuoted(w, s.summary);
         try w.writeAll("'\n");
     }
     for ([_][]const cli.Flag{ cmd.flags, cli.implicitFlags(cmd) }) |group| for (group) |f| {
-        try w.print("complete -c smith -n 'test \"(__smith_path)\" = \"{s}\"' -l {s}", .{ p, f.long });
+        try w.print("complete -c smith -n 'test \"$(__smith_path)\" = \"{s}\"' -l {s}", .{ p, f.long });
         if (f.short) |s| try w.print(" -s {c}", .{s});
         if (f.value != null) try w.writeAll(" -r");
         if (std.mem.eql(u8, f.long, "mode")) try w.writeAll(" -a 'gh glab'");
