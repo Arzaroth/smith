@@ -333,3 +333,15 @@ test "edit removes labels by name" {
     try h.expectRun(0, &.{ "issue", "edit", "7", "-R", "owner/repo", "--remove-label", "BUG" });
     try std.testing.expectEqual(@as(usize, 1), h.mock.count(.DELETE, issues ++ "/7/labels/1"));
 }
+
+test "edit --remove-milestone clears it, and does not go with --milestone" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = issues ++ "/7", .body = fx.issue_open },
+        .{ .method = .PATCH, .path = issues ++ "/7", .status = 201, .body = fx.issue_open },
+    }, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "issue", "edit", "7", "-R", "owner/repo", "--remove-milestone" });
+    try std.testing.expectEqualStrings("{\"milestone\":0}", h.mock.lastBody(.PATCH, issues ++ "/7").?);
+    try h.expectRun(1, &.{ "issue", "edit", "7", "-R", "owner/repo", "--remove-milestone", "-m", "v1" });
+}

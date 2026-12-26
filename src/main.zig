@@ -91,6 +91,7 @@ test {
     refAll(@import("shim/gt_issue.zig"));
     refAll(@import("shim/gt_discussion.zig"));
     refAll(@import("shim/gt_label.zig"));
+    refAll(@import("shim/gt_metadata.zig"));
     refAll(@import("shim/gt_milestone.zig"));
     refAll(@import("shim/gt_pull.zig"));
     refAll(@import("shim/gt_review.zig"));

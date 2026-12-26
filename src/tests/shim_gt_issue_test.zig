@@ -1,5 +1,6 @@
 const std = @import("std");
 const Harness = @import("../testing/Harness.zig");
+const Mock = @import("../testing/Mock.zig");
 const gt = @import("shim_gt.zig");
 
 const one = "{\"id\":9,\"number\":1,\"title\":\"One\",\"state\":\"open\",\"pull_request\":null}";
@@ -67,4 +68,101 @@ test "gt --sudo acts as another user" {
     try gt.run(&h, 0, &.{ "issue", "reopen", "1", "--sudo", "bob" });
     try std.testing.expectEqualStrings("bob", h.mock.requests.items[0].header("sudo").?);
     try h.expectErr("Issue o/r#1 (One) is already open");
+}
+
+const repository = "/api/v1/repos/o/r";
+const labels = "[{\"id\":2,\"name\":\"bug\"},{\"id\":3,\"name\":\"ui\"}]";
+const label_routes = [_]Mock.Route{
+    .{ .path = repository ++ "/labels", .body = labels },
+    .{ .path = "/api/v1/orgs/o/labels", .status = 404, .body = "{}" },
+};
+
+test "gt issue create sends what the flags name and prints the URL" {
+    var h: Harness = undefined;
+    try h.init(&(label_routes ++ [_]Mock.Route{
+        .{ .path = repository ++ "/milestones", .body = "[{\"id\":4,\"title\":\"v1\"}]" },
+        .{ .path = issue, .body = one },
+        .{ .method = .POST, .path = repository ++ "/issues", .status = 201, .body = "{\"number\":8,\"title\":\"New\",\"html_url\":\"https://h/o/r/issues/8\",\"labels\":[{\"id\":2}],\"milestone\":{\"id\":4},\"assignees\":[{\"login\":\"bob\"}],\"pull_request\":null}" },
+        .{ .method = .POST, .path = repository ++ "/issues/8/dependencies", .status = 201, .body = one },
+    }), .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 0, &.{ "issue", "create", "-t", "New", "-b", "Text", "-l", "BUG", "-m", "V1", "-a", "bob", "--blocked-by", "#1" });
+    try std.testing.expectEqualStrings("https://h/o/r/issues/8\n", h.stdout());
+    try std.testing.expectEqualStrings("{\"title\":\"New\",\"body\":\"Text\",\"assignees\":[\"bob\"],\"milestone\":4,\"labels\":[2]}", h.mock.lastBody(.POST, repository ++ "/issues").?);
+    try std.testing.expectEqualStrings("{\"index\":1,\"owner\":\"o\",\"repo\":\"r\"}", h.mock.lastBody(.POST, repository ++ "/issues/8/dependencies").?);
+}
+
+test "gt issue create fails when the server left something out, though the issue is there" {
+    var h: Harness = undefined;
+    try h.init(&(label_routes ++ [_]Mock.Route{
+        .{ .method = .POST, .path = repository ++ "/issues", .status = 201, .body = "{\"number\":8,\"title\":\"New\",\"html_url\":\"u\",\"labels\":[],\"pull_request\":null}" },
+    }), .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 1, &.{ "issue", "create", "-t", "New", "-l", "bug" });
+    try std.testing.expectEqualStrings("u\n", h.stdout());
+    try h.expectErr("saved without the labels");
+}
+
+test "gt issue create and edit refuse mistakes before any write" {
+    var h: Harness = undefined;
+    try h.init(&label_routes, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    for ([_][]const []const u8{
+        &.{ "issue", "create", "-b", "x" },
+        &.{ "issue", "create", "-t", " " },
+        &.{ "issue", "create", "-t", "x", "-l", "," },
+        &.{ "issue", "create", "-t", "x", "--deadline", "soon" },
+        &.{ "issue", "create", "-t", "x", "--web", "-l", "bug" },
+        &.{ "issue", "create", "-t", "x", "--blocked-by", "1", "--blocking", "1" },
+        &.{ "issue", "edit", "1" },
+        &.{ "issue", "edit", "1", "--milestone", "v1", "--remove-milestone" },
+        &.{ "issue", "edit", "1", "--set-labels", "bug", "--add-label", "ui" },
+        &.{ "issue", "edit", "1", "--add-assignee", "bob", "--remove-assignee", "Bob" },
+        &.{ "issue", "edit", "1", "--add-blocking", "1" },
+        &.{ "issue", "edit", "1", "2", "--editor" },
+    }) |argv| try gt.run(&h, 2, argv);
+    try std.testing.expectEqual(0, h.mock.requests.items.len);
+    try gt.run(&h, 1, &.{ "issue", "create", "-t", "x", "--project", "Board" });
+    try h.expectErr("no API for projects");
+    try gt.run(&h, 1, &.{ "issue", "create", "-t", "x", "-l", "nope" });
+    try h.expectErr("label \"nope\" was not found");
+}
+
+test "gt issue edit changes labels, assignees and dependencies next to the fields" {
+    var h: Harness = undefined;
+    try h.init(&(label_routes ++ [_]Mock.Route{
+        .{ .path = issue, .body = "{\"number\":1,\"title\":\"One\",\"assignees\":[{\"login\":\"amy\"},{\"login\":\"bob\"}],\"labels\":[{\"id\":2}],\"pull_request\":null}" },
+        .{ .method = .PATCH, .path = issue, .status = 201, .body = one },
+        .{ .method = .POST, .path = issue ++ "/labels", .body = "[]" },
+        .{ .method = .DELETE, .path = issue ++ "/labels/3", .status = 204 },
+        .{ .method = .DELETE, .path = issue ++ "/blocks", .status = 200, .body = one },
+    }), .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 0, &.{ "issue", "edit", "1", "-t", "Two", "--add-label", "bug", "--remove-label", "ui", "--add-assignee", "bob", "--remove-assignee", "Carl", "--remove-blocking", "a/b#5", "--json", "number" });
+    try std.testing.expectEqualStrings("{\"number\":1}\n", h.stdout());
+    try std.testing.expectEqualStrings("{\"title\":\"Two\",\"assignees\":[\"amy\",\"bob\"]}", h.mock.lastBody(.PATCH, issue).?);
+    try std.testing.expectEqualStrings("{\"labels\":[2]}", h.mock.lastBody(.POST, issue ++ "/labels").?);
+    try std.testing.expectEqual(1, h.mock.count(.DELETE, issue ++ "/labels/3"));
+    try std.testing.expectEqualStrings("{\"index\":5,\"owner\":\"a\",\"repo\":\"b\"}", h.mock.lastBody(.DELETE, issue ++ "/blocks").?);
+}
+
+test "gt issue delete asks first and leaves pull requests alone" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = issue, .body = one },
+        .{ .path = repository ++ "/issues/2", .body = "{\"number\":2,\"title\":\"PR\",\"pull_request\":{}}" },
+        .{ .method = .DELETE, .path = issue, .status = 204 },
+    }, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 2, &.{ "issue", "delete", "1" });
+    try gt.run(&h, 1, &.{ "issue", "delete", "1", "2", "--yes" });
+    try h.expectErr("gt pr delete 2");
+    try std.testing.expectEqual(0, h.mock.count(.DELETE, issue));
+    try gt.run(&h, 0, &.{ "issue", "delete", "1", "--yes" });
+    try std.testing.expectEqual(1, h.mock.count(.DELETE, issue));
 }
