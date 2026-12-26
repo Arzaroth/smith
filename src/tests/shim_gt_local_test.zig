@@ -103,3 +103,29 @@ test "gt doctor reports an account failure as a failed check" {
     try std.testing.expect(std.mem.indexOf(u8, h.stdout(), "\"name\":\"Account\",\"status\":\"failed\"") != null);
     try std.testing.expectEqual(0, h.mock.count(.GET, "/api/v1/repos/o/r"));
 }
+
+test "gt schema covers each fixed JSON shape and resolves command aliases offline" {
+    const tool = @import("../shim/gt.zig").tool;
+    var h: Harness = undefined;
+    try h.init(&.{}, .{ .config = false });
+    defer h.deinit();
+    try gt.run(&h, 0, &.{"schema"});
+    const report = try std.json.parseFromSliceLeaky(std.json.Value, h.ctx.alloc, h.stdout(), .{});
+    const rows = report.object.get("commands").?.array.items;
+    var count: usize = 0;
+    for (tool.grammar.surface.commands) |cmd| {
+        if (!cmd.runs) try std.testing.expect(tool.grammar.surface.isGroup(cmd.path));
+        if (cmd.types.len == 0) continue;
+        try std.testing.expectEqual(cmd.json.len, cmd.types.len);
+        const row = rows[count].object;
+        try std.testing.expectEqualStrings(cmd.path, row.get("command").?.string[3..]);
+        try std.testing.expectEqual(cmd.json.len, row.get("fields").?.array.items.len);
+        count += 1;
+    }
+    try std.testing.expectEqual(count, rows.len);
+    try gt.run(&h, 0, &.{ "schema", "issue", "ls", "--jq", ".commands[0].command" });
+    try std.testing.expectEqualStrings("gt issue list\n", h.stdout());
+    try gt.run(&h, 2, &.{ "schema", "alias", "list" });
+    try gt.run(&h, 2, &.{ "schema", "unknown" });
+    try std.testing.expectEqual(0, h.mock.requests.items.len);
+}
