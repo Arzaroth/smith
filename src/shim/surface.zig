@@ -95,6 +95,7 @@ pub const Invocation = struct {
     values: []const []const u8,
     help: bool,
     local_start: usize = 0,
+    native: ?*const @import("../cli.zig").Args = null,
 
     pub fn path(inv: *const Invocation) []const u8 {
         return if (inv.command) |c| c.path else "";

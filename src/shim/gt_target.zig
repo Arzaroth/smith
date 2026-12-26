@@ -10,6 +10,7 @@ const Invocation = surface.Invocation;
 
 /// The instance the arguments or gt's environment variables name.
 pub fn instance(ctx: *Ctx, inv: *const Invocation) ?[]const u8 {
+    if (inv.native != null) return null;
     return inv.get("host") orelse environmentInstance(ctx);
 }
 
@@ -35,6 +36,7 @@ pub fn login(ctx: *Ctx, inv: *const Invocation) !?config.Host {
 
 fn loginAt(ctx: *Ctx, inv: *const Invocation, at: ?[]const u8) !?config.Host {
     const cfg = try config.load(ctx);
+    if (inv.native != null) return try repo.hostFor(ctx, cfg, at);
     const url = at orelse instance(ctx, inv) orelse blk: {
         const h = cfg.defaultHost(ctx) orelse return null;
         break :blk try h.webBase(ctx.alloc);
@@ -128,6 +130,12 @@ pub fn repository(ctx: *Ctx, inv: *const Invocation, selected: ?[]const u8) !Pla
             return usage(ctx, "--repo {s} does not match {s}", .{ r, s });
         if (a.host == null and b.host != null) requested = r;
     };
+    if (inv.native) |args| {
+        const chosen = if (requested) |r| try args.with(ctx.alloc, "repo", r) else args.*;
+        const r = try repo.resolve(ctx, &chosen);
+        if (!segment(r.owner) or !segment(r.name)) return usage(ctx, "invalid repository name", .{});
+        return .{ .repo = r, .client = try r.client(ctx) };
+    }
     const named = requested orelse inv.get("repo") orelse if (inv.given("remote")) null else ctx.getenv("GITEA_CLI_REPO");
     const raw = named orelse try discover(ctx, inv);
     if (std.mem.indexOfAny(u8, raw, "/:") == null) {
@@ -148,11 +156,18 @@ pub fn repository(ctx: *Ctx, inv: *const Invocation, selected: ?[]const u8) !Pla
 
 /// The repository a command without a selection would act on, if there is one.
 pub fn current(ctx: *Ctx, inv: *const Invocation) !?[]const u8 {
-    if (!inv.given("remote")) if (ctx.getenv("GITEA_CLI_REPO")) |r| if (r.len > 0) return r;
+    if (inv.native == null and !inv.given("remote")) if (ctx.getenv("GITEA_CLI_REPO")) |r| if (r.len > 0) return r;
     var quiet: std.Io.Writer.Discarding = .init(&.{});
     const err = ctx.err;
     ctx.err = &quiet.writer;
     defer ctx.err = err;
+    if (inv.native) |args| {
+        const r = repo.resolve(ctx, args) catch |e| switch (e) {
+            error.OutOfMemory => return e,
+            else => return null,
+        };
+        return try r.fullName(ctx.alloc);
+    }
     return discover(ctx, inv) catch |e| switch (e) {
         error.OutOfMemory => return e,
         else => null,

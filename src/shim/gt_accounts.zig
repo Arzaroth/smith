@@ -97,6 +97,7 @@ pub fn scope(ctx: *Ctx, inv: *const Invocation, needed: bool) !Scope {
 }
 
 pub fn repositoryNamed(ctx: *Ctx, inv: *const Invocation) bool {
+    if (inv.native != null) return inv.given("repo");
     const env = ctx.getenv("GITEA_CLI_REPO") orelse return inv.given("repo");
     return inv.given("repo") or env.len > 0;
 }

@@ -70,7 +70,7 @@ fn login(ctx: *Ctx, inv: *const Invocation) !u8 {
 
 fn change(ctx: *Ctx, inv: *const Invocation) !u8 {
     if (inv.arg(0)) |a| if (inv.get("user")) |b| if (!same(a, b)) return common.usage(ctx, "conflicting account names", .{});
-    const user = inv.arg(0) orelse inv.get("user") orelse ctx.getenv("GITEA_CLI_USER");
+    const user = inv.arg(0) orelse inv.get("user") orelse if (inv.native == null) ctx.getenv("GITEA_CLI_USER") else null;
     const cfg = try config.load(ctx);
     const raw = try chosen(ctx, inv, cfg);
     const h = try target.account(ctx, cfg, raw, user) orelse return common.usage(ctx, "no matching account on {s}", .{raw});
@@ -473,23 +473,23 @@ fn doctor(ctx: *Ctx, inv: *const Invocation) !u8 {
     if (client) |*cl| {
         const url = try cl.host.webBase(a);
         try item.put(a, "host", shapes.string(url));
-        try item.put(a, "host_source", shapes.string(if (inv.given("host")) "--host" else if (ctx.getenv("GITEA_CLI_HOST") != null) "GITEA_CLI_HOST" else if (ctx.getenv("GITEA_INSTANCE_URL") != null) "GITEA_INSTANCE_URL" else "default_host"));
+        try item.put(a, "host_source", shapes.string(if (inv.given("host")) "--host" else if (inv.native == null and ctx.getenv("GITEA_CLI_HOST") != null) "GITEA_CLI_HOST" else if (inv.native == null and ctx.getenv("GITEA_INSTANCE_URL") != null) "GITEA_INSTANCE_URL" else "default_host"));
         const version = cl.getValue("/version") catch json.Value.null;
         const reachable = version == .object;
         try report.add(ctx, "Instance", url, reachable, "check the instance URL and network");
         const user = if (reachable) cl.getValue("/user") catch json.Value.null else json.Value.null;
         const name = shape.text(user, "login");
         try item.put(a, "user", shapes.string(name));
-        try item.put(a, "user_source", shapes.string(if (ctx.getenv("GITEA_TOKEN") != null) "GITEA_TOKEN" else if (inv.given("user")) "--user" else "active account"));
-        try report.add(ctx, "Account", name, if (reachable) name.len > 0 else null, "run gt auth login");
+        try item.put(a, "user_source", shapes.string(if (inv.native == null and ctx.getenv("GITEA_TOKEN") != null) "GITEA_TOKEN" else if (inv.given("user")) "--user" else "active account"));
+        try report.add(ctx, "Account", name, if (reachable) name.len > 0 else null, "run smith auth login");
         if (place) |t| {
             const repo = try t.repo.fullName(a);
             try item.put(a, "repo", shapes.string(repo));
-            try item.put(a, "repo_source", shapes.string(if (inv.given("repo")) "--repo" else if (inv.given("remote")) "--remote" else if (ctx.getenv("GITEA_CLI_REPO") != null) "GITEA_CLI_REPO" else "git"));
+            try item.put(a, "repo_source", shapes.string(if (inv.given("repo")) "--repo" else if (inv.given("remote")) "--remote" else if (inv.native == null and ctx.getenv("GITEA_CLI_REPO") != null) "GITEA_CLI_REPO" else "git"));
             const exists = if (name.len > 0) accounts.exists(cl, try t.repo.path(a, "", .{})) catch false else null;
             try report.add(ctx, "Repository", repo, exists, "check repository permissions");
         } else try report.add(ctx, "Repository", "no repository selected", if (named) false else null, "pass --repo");
-    } else try report.add(ctx, "Instance", "no usable login", false, "run gt auth login");
+    } else try report.add(ctx, "Instance", "no usable login", false, "run smith auth login");
     const version = try git.capture(ctx, &.{"version"});
     try report.add(ctx, "Git", version orelse "git unavailable", version != null, "install Git");
     try item.put(a, "checks", .{ .array = report.checks });

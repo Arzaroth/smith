@@ -9,6 +9,7 @@ pub const Flag = struct {
     /// Name of the value in help output; null for a boolean flag.
     value: ?[]const u8 = null,
     help: []const u8,
+    explicit_false: bool = false,
 };
 
 pub const RunFn = *const fn (*Ctx, *const Args) anyerror!u8;
@@ -260,9 +261,10 @@ fn setBool(alloc: Allocator, cmd: *const Command, names: *std.ArrayList([]const 
             _ = values.orderedRemove(k);
         } else k += 1;
     }
-    const recorded = if (on) long else other orelse return;
+    const keep = findLong(cmd, long).?.explicit_false;
+    const recorded = if (on or keep) long else other orelse return;
     try names.append(alloc, recorded);
-    try values.append(alloc, "");
+    try values.append(alloc, if (keep) (if (on) "true" else "false") else "");
 }
 
 fn findLong(cmd: *const Command, name: []const u8) ?Flag {

@@ -36,13 +36,7 @@ pub const gpg_command: cli.Command = .{
     },
 };
 
-pub const org_command: cli.Command = .{
-    .name = "org",
-    .summary = "List organizations.",
-    .subs = &.{
-        .{ .name = "list", .pages = true, .summary = "List your organizations, or a user's.", .usage = "[<user>]", .max_args = 1, .flags = &.{ cli.limit_flag, cli.json_flag, hostname_flag }, .run = orgList },
-    },
-};
+pub const org_list: cli.Command = .{ .name = "list", .pages = true, .summary = "List your organizations, or a user's.", .usage = "[<user>]", .max_args = 1, .flags = &.{ cli.limit_flag, cli.json_flag, hostname_flag }, .run = orgList };
 
 fn keyText(ctx: *Ctx, args: *const cli.Args) ![]const u8 {
     const text = if (args.arg(0)) |path|
