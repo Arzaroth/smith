@@ -24,7 +24,10 @@ const Flags = struct { ignore_case: bool = false, dot_newline: bool = false, mul
 
 pub fn matches(alloc: Allocator, pattern: []const u8, text: []const u8) Error!bool {
     if (!std.unicode.utf8ValidateSlice(pattern) or !std.unicode.utf8ValidateSlice(text)) return error.InvalidRegex;
-    var c: Compiler = .{ .alloc = alloc, .pattern = pattern };
+    const ascii = for (text) |ch| {
+        if (!std.ascii.isAscii(ch)) break false;
+    } else true;
+    var c: Compiler = .{ .alloc = alloc, .pattern = pattern, .ascii = ascii };
     try c.alternatives();
     if (c.i < pattern.len) return error.InvalidRegex;
     try c.ops.append(alloc, .match);
@@ -32,6 +35,8 @@ pub fn matches(alloc: Allocator, pattern: []const u8, text: []const u8) Error!bo
 }
 
 const Compiler = struct {
+    ascii: bool,
+    remaining: usize = max_ops * 16,
     depth: usize = 0,
     alloc: Allocator,
     pattern: []const u8,
@@ -111,7 +116,7 @@ const Compiler = struct {
             } else return;
             _ = c.eat("?");
             const after = c.i;
-            if (low == 1 and high == 1) continue;
+            if ((low == 1 and high == 1) or c.ops.items.len == start) continue;
             if (low == 0) {
                 try c.insert(start, .{ .split = .{ start + 1, c.ops.items.len + if (high == null) @as(usize, 2) else 1 } });
                 if (high == null) {
@@ -141,8 +146,17 @@ const Compiler = struct {
 
     /// Compiles `pattern[from..to]` once more, repetition of it included.
     fn copy(c: *Compiler, from: usize, to: usize, flags: Flags) Error!void {
-        var again: Compiler = .{ .alloc = c.alloc, .pattern = c.pattern[0..to], .i = from, .ops = c.ops, .flags = flags };
-        defer c.ops = again.ops;
+        if (to - from > c.remaining or c.depth >= 64) return error.InvalidRegex;
+        var again = c.*;
+        again.pattern = c.pattern[0..to];
+        again.i = from;
+        again.flags = flags;
+        again.remaining -= to - from;
+        again.depth += 1;
+        defer {
+            c.ops = again.ops;
+            c.remaining = again.remaining;
+        }
         while (again.i < to) try again.repeated();
     }
 
@@ -184,6 +198,7 @@ const Compiler = struct {
                     else => null,
                 };
                 if (assertion) |a| {
+                    if (!c.ascii and (a == .word_edge or a == .word_inside)) return error.InvalidRegex;
                     c.i += 1;
                     try c.emit(.{ .assert = a });
                 } else try c.set(try c.escaped());
@@ -240,12 +255,13 @@ const Compiler = struct {
     }
 
     const digit = [_]Range{.{ .low = '0', .high = '9' }};
-    const word = [_]Range{ .{ .low = '0', .high = '9' }, .{ .low = 'A', .high = 'Z' }, .{ .low = '_', .high = '_' }, .{ .low = 'a', .high = 'z' }, .{ .low = 0xaa, .high = 0x10ffff } };
+    const word = [_]Range{ .{ .low = '0', .high = '9' }, .{ .low = 'A', .high = 'Z' }, .{ .low = '_', .high = '_' }, .{ .low = 'a', .high = 'z' } };
     const blank = [_]Range{ .{ .low = '\t', .high = '\r' }, .{ .low = ' ', .high = ' ' }, .{ .low = 0x85, .high = 0x85 }, .{ .low = 0xa0, .high = 0xa0 }, .{ .low = 0x2000, .high = 0x200a }, .{ .low = 0x2028, .high = 0x2029 }, .{ .low = 0x3000, .high = 0x3000 } };
 
     /// What follows a backslash.
     fn escaped(c: *Compiler) Error!Set {
         const cp = try c.next();
+        if (!c.ascii and (cp == 'w' or cp == 'W')) return error.InvalidRegex;
         const one: u21 = switch (cp) {
             'd' => return .{ .ranges = &digit },
             'D' => return .{ .ranges = &digit, .not = true },
