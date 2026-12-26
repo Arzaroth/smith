@@ -731,3 +731,25 @@ test "glab group labels resolve to the organization without a checkout" {
     try h.expectRun(0, &.{ "--mode", "glab", "label", "list", "--group", "acme", "-Fjson" });
     try h.expectOut("\"name\":\"bug\"");
 }
+
+test "glab ci delete preselects pipeline IDs by status, source and update time" {
+    const runs = root ++ "/actions/runs";
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = runs, .body =
+        \\{"workflow_runs":[{"id":11,"event":"push","status":"failure","updated":"2026-09-10T12:00:00Z"},{"id":12,"event":"schedule","status":"failure","updated":"2026-09-10T12:00:00Z"},{"id":13,"event":"push","status":"failure","updated":"2026-09-29T11:00:00Z"},{"id":14,"event":"push","status":"success","updated":"2026-09-10T12:00:00Z"}]}
+        },
+        .{ .path = runs ++ "/11", .method = .DELETE, .status = 204 },
+    }, .{});
+    defer h.deinit();
+    try h.expectRun(1, &.{ "--mode", "glab", "ci", "delete", "-R", "o/r", "--paginate" });
+    try h.expectRun(1, &.{ "--mode", "glab", "ci", "delete", "11", "-R", "o/r", "--status", "failed" });
+    try h.expectRun(1, &.{ "--mode", "glab", "ci", "delete", "-R", "o/r", "--older-than", "0s" });
+    try equal(0, h.mock.requests.items.len);
+    const args = [_][]const u8{ "--mode", "glab", "ci", "delete", "-R", "o/r", "--status", "failed", "--older-than", "24h", "--source", "push", "--paginate" };
+    try h.expectRun(0, &(args ++ [_][]const u8{"--dry-run"}));
+    try h.expectOut("/actions/runs/11");
+    try equal(0, h.mock.count(.DELETE, runs ++ "/11"));
+    try h.expectRun(0, &args);
+    try equal(1, h.mock.count(.DELETE, runs ++ "/11"));
+}
