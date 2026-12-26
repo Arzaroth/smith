@@ -118,11 +118,10 @@ fn convert(alloc: Allocator, as: As, v: json.Value) Allocator.Error!json.Value {
 }
 
 pub fn timestamp(alloc: Allocator, seconds: i64) Allocator.Error![]const u8 {
-    const e: std.time.epoch.EpochSeconds = .{ .secs = @intCast(@max(0, seconds)) };
-    const day = e.getEpochDay().calculateYearDay();
-    const month = day.calculateMonthDay();
-    const t = e.getDaySeconds();
-    return std.fmt.allocPrint(alloc, "{d:0>4}-{d:0>2}-{d:0>2}T{d:0>2}:{d:0>2}:{d:0>2}Z", .{ day.year, month.month.numeric(), month.day_index + 1, t.getHoursIntoDay(), t.getMinutesIntoHour(), t.getSecondsIntoMinute() });
+    return @import("../localtime.zig").utc(alloc, std.math.clamp(seconds, -62167219200, 253402300799)) catch |e| switch (e) {
+        error.OutOfRange => unreachable,
+        else => |err| return err,
+    };
 }
 
 test build {

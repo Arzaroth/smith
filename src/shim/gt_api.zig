@@ -55,15 +55,17 @@ fn request(ctx: *Ctx, inv: *const Invocation) !u8 {
         } else body = try json.Stringify.valueAlloc(ctx.alloc, json.Value{ .object = given }, .{});
     }
 
-    ctx.jq = inv.get("jq");
+    ctx.jq = if (ctx.dry_run == null) inv.get("jq") else null;
     var kept: std.Io.Writer.Allocating = .init(ctx.alloc);
     const stdout = ctx.out;
     if (file != null) ctx.out = &kept.writer;
     defer ctx.out = stdout;
     var pages: Pages = .{};
+    var seen: std.StringHashMapUnmanaged(void) = .empty;
     var count: u32 = 0;
     var slurped: std.ArrayList([]const u8) = .empty;
     const failed: ?u16 = while (true) {
+        if (paginate and (try seen.getOrPut(ctx.alloc, endpoint)).found_existing) return ctx.fail("API pagination link repeats an earlier page", .{});
         if (inv.on("verbose")) try requestHead(&client, method, endpoint, headers);
         const r = try client.raw(method, endpoint, .{ .body = body, .extra_headers = headers });
         if (count > 0 and pages.probing and r.ok() and pages.past(r)) break null;
@@ -295,21 +297,40 @@ fn requestHead(client: *api.Client, method: std.http.Method, endpoint: []const u
     try ctx.err.print("> {t} {s}{s}\n", .{ method, client.base, endpoint[0 .. std.mem.indexOfScalar(u8, endpoint, '?') orelse endpoint.len] });
     try ctx.err.writeAll("> Authorization: (hidden)\n");
     for (headers) |h| {
-        const hidden = std.ascii.eqlIgnoreCase(h.name, "cookie") or std.ascii.eqlIgnoreCase(h.name, "sudo") or std.ascii.eqlIgnoreCase(h.name, "signature");
+        const hidden = api.sensitive(h.name) or std.ascii.eqlIgnoreCase(h.name, "sudo");
         try ctx.err.print("> {s}: {s}\n", .{ h.name, if (hidden) "(hidden)" else h.value });
     }
     try ctx.err.writeAll(">\n");
 }
 
 fn responseHead(ctx: *Ctx, head: []const u8, marked: bool) !void {
-    if (!marked) return ctx.err.writeAll(head);
+    const end = if (marked) "\n" else "\r\n";
     var lines = std.mem.splitSequence(u8, std.mem.trimEnd(u8, head, "\r\n"), "\r\n");
-    while (lines.next()) |l| {
-        const colon = std.mem.indexOfScalar(u8, l, ':');
-        const cookie = if (colon) |c| std.ascii.eqlIgnoreCase(l[0..c], "set-cookie") else false;
-        try ctx.err.print("< {s}\n", .{if (cookie) "Set-Cookie: (hidden)" else l});
+    while (lines.next()) |line| {
+        if (marked) try ctx.err.writeAll("< ");
+        if (std.mem.indexOfScalar(u8, line, ':')) |c| {
+            const name = line[0..c];
+            const value = line[c + 1 ..];
+            try ctx.err.writeAll(line[0 .. c + 1]);
+            if (api.sensitive(name)) {
+                try ctx.err.writeAll(" (hidden)");
+            } else if (std.ascii.eqlIgnoreCase(name, "location") or std.ascii.eqlIgnoreCase(name, "content-location")) {
+                try ctx.err.writeAll(try api.displayUrl(ctx.alloc, value));
+            } else if (std.ascii.eqlIgnoreCase(name, "link")) {
+                var rest = value;
+                while (std.mem.indexOfScalar(u8, rest, '<')) |start| {
+                    const stop = std.mem.indexOfScalarPos(u8, rest, start, '>') orelse break;
+                    try ctx.err.writeAll(rest[0 .. start + 1]);
+                    try ctx.err.writeAll(try api.displayUrl(ctx.alloc, rest[start + 1 .. stop]));
+                    rest = rest[stop..];
+                }
+                try ctx.err.writeAll(rest);
+            } else try ctx.err.writeAll(value);
+        } else try ctx.err.writeAll(line);
+        try ctx.err.writeAll(end);
     }
-    try ctx.err.writeAll("<\n");
+    if (marked) try ctx.err.writeByte('<');
+    try ctx.err.writeAll(end);
 }
 
 fn trimmed(s: []const u8) []const u8 {
@@ -345,7 +366,7 @@ const Pages = struct {
         if (header(r.head, "link")) |links| {
             const url = nextLink(links) orelse return null;
             const q = std.mem.indexOfScalar(u8, url, '?') orelse return null;
-            if (!std.mem.endsWith(u8, url[0..q], path)) return ctx.fail("the next page link points elsewhere: {s}", .{url});
+            if (!std.mem.endsWith(u8, url[0..q], path)) return ctx.fail("the next page link points elsewhere: {s}", .{try api.displayUrl(ctx.alloc, url)});
             const next = try std.fmt.allocPrint(ctx.alloc, "{s}{s}", .{ path, url[q..] });
             if (std.mem.eql(u8, next, endpoint)) return ctx.fail("API pagination link repeats an earlier page", .{});
             return next;
@@ -370,6 +391,7 @@ const Pages = struct {
                 page = std.fmt.parseInt(u64, part["page=".len..], 10) catch return null;
             } else try q.print(ctx.alloc, "&{s}", .{part});
         }
+        if (page == std.math.maxInt(u64)) return ctx.fail("API page number overflow", .{});
         p.probing = true;
         return try std.fmt.allocPrint(ctx.alloc, "{s}?page={d}{s}", .{ path, page + 1, q.items });
     }

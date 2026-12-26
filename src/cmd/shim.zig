@@ -106,16 +106,16 @@ fn chosenDir(ctx: *Ctx, args: *const cli.Args, smith: []const u8) ![]const u8 {
     return std.fs.path.join(ctx.alloc, &.{ home, ".local", "bin" });
 }
 
-/// A link to this binary, or to any file named smith, is ours; a dangling
-/// one too, as smith may have moved since.
 fn state(ctx: *Ctx, path: []const u8) !State {
     var buf: [Dir.max_path_bytes]u8 = undefined;
     const len = Dir.cwd().readLink(ctx.io, path, &buf) catch |e| return switch (e) {
-        error.FileNotFound, error.NotDir, error.AccessDenied => .absent,
+        error.FileNotFound, error.NotDir => .absent,
         else => .foreign,
     };
-    if (std.mem.eql(u8, std.fs.path.basename(buf[0..len]), "smith")) return .ours;
-    const target = Dir.cwd().realPathFileAlloc(ctx.io, path, ctx.alloc) catch return .foreign;
+    const target = Dir.cwd().realPathFileAlloc(ctx.io, path, ctx.alloc) catch |e| {
+        if (e == error.FileNotFound and std.mem.eql(u8, std.fs.path.basename(buf[0..len]), "smith")) return .ours;
+        return .foreign;
+    };
     const exe = try std.process.executablePathAlloc(ctx.io, ctx.alloc);
     return if (std.mem.eql(u8, target, exe)) .ours else .foreign;
 }
@@ -145,14 +145,14 @@ fn fjLogins(ctx: *Ctx) !?[]const u8 {
 
 fn fjKeyFiles(ctx: *Ctx) ![]const []const u8 {
     var files: std.ArrayList([]const u8) = .empty;
-    const home = platform.home(ctx.env) orelse return files.items;
     if (builtin.os.tag == .macos) {
+        const home = platform.home(ctx.env) orelse return files.items;
         for ([_][]const u8{ "forgejo-cli.forgejo-cli", "Cyborus.forgejo-cli" }) |project|
             try files.append(ctx.alloc, try std.fs.path.join(ctx.alloc, &.{ home, "Library", "Application Support", project, "keys.json" }));
         return files.items;
     }
     const xdg = ctx.getenv("XDG_DATA_HOME") orelse "";
-    const data = if (std.fs.path.isAbsolute(xdg)) xdg else try std.fs.path.join(ctx.alloc, &.{ home, ".local", "share" });
+    const data = if (std.fs.path.isAbsolute(xdg)) xdg else try std.fs.path.join(ctx.alloc, &.{ platform.home(ctx.env) orelse return files.items, ".local", "share" });
     try files.append(ctx.alloc, try std.fs.path.join(ctx.alloc, &.{ data, "forgejo-cli", "keys.json" }));
     return files.items;
 }

@@ -15,6 +15,7 @@ io: Io,
 env: *const std.process.Environ.Map,
 out: *Writer,
 err: *Writer,
+prompt_err: ?*Writer = null,
 /// Standard input unless a test gives another file.
 stdin: ?Io.File = null,
 /// The writer behind `out` in a real process, for why a write failed.
@@ -226,7 +227,12 @@ pub fn prompt(ctx: *Ctx, label: []const u8) ![]const u8 {
 
 /// Like `prompt`, but null when input ended (Ctrl-D) instead of an answer.
 pub fn promptOrEnd(ctx: *Ctx, label: []const u8) !?[]const u8 {
-    try ctx.err.print("? {s} ", .{label});
+    if (ctx.prompt_err) |live| {
+        try live.writeAll(ctx.err.buffered());
+        ctx.err.end = 0;
+        try live.print("? {s} ", .{label});
+        try live.flush();
+    } else try ctx.err.print("? {s} ", .{label});
     try ctx.err.flush();
     try ctx.out.flush();
     if (ctx.stdin_data) |data| {
