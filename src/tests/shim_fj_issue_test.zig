@@ -189,3 +189,18 @@ test "fj milestone acts only on the milestone with that very title" {
     try fj.run(&h, 0, &.{ "milestone", "delete", "-r", "o/r", "v1" });
     try std.testing.expectEqual(1, h.mock.count(.DELETE, list ++ "/4"));
 }
+
+test "fj issue editor preserves a quoted argument and appends the path separately" {
+    if (@import("../platform.zig").windows) return error.SkipZigTest;
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try h.env.put("SMITH_EDITOR",
+        \\sh -c "printf edited >> \$0"
+    );
+    try std.testing.expectEqualStrings("before edited", try h.ctx.editText("draft.md", "before "));
+    try h.env.put("SMITH_EDITOR", "  ");
+    try std.testing.expectError(error.Reported, h.ctx.editText("draft.md", ""));
+    try h.env.put("SMITH_EDITOR", "cat '");
+    try std.testing.expectError(error.Reported, h.ctx.editText("draft.md", ""));
+}
