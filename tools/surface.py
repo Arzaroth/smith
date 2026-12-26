@@ -32,6 +32,9 @@ TOOLS = {
 }
 FLAG = re.compile(r"^\s+(?:-(\w), )?--([\w-]+)(?:[ ]?(\[?[^\s]+))?(?:\s{2,}.*|\s*)$")
 
+# gt commands with a flag that takes the place of arguments their usage requires.
+FLAG_INSTEAD = {"branch protect"}
+
 
 def fetch(url):
     request = urllib.request.Request(url, headers={"User-Agent": "surface-check"})
@@ -150,6 +153,8 @@ def cobra(text, path):
     usage = [line.strip() for line in sections.get("USAGE", []) if line.strip()]
     own = [u for u in usage if "<command>" not in u]
     low, high = arity(words(own[0])[1 + len(path):]) if own else (0, 0)
+    if " ".join(path) in FLAG_INSTEAD:
+        low = 0
     aliases = re.findall(r"\w+ ((?:[\w-]+ ?)+)", ", ".join(x.strip() for x in sections.get("ALIASES", []) if x.strip()))
     flags = [flag(*m.groups()) for m in map(FLAG.match, sections.get("FLAGS", [])) if m]
     inherited = [m[2] for m in map(FLAG.match, sections.get("INHERITED FLAGS", [])) if m]
