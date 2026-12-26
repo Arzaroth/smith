@@ -241,20 +241,20 @@ ssh-key add	translate	--repo --title --usage-type
 ssh-key delete	translate	--repo
 ssh-key get	translate	--jq --output --repo
 ssh-key list	translate	--jq --output --page --per-page --repo --show-id
-stack amend	unavailable	this requires glab's local stack state and GitLab merge requests
-stack create	unavailable	this requires glab's local stack state and GitLab merge requests
-stack delete	unavailable	this requires glab's local stack state and GitLab merge requests
-stack first	unavailable	this requires glab's local stack state and GitLab merge requests
-stack infer	unavailable	this requires glab's local stack state and GitLab merge requests
-stack last	unavailable	this requires glab's local stack state and GitLab merge requests
-stack list	unavailable	this requires glab's local stack state and GitLab merge requests
-stack move	unavailable	this requires glab's local stack state and GitLab merge requests
-stack next	unavailable	this requires glab's local stack state and GitLab merge requests
-stack prev	unavailable	this requires glab's local stack state and GitLab merge requests
-stack reorder	unavailable	this requires glab's local stack state and GitLab merge requests
-stack save	unavailable	this requires glab's local stack state and GitLab merge requests
-stack switch	unavailable	this requires glab's local stack state and GitLab merge requests
-stack sync	unavailable	this requires glab's local stack state and GitLab merge requests
+stack amend	translate	--all --description --message --no-verify --repo --reword
+stack create	translate	--repo
+stack delete	translate	--repo --yes
+stack first	translate	--repo
+stack infer	translate	--all --name --repo
+stack last	translate	--repo
+stack list	translate	--repo
+stack move	translate	--repo
+stack next	translate	--repo
+stack prev	translate	--repo
+stack reorder	translate	--abort --continue --repo
+stack save	translate	--all --description --message --no-verify --repo
+stack switch	translate	--repo
+stack sync	translate	--assignee --label --no-verify --repo --reviewer --skip-mr-creation --skip-mr-retargeting --skip-push --template --update-base
 timelog list	translate	--end-date --group --jq --output --repo --start-date --user
 todo done	translate	--all
 todo list	translate	--jq --output --page --per-page --state --type

@@ -177,3 +177,13 @@ test parseRemotes {
     try testing.expectEqualStrings("upstream", rs[1].name);
     try testing.expectEqualStrings("https://h/u/r", rs[1].url);
 }
+
+pub fn updateRefs(ctx: *Ctx, transaction: []const u8) !void {
+    var child = try ctx.spawn(.{ .argv = try argv(ctx, &.{ "update-ref", "--stdin" }), .stdin = .pipe, .environ_map = ctx.env });
+    defer if (child.id != null) child.kill(ctx.io);
+    try child.stdin.?.writeStreamingAll(ctx.io, transaction);
+    child.stdin.?.close(ctx.io);
+    child.stdin = null;
+    const term = try child.wait(ctx.io);
+    if (term != .exited or term.exited != 0) return ctx.fail("could not update stack branches atomically", .{});
+}
