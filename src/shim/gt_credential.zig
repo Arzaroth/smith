@@ -77,19 +77,19 @@ pub fn run(ctx: *Ctx, inv: *const surface.Invocation) !u8 {
     const username = inv.get("user") orelse ctx.getenv("GITEA_CLI_USER") orelse r.username;
     if (r.username) |u| if (!same(u, username.?)) return 0;
     const url = try requested.webBase(ctx.alloc);
-    const h: config.Host = if (ctx.getenv("GITEA_TOKEN")) |token| blk: {
+    const selected: config.Host = if (ctx.getenv("GITEA_TOKEN")) |token| blk: {
         const host = target.environmentInstance(ctx) orelse return 0;
         if (!try target.names(ctx, try target.parseInstance(ctx, host), url)) return 0;
-        var client = try @import("../api.zig").Client.init(ctx, .{ .name = name, .scheme = scheme, .token = token });
-        const actual = try target.me(ctx, &client);
-        if (username) |u| if (!same(u, actual)) return 0;
-        break :blk client.host;
+        break :blk .{ .name = name, .scheme = scheme, .token = token };
     } else blk: {
         const cfg = try config.load(ctx);
         const account = try target.account(ctx, cfg, url, username) orelse return 0;
-        break :blk try @import("../oauth.zig").refreshIfDue(ctx, try config.withSecrets(ctx, account));
+        break :blk try target.withToken(ctx, cfg, account);
     };
+    if (selected.token == null) return 0;
+    const h = try target.identified(ctx, selected);
     const user = h.user orelse return 0;
+    if (username) |u| if (!same(u, user)) return 0;
     const secret = h.token orelse return 0;
     if (unsafe(user) or unsafe(secret)) return error.AuthRequired;
     try ctx.out.print("username={s}\npassword={s}\n\n", .{ user, secret });

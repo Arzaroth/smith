@@ -55,7 +55,25 @@ fn loginAt(ctx: *Ctx, inv: *const Invocation, at: ?[]const u8) !?config.Host {
     }
     const h = try account(ctx, cfg, url, user) orelse return null;
     const ready = try withToken(ctx, cfg, h);
-    return if (ready.token == null) null else ready;
+    if (ready.token == null) return null;
+    if (user) |requested| if (ready.user == null) {
+        const verified = try identified(ctx, ready);
+        if (!std.ascii.eqlIgnoreCase(requested, verified.user.?))
+            return ctx.fail("credentials do not belong to the requested account", .{});
+        return verified;
+    };
+    return ready;
+}
+
+pub fn identified(ctx: *Ctx, host: config.Host) !config.Host {
+    var direct = ctx.*;
+    direct.sudo = null;
+    var client = try api.Client.init(&direct, host);
+    if (client.host.user == null) {
+        if (client.host.token == null) return error.AuthRequired;
+        if (!segment(try me(&direct, &client))) return ctx.fail("the server returned an invalid username", .{});
+    }
+    return client.host;
 }
 
 pub fn parseInstance(ctx: *Ctx, url: []const u8) !config.Host {
