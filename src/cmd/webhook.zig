@@ -166,6 +166,15 @@ fn create(ctx: *Ctx, args: *const cli.Args) !u8 {
     return 0;
 }
 
+fn deliveryOrigin(url: []const u8) !std.Uri {
+    var uri = try std.Uri.parse(url);
+    if (uri.port == null) {
+        if (std.mem.eql(u8, uri.scheme, "https")) uri.port = 443;
+        if (std.mem.eql(u8, uri.scheme, "http")) uri.port = 80;
+    }
+    return uri;
+}
+
 fn edit(ctx: *Ctx, args: *const cli.Args) !u8 {
     if (args.has("enable") and args.has("disable")) return ctx.fail("choose one of --enable and --disable", .{});
     for ([_][]const u8{ "events", "branch-filter", "authorization", "config", "url", "enable", "disable" }) |f| {
@@ -180,8 +189,8 @@ fn edit(ctx: *Ctx, args: *const cli.Args) !u8 {
     try addSettings(ctx, args, &config);
     if (moved) |u| {
         if (now.authorization_header.len > 0 and !args.has("authorization")) {
-            const previous = std.Uri.parse(now.setting("url")) catch return ctx.fail("cannot verify the previous webhook URL", .{});
-            if (!api.Client.sameHost(previous, try std.Uri.parse(u))) return ctx.fail("supply --authorization when changing the origin of an authenticated webhook", .{});
+            const previous = deliveryOrigin(now.setting("url")) catch return ctx.fail("cannot verify the previous webhook URL", .{});
+            if (!api.Client.sameHost(previous, try deliveryOrigin(u))) return ctx.fail("supply --authorization when changing the origin of an authenticated webhook", .{});
         }
         try config.put(ctx.alloc, "url", .{ .string = u });
     }
