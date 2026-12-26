@@ -99,7 +99,8 @@ test parse {
         \\
         \\  export REGION = eu # the default
         \\URL=http://x/#top
-        \\EMPTY=
+        \\EMPTY= # replace me
+        \\HASH=#literal
         \\SAID="a \"b\"\nc\t" # why
         \\RAW='x\n'
         \\KEY="one
@@ -110,6 +111,7 @@ test parse {
         .{ .name = "REGION", .value = "eu" },
         .{ .name = "URL", .value = "http://x/#top" },
         .{ .name = "EMPTY", .value = "" },
+        .{ .name = "HASH", .value = "#literal" },
         .{ .name = "SAID", .value = "a \"b\"\nc\\t" },
         .{ .name = "RAW", .value = "x\\n" },
         .{ .name = "KEY", .value = "one\ntwo" },
@@ -123,6 +125,7 @@ test parse {
     for ([_][2][]const u8{
         .{ "A=1\nnonsense", "line 2: use NAME=value" },
         .{ "=1", "line 1: use NAME=value" },
+        .{ "A=first\na=second", "line 2: a is given more than once" },
         .{ "A='b\nc", "line 1: unterminated quoted value" },
         .{ "A='b\nc' d", "line 2: unexpected text after quoted value" },
         .{ "# only this\r\n", "no NAME=value lines" },
