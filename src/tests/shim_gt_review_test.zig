@@ -69,9 +69,11 @@ test "gt pr review checks inline comments against the selected side of the diff"
     for ([_][]const u8{ "{}", "[{\"path\":\"a\",\"body\":\"x\",\"old_position\":2}]", "[{\"path\":\"a\",\"body\":\"x\",\"new_position\":1,\"old_position\":1}]" }) |invalid| {
         try h.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "inline.json", .data = invalid });
         try gt.run(&h, 2, argv);
+        try gt.run(&h, 2, argv ++ &[_][]const u8{ "--commit", "abc" });
     }
     try std.testing.expectEqual(0, h.mock.count(.POST, base));
     try h.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "inline.json", .data = "[{\"path\":\"a\",\"body\":\"x\",\"new_position\":2}]" });
+    try gt.run(&h, 2, argv ++ &[_][]const u8{ "--commit", "def" });
     try gt.run(&h, 0, argv);
     try std.testing.expectEqual(1, h.mock.count(.POST, base));
 }

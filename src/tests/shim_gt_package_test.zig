@@ -25,17 +25,29 @@ test "gt package upload checks every file before sending bytes and shares smith'
 test "gt package version selection filters exact names and keeps file metadata" {
     var h: Harness = undefined;
     try h.init(&.{
-        .{ .path = base, .body = "[{\"name\":\"demo-tools\",\"type\":\"generic\",\"version\":\"9\"},{\"name\":\"demo\",\"type\":\"generic\",\"version\":\"1\"}]" },
+        .{ .path = base, .body = "[{\"name\":\"demo-tools\",\"type\":\"generic\",\"version\":\"9\"},{\"name\":\"demo\",\"type\":\"generic\",\"version\":\"2\",\"created_at\":\"2026-10-25T01:50:00+02:00\"},{\"name\":\"demo\",\"type\":\"generic\",\"version\":\"1\",\"created_at\":\"2026-10-25T01:10:00+01:00\"}]" },
         .{ .path = file, .body = "[{\"name\":\"test.txt\",\"Size\":3}]" },
     }, .{});
     defer h.deinit();
     try gt.setUp(&h);
     try gt.run(&h, 0, &.{ "package", "versions", "generic", "demo", "--json", "version" });
-    try std.testing.expectEqualStrings("[{\"version\":\"1\"}]\n", h.stdout());
+    try std.testing.expectEqualStrings("[{\"version\":\"2\"},{\"version\":\"1\"}]\n", h.stdout());
     try gt.run(&h, 0, &.{ "package", "view", "generic", "demo", "--json", "files" });
     try std.testing.expectEqualStrings("{\"files\":[{\"id\":0,\"name\":\"test.txt\",\"properties\":{},\"sha256\":\"\",\"size\":3}]}\n", h.stdout());
     try gt.run(&h, 2, &.{ "package", "delete", "generic", "demo" });
     try gt.run(&h, 2, &.{ "package", "delete", "generic", "demo", "1", "--all", "--yes" });
     try gt.run(&h, 2, &.{ "package", "link", "generic", "demo", "other/project" });
     try std.testing.expectEqual(0, h.mock.count(.DELETE, base ++ "/generic/demo/1"));
+}
+
+test "native package resolves the effective owner when a token overrides the saved login" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = "/api/v1/user", .body = "{\"login\":\"second\"}" },
+        .{ .path = "/api/v1/packages/second", .body = "[]" },
+    }, .{});
+    defer h.deinit();
+    try h.env.put("SMITH_TOKEN", "override");
+    try h.expectRun(0, &.{ "package", "list" });
+    try std.testing.expectEqual(1, h.mock.count(.GET, "/api/v1/packages/second"));
 }

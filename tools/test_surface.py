@@ -15,6 +15,14 @@ class ForgejoAPI(unittest.TestCase):
             "- model Board\tid:integer", "+ POST /projects\tbody.board:Board!\t201:project", "+ model Board\tid:string",
         ])
 
+    def test_shared_parameters(self):
+        shared = [{"in": "query", "name": "q", "type": "string", "required": True}]
+        local = [dict(shared[0], required=False)]
+        doc = {"paths": {"/issues": {"parameters": shared, "get": {}, "post": {"parameters": local}}}, "definitions": {}}
+        self.assertEqual(list(surface.api_lines(doc)), [
+            "GET /issues\tquery.q:string!\t", "POST /issues\tquery.q:string\t",
+        ])
+
     def test_recorded_release(self):
         with patch.object(surface, "api_version", return_value=surface.API_RECORD.read_text().splitlines()[0]):
             self.assertFalse(surface.compare("forgejo")[0])

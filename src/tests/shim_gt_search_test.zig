@@ -29,7 +29,7 @@ test "gt status scopes review requests before limiting results and honors exclus
     var h: Harness = undefined;
     try h.init(&.{
         .{ .path = issues, .body = "[]" },
-        .{ .path = search, .query = "review_requested=true", .body = "[" ++ other ++ ",{\"number\":4,\"repository\":{\"full_name\":\"o/r\"}}]" },
+        .{ .path = search, .query = "review_requested=true", .body = "[" ++ other ++ ",{\"number\":4,\"title\":\"review this\",\"repository\":{\"full_name\":\"o/r\"}}]" },
     }, .{});
     defer h.deinit();
     try gt.setUp(&h);
@@ -40,4 +40,8 @@ test "gt status scopes review requests before limiting results and honors exclus
     try gt.run(&h, 0, &.{ "pr", "status", "-R", "o/r", "--limit", "1", "--json", "review_requested,current_branch" });
     try h.expectOut("\"number\":4");
     try std.testing.expect(std.mem.indexOf(u8, h.stdout(), "\"number\":3") == null);
+    try gt.run(&h, 0, &.{ "status", "--json", "user" });
+    try gt.run(&h, 0, &.{"status"});
+    try h.expectOut("review this");
+    try std.testing.expectEqual(0, h.mock.count(.GET, "/api/v1/repos/o/r"));
 }
