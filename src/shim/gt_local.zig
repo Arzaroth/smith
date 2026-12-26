@@ -21,6 +21,12 @@ const surface = @import("surface.zig");
 const same = std.ascii.eqlIgnoreCase;
 
 pub const answers = [_]Tool.Answer{
+    .{ .path = "browse", .takes = &(common.repo_flags ++ accounts.login_flags ++ [_][]const u8{ "actions", "blame", "branch", "commit", "no-browser", "projects", "releases", "settings", "wiki" }), .run = browse },
+    .{ .path = "doctor", .takes = &common.write_flags, .run = doctor },
+    .{ .path = "completion bash", .takes = &.{"no-descriptions"}, .run = complete },
+    .{ .path = "completion zsh", .takes = &.{"no-descriptions"}, .run = complete },
+    .{ .path = "completion powershell", .takes = &.{"no-descriptions"}, .run = complete },
+    .{ .path = "completion fish", .takes = &.{"no-descriptions"}, .run = complete },
     .{ .path = "config get", .takes = &(accounts.item_flags ++ [_][]const u8{"show-source"}), .run = readConfig },
     .{ .path = "config list", .takes = &accounts.item_flags, .run = readConfig },
     .{ .path = "config path", .run = configPath },
@@ -339,4 +345,154 @@ fn setConfig(ctx: *Ctx, inv: *const Invocation) !u8 {
     }
     try settings.save(ctx, s);
     return 0;
+}
+
+fn complete(ctx: *Ctx, inv: *const Invocation) !u8 {
+    const completion = @import("completion.zig");
+    const shell = std.meta.stringToEnum(completion.Shell, inv.path()["completion ".len..]).?;
+    const grammar = @import("gt.zig").tool.grammar;
+    var full = grammar.surface.*;
+    const commands = try ctx.alloc.dupe(surface.Command, full.commands);
+    for (commands) |*c| {
+        var flags: std.ArrayList(surface.Flag) = .empty;
+        try flags.appendSlice(ctx.alloc, c.flags);
+        for (grammar.globals) |f| if (surface.contains(c.inherits, f.long) or surface.contains(grammar.everywhere, f.long)) try flags.append(ctx.alloc, f);
+        c.flags = flags.items;
+    }
+    full.commands = commands;
+    try completion.write(ctx.out, "gt", &full, shell);
+    return 0;
+}
+
+fn digits(s: []const u8) bool {
+    return s.len > 0 and std.mem.indexOfNone(u8, s, "0123456789") == null;
+}
+fn sha(s: []const u8) bool {
+    return s.len >= 7 and s.len <= 64 and std.mem.indexOfNone(u8, s, "0123456789abcdef") == null;
+}
+
+fn browse(ctx: *Ctx, inv: *const Invocation) !u8 {
+    const a = ctx.alloc;
+    var page: ?[]const u8 = null;
+    for ([_][]const u8{ "actions", "projects", "releases", "settings", "wiki" }) |name| if (inv.on(name)) {
+        if (page != null) return common.usage(ctx, "select one repository page", .{});
+        page = name;
+    };
+    var path = inv.arg(0) orelse "";
+    const branch = try code.notBlank(ctx, inv, "branch");
+    if (branch) |b| try code.requireRefs(ctx, "branch", &.{b});
+    var commit = if (inv.bare("commit")) @as(?[]const u8, "HEAD") else try code.notBlank(ctx, inv, "commit");
+    if (inv.bare("commit") and sha(path)) {
+        commit = path;
+        path = "";
+    }
+    const blame = inv.on("blame");
+    const number = digits(if (std.mem.startsWith(u8, path, "#")) path[1..] else path);
+    if ((page != null and (path.len > 0 or branch != null or commit != null or blame)) or (branch != null and commit != null) or ((branch != null or commit != null or blame) and (number or sha(path)))) return common.usage(ctx, "conflicting browse destinations", .{});
+    var t = try target.repository(ctx, inv, null);
+    const c = @import("gt_pull_git.zig"){ .ctx = ctx, .place = &t };
+    var link: std.ArrayList(u8) = .empty;
+    try link.appendSlice(a, try t.repo.webUrl(a, "", .{}));
+    if (page) |s| try link.print(a, "/{s}", .{s}) else if (number) {
+        const n = try accounts.number(ctx, path);
+        const item = try t.client.getValue(try t.repo.path(a, "/issues/{d}", .{n}));
+        try link.print(a, "/{s}/{d}", .{ if (shape.at(item, "pull_request") == .object) "pulls" else "issues", n });
+    } else if (sha(path)) try link.print(a, "/commit/{s}", .{path}) else {
+        var anchor: []const u8 = "";
+        if (std.mem.lastIndexOfScalar(u8, path, ':')) |i| {
+            const lines = path[i + 1 ..];
+            const dash = std.mem.indexOfScalar(u8, lines, '-');
+            if (i > 0 and digits(lines[0 .. dash orelse lines.len]) and (dash == null or digits(lines[dash.? + 1 ..]))) {
+                anchor = try std.mem.concat(a, u8, &.{ if (blame) "#L" else "?display=source#L", try std.mem.replaceOwned(u8, a, lines, "-", "-L") });
+                path = path[0..i];
+            }
+        }
+        var segments: std.ArrayList([]const u8) = .empty;
+        if (path.len > 0 and path[0] != '/' and try c.baseRemote(inv) != null) {
+            const prefix = try git.capture(ctx, &.{ "rev-parse", "--show-prefix" }) orelse "";
+            path = try std.mem.concat(a, u8, &.{ prefix, path });
+        }
+        var parts = std.mem.tokenizeScalar(u8, path, '/');
+        while (parts.next()) |s| {
+            if (eql(u8, s, ".")) continue;
+            if (eql(u8, s, "..")) {
+                _ = segments.pop();
+                continue;
+            }
+            try segments.append(a, s);
+        }
+        if (blame and segments.items.len == 0) return common.usage(ctx, "blame requires a file", .{});
+        const route: []const u8 = if (blame) "blame" else "src";
+        if (commit) |ref| {
+            const id = if (sha(ref)) ref else blk: {
+                if (try c.baseRemote(inv) == null) return common.usage(ctx, "resolving a commit requires the matching clone", .{});
+                break :blk try code.localCommit(ctx, ref) orelse return common.usage(ctx, "unknown commit", .{});
+            };
+            try link.print(a, "/{s}/commit/{s}", .{ route, id });
+        } else if (branch != null or segments.items.len > 0) {
+            const name = branch orelse shape.text(try t.client.getValue(try t.repo.path(a, "", .{})), "default_branch");
+            if (!code.validRef(name)) return ctx.fail("no default branch", .{});
+            try link.print(a, "/{s}/branch/{s}", .{ route, try code.escapePath(a, name) });
+        }
+        for (segments.items) |s| try link.print(a, "/{s}", .{try api.escape(a, s)});
+        if (segments.items.len > 0) try link.appendSlice(a, anchor);
+    }
+    if (inv.on("no-browser")) try ctx.out.print("{s}\n", .{link.items}) else try ctx.openBrowser(link.items);
+    return 0;
+}
+
+const check_fields = shape.sorted(&.{ .{ .name = "detail" }, .{ .name = "fix", .as = .text_or_null }, .{ .name = "name" }, .{ .name = "status" } });
+const doctor_fields = shape.sorted(&.{ .{ .name = "checks", .as = .{ .many = check_fields } }, .{ .name = "host" }, .{ .name = "host_source" }, .{ .name = "repo" }, .{ .name = "repo_source" }, .{ .name = "user" }, .{ .name = "user_source" } });
+const Report = struct {
+    checks: json.Array,
+    failed: bool = false,
+
+    fn add(r: *Report, ctx: *Ctx, name: []const u8, detail: []const u8, ok: ?bool, fix: ?[]const u8) !void {
+        const state: []const u8 = if (ok) |passed| if (passed) "ok" else "failed" else "skipped";
+        if (ok == false) r.failed = true;
+        var check: json.ObjectMap = .empty;
+        try check.put(ctx.alloc, "name", shapes.string(name));
+        try check.put(ctx.alloc, "detail", shapes.string(detail));
+        try check.put(ctx.alloc, "status", shapes.string(state));
+        try check.put(ctx.alloc, "fix", if (ok == false and fix != null) shapes.string(fix.?) else .null);
+        try r.checks.append(.{ .object = check });
+    }
+};
+
+fn doctor(ctx: *Ctx, inv: *const Invocation) !u8 {
+    const p = try common.Printer.init(ctx, inv);
+    const a = ctx.alloc;
+    var report = Report{ .checks = .init(a) };
+    var item: json.ObjectMap = .empty;
+    const cfg = config.load(ctx) catch null;
+    const prefs = settings.load(ctx) catch null;
+    try report.add(ctx, "Config", try config.dir(ctx), cfg != null and prefs != null, "check smith's configuration");
+    const named = inv.given("repo") or inv.given("remote") or try target.current(ctx, inv) != null;
+    const place = if (named) target.repository(ctx, inv, null) catch null else null;
+    var client = if (place) |t| t.client else target.server(ctx, inv) catch null;
+    if (client) |*cl| {
+        const url = try cl.host.webBase(a);
+        try item.put(a, "host", shapes.string(url));
+        try item.put(a, "host_source", shapes.string(if (inv.given("host")) "--host" else if (ctx.getenv("GITEA_CLI_HOST") != null) "GITEA_CLI_HOST" else if (ctx.getenv("GITEA_INSTANCE_URL") != null) "GITEA_INSTANCE_URL" else "default_host"));
+        const version = cl.getValue("/version") catch json.Value.null;
+        const reachable = version == .object;
+        try report.add(ctx, "Instance", url, reachable, "check the instance URL and network");
+        const user = if (reachable) cl.getValue("/user") catch json.Value.null else json.Value.null;
+        const name = shape.text(user, "login");
+        try item.put(a, "user", shapes.string(name));
+        try item.put(a, "user_source", shapes.string(if (ctx.getenv("GITEA_TOKEN") != null) "GITEA_TOKEN" else if (inv.given("user")) "--user" else "active account"));
+        try report.add(ctx, "Account", name, if (reachable) name.len > 0 else null, "run gt auth login");
+        if (place) |t| {
+            const repo = try t.repo.fullName(a);
+            try item.put(a, "repo", shapes.string(repo));
+            try item.put(a, "repo_source", shapes.string(if (inv.given("repo")) "--repo" else if (inv.given("remote")) "--remote" else if (ctx.getenv("GITEA_CLI_REPO") != null) "GITEA_CLI_REPO" else "git"));
+            const exists = if (name.len > 0) accounts.exists(cl, try t.repo.path(a, "", .{})) catch false else null;
+            try report.add(ctx, "Repository", repo, exists, "check repository permissions");
+        } else try report.add(ctx, "Repository", "no repository selected", if (named) false else null, "pass --repo");
+    } else try report.add(ctx, "Instance", "no usable login", false, "run gt auth login");
+    const version = try git.capture(ctx, &.{"version"});
+    try report.add(ctx, "Git", version orelse "git unavailable", version != null, "install Git");
+    try item.put(a, "checks", .{ .array = report.checks });
+    if (p.out != null) _ = try p.one(.{ .object = item }, doctor_fields) else for (report.checks.items) |check| try ctx.out.print("{s}\t{s}\t{s}\n", .{ shape.text(check, "name"), shape.text(check, "status"), shape.text(check, "detail") });
+    return @intFromBool(report.failed);
 }
