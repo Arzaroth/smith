@@ -34,7 +34,7 @@ pub const answers = [_]Tool.Answer{
     .{ .path = "mr revoke", .takes = &on_branch, .run = revoke },
     .{ .path = "mr subscribe", .takes = &on_branch, .run = subscribe },
     .{ .path = "mr unsubscribe", .takes = &on_branch, .run = unsubscribe },
-    .{ .path = "mr update", .takes = &(on_branch ++ [_][]const u8{ "assignee", "description", "description-file", "draft", "label", "lock-discussion", "milestone", "ready", "remove-source-branch", "reviewer", "squash-before-merge", "target-branch", "title", "unassign", "unlabel", "unlock-discussion", "wip", "yes" }), .run = update },
+    .{ .path = "mr update", .takes = &(on_branch ++ [_][]const u8{ "assignee", "description", "description-file", "draft", "fill", "fill-title", "fill-description", "fill-commit-body", "state", "label", "lock-discussion", "milestone", "ready", "remove-source-branch", "reviewer", "squash-before-merge", "target-branch", "title", "unassign", "unlabel", "unlock-discussion", "wip", "yes" }), .run = update },
     .{ .path = "mr view", .takes = &(common.list_flags ++ [_][]const u8{ "comments", "resolved", "unresolved", "web" }), .run = view },
 } ++ note.answers;
 
@@ -74,7 +74,8 @@ pub fn find(ctx: *Ctx, inv: *const Invocation, arg: ?[]const u8) !Mr {
     const at = try ctx.alloc.create(Place);
     at.* = try common.place(ctx, inv, ref.repo);
     const selector = if (ref.number) |n| try std.fmt.allocPrint(ctx.alloc, "{d}", .{n}) else ref.branch;
-    const f = try pr.find(ctx, &at.client, at.repo, selector);
+    const state = if (ref.number == null and common.eql(inv.path(), "mr update")) try common.choice(ctx, inv, "state", &.{ "any", "opened", "closed", "merged" }) else "any";
+    const f = try pr.findIn(ctx, &at.client, at.repo, selector, std.meta.stringToEnum(pr.BranchState, state).?);
     return .{ .at = at, .number = f.pr.number, .value = f.value };
 }
 
@@ -577,6 +578,41 @@ fn sourceOf(ctx: *Ctx, inv: *const Invocation, at: *Place, push: bool) !Source {
     return .{ .head = if (owner) |o| try std.fmt.allocPrint(ctx.alloc, "{s}:{s}", .{ o, branch }) else branch, .branch = branch, .remote = if (push) remote else null };
 }
 
+fn fillUpdate(ctx: *Ctx, inv: *const Invocation, m: Mr, title: *?[]const u8, description: *?[]const u8) !void {
+    const want_title = (inv.on("fill") or inv.on("fill-title")) and title.* == null;
+    const want_body = (inv.on("fill") or inv.on("fill-description")) and description.* == null;
+    if (inv.on("fill-commit-body") and !inv.on("fill") and !inv.on("fill-description")) return common.usage(ctx, "--fill-commit-body needs --fill or --fill-description", .{});
+    if (!want_title and !want_body) return;
+    const path = try m.at.path("/pulls/{d}/commits?verification=false&files=false", .{m.number});
+    const commits = try m.at.client.listValues(path, std.math.maxInt(u32), null);
+    if (commits.len == 0) return ctx.fail("no commits to fill from", .{});
+    if (commits.len == 1) {
+        const message = shape.text(commits[0], "commit.message");
+        const end = std.mem.indexOfScalar(u8, message, '\n') orelse message.len;
+        if (want_title) title.* = std.mem.trimEnd(u8, message[0..end], "\r");
+        if (want_body) description.* = std.mem.trim(u8, message[end..], " \r\n\t");
+    } else {
+        if (want_title) {
+            if (!inv.on("fill")) return common.usage(ctx, "--fill-title requires exactly one commit", .{});
+            const branch = try ctx.alloc.dupe(u8, shape.text(m.value, "head.ref"));
+            for (branch) |*c| {
+                if (c.* == '-' or c.* == '_' or c.* == '/') c.* = ' ';
+            }
+            title.* = branch;
+        }
+        if (want_body) {
+            var lines: std.ArrayList([]const u8) = .empty;
+            for (commits) |commit| {
+                const message = std.mem.trimEnd(u8, shape.text(commit, "commit.message"), " \r\n");
+                const end = if (inv.on("fill-commit-body")) message.len else std.mem.indexOfScalar(u8, message, '\n') orelse message.len;
+                try lines.append(ctx.alloc, try std.fmt.allocPrint(ctx.alloc, "- {s}", .{message[0..end]}));
+            }
+            description.* = try std.mem.join(ctx.alloc, "\n", lines.items);
+        }
+    }
+    if (want_body and description.*.?.len == 0 and !inv.on("fill")) return ctx.fail("the commit has no description", .{});
+}
+
 fn update(ctx: *Ctx, inv: *const Invocation) !u8 {
     try refuseMergeOptions(ctx, inv);
     try common.exclusive(ctx, inv, &.{ "draft", "wip", "ready" });
@@ -587,6 +623,8 @@ fn update(ctx: *Ctx, inv: *const Invocation) !u8 {
     var said: std.ArrayList([]const u8) = .empty;
 
     var title = inv.get("title");
+    var description = try common.description(ctx, inv, "MERGE_REQUEST.md", shape.text(m.value, "body"));
+    try fillUpdate(ctx, inv, m, &title, &description);
     if (title) |t| {
         if (std.mem.trim(u8, t, " ").len == 0) return ctx.fail("a merge request needs a title", .{});
         try said.append(ctx.alloc, try std.fmt.allocPrint(ctx.alloc, "updated title to \"{s}\"", .{t}));
@@ -598,7 +636,7 @@ fn update(ctx: *Ctx, inv: *const Invocation) !u8 {
         try said.append(ctx.alloc, if (to_draft) "marked as Draft" else "marked as ready");
     }
     if (title) |t| try shapes.put(ctx, &change, "title", t);
-    if (try common.description(ctx, inv, "MERGE_REQUEST.md", shape.text(m.value, "body"))) |d| {
+    if (description) |d| {
         try shapes.put(ctx, &change, "body", d);
         try said.append(ctx.alloc, "updated description");
     }
@@ -612,6 +650,7 @@ fn update(ctx: *Ctx, inv: *const Invocation) !u8 {
     if (wanted) |w| try said.append(ctx.alloc, try std.fmt.allocPrint(ctx.alloc, "requested review from {s}", .{try std.mem.join(ctx.alloc, ", ", w)}));
     if (said.items.len == 0) return common.usage(ctx, "nothing to update; pass what should change", .{});
 
+    if ((inv.on("fill") or inv.on("fill-title") or inv.on("fill-description")) and !try common.confirmed(ctx, inv, "Update merge request !{d} from commits?", .{m.number})) return error.Canceled;
     try ctx.out.print("- Updating merge request !{d}\n", .{m.number});
     var value = m.value;
     if (change.object.count() > 0) value = try m.at.send(.PATCH, "/pulls/{d}", .{m.number}, change);

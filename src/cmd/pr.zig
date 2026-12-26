@@ -224,6 +224,12 @@ const Found = struct {
 /// as pushed: the owner and branch of its upstream. An open one first, else
 /// the most recently updated closed or merged one.
 pub fn find(ctx: *Ctx, client: *api.Client, r: repo.Repo, sel: ?[]const u8) !Found {
+    return findIn(ctx, client, r, sel, .any);
+}
+
+pub const BranchState = enum { any, opened, closed, merged };
+
+pub fn findIn(ctx: *Ctx, client: *api.Client, r: repo.Repo, sel: ?[]const u8, wanted: BranchState) !Found {
     if (sel) |s| if (common.parseNumber(s)) |n| {
         const v = try client.getValue(try r.path(ctx.alloc, "/pulls/{d}", .{n}));
         return .{ .pr = try api.decode(types.PullRequest, ctx, v), .value = v };
@@ -244,11 +250,13 @@ pub fn find(ctx: *Ctx, client: *api.Client, r: repo.Repo, sel: ?[]const u8) !Fou
         }
     }
     for ([_][]const u8{ "open", "closed" }) |state| {
+        if (wanted != .any and (wanted == .opened) != std.mem.eql(u8, state, "open")) continue;
         const path = try r.path(ctx.alloc, "/pulls?state={s}&sort=recentupdate", .{state});
         const values = try client.listValues(path, if (std.mem.eql(u8, state, "open")) 500 else 100, null);
         for (values) |v| {
             const pr = try api.decode(types.PullRequest, ctx, v);
             if (!std.mem.eql(u8, pr.head.ref, branch)) continue;
+            if ((wanted == .merged and !pr.merged) or (wanted == .closed and pr.merged)) continue;
             const head_owner = if (pr.head.repo) |hr| (if (hr.owner) |o| o.login else "") else "";
             if (std.ascii.eqlIgnoreCase(head_owner, owner)) return .{ .pr = pr, .value = v };
         }
