@@ -14,9 +14,9 @@ pub fn main(init: std.process.Init) !u8 {
     const argv = try init.minimal.args.toSlice(alloc);
 
     var stdout_buffer: [16 * 1024]u8 = undefined;
-    var stdout_writer: Io.File.Writer = .init(.stdout(), io, &stdout_buffer);
+    var stdout_writer: Io.File.Writer = .initStreaming(.stdout(), io, &stdout_buffer);
     var stderr_buffer: [4096]u8 = undefined;
-    var stderr_writer: Io.File.Writer = .init(.stderr(), io, &stderr_buffer);
+    var stderr_writer: Io.File.Writer = .initStreaming(.stderr(), io, &stderr_buffer);
 
     var http: std.http.Client = .{ .allocator = alloc, .io = io };
     http.initDefaultProxies(alloc, init.environ_map) catch {};
