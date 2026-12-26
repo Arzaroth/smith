@@ -73,6 +73,9 @@ test {
     refAll(@import("dotenv.zig"));
     refAll(@import("webhook.zig"));
     refAll(@import("wiki.zig"));
+    refAll(@import("yaml.zig"));
+    refAll(@import("unpack.zig"));
+    refAll(@import("actions.zig"));
     refAll(@import("template.zig"));
     refAll(@import("settings.zig"));
     refAll(@import("keyring.zig"));
@@ -112,6 +115,7 @@ test {
     refAll(@import("shim/gt_time.zig"));
     refAll(@import("shim/gt_package.zig"));
     refAll(@import("shim/gt_run.zig"));
+    refAll(@import("shim/gt_actions.zig"));
     refAll(@import("shim/gt_runner.zig"));
     refAll(@import("shim/gt_scope.zig"));
     refAll(@import("shim/gt_secret.zig"));
