@@ -29,6 +29,10 @@ pub fn parse(alloc: Allocator, text: []const u8) Error!json.Value {
     return value;
 }
 
+fn separator(text: []const u8, at: usize) bool {
+    return at + 1 == text.len or std.mem.indexOfScalar(u8, " \t\n,]}", text[at + 1]) != null;
+}
+
 pub const FlowEnd = struct {
     depth: usize = 0,
     quote: ?u8 = null,
@@ -64,7 +68,10 @@ pub const FlowEnd = struct {
                     if (s.depth <= 1) return i;
                     s.depth -= 1;
                 },
-                ',', ':' => s.plain = false,
+                ',' => s.plain = false,
+                ':' => if (separator(line, i)) {
+                    s.plain = false;
+                },
                 ' ', '\t' => {},
                 '&' => if (!s.plain) {
                     while (i + 1 < line.len and !std.ascii.isWhitespace(line[i + 1]) and std.mem.indexOfScalar(u8, ",[]{}", line[i + 1]) == null) i += 1;
@@ -384,7 +391,7 @@ const Flow = struct {
         const start = f.at;
         while (f.at < f.text.len) : (f.at += 1) switch (f.text[f.at]) {
             ',', ']', '}', '[', '{', '\n' => break,
-            ':' => if (f.at + 1 == f.text.len or std.mem.indexOfScalar(u8, " \t\n,]}", f.text[f.at + 1]) != null) break,
+            ':' => if (separator(f.text, f.at)) break,
             '#' => if (f.at > start and f.text[f.at - 1] == ' ') break,
             else => {},
         };
