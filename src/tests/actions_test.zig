@@ -5,7 +5,7 @@ const fx = @import("fixtures.zig");
 const actions = "/api/v1/repos/owner/repo/actions";
 
 /// A zip archive holding one stored (uncompressed) file.
-fn zip(alloc: std.mem.Allocator, name: []const u8, data: []const u8) ![]const u8 {
+pub fn zip(alloc: std.mem.Allocator, name: []const u8, data: []const u8) ![]const u8 {
     var out: std.Io.Writer.Allocating = .init(alloc);
     const w = &out.writer;
     const crc = std.hash.Crc32.hash(data);
@@ -40,7 +40,7 @@ fn zip(alloc: std.mem.Allocator, name: []const u8, data: []const u8) ![]const u8
     return out.written();
 }
 
-fn setRoutes(h: *Harness, routes: []const Harness.Mock.Route) !void {
+pub fn setRoutes(h: *Harness, routes: []const Harness.Mock.Route) !void {
     h.mock.routes = try h.arena.allocator().dupe(Harness.Mock.Route, routes);
     h.mock.used = try h.arena.allocator().alloc(u32, routes.len);
     @memset(h.mock.used, 0);
