@@ -113,13 +113,9 @@ def run(program, *args):
 
 
 def help_of(program, path):
-    try:
-        return run(program, *path, "--help")
-    except RuntimeError:
-        # `gh extension exec` hands --help to the extension.
-        if path[-2:] == ("extension", "exec"):
-            return ""
-        raise
+    if program.name == "gh" and path == ("extension", "exec"):
+        return run(program, "help", *path)
+    return run(program, *path, "--help")
 
 
 def flag(short, name, value):
@@ -183,7 +179,7 @@ def cobra(text, path):
     low, high = arity(words(own[0])[1 + len(path):]) if own else (0, 0)
     if " ".join(path) in FLAG_INSTEAD:
         low = 0
-    if " ".join(path) == "alias delete":
+    if tuple(path) == ("extension", "exec") or (tuple(path) == ("alias", "delete") and own and not own[0].startswith("gh ")):
         high = None
     aliases = re.findall(r"\w+ ((?:[\w-]+ ?)+)", ", ".join(x.strip() for x in sections.get("ALIASES", []) if x.strip()))
     flags = [flag(*m.groups()) for m in map(FLAG.match, sections.get("FLAGS", [])) if m]
