@@ -62,3 +62,14 @@ test "gt webhook checks its flags before any request, and says what Forgejo lack
     try h.expectErr("have no names");
     try std.testing.expectEqual(0, h.mock.requests.items.len);
 }
+
+test "gt webhook dry runs mask credentials in URL paths without sending them" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 0, &.{ "webhook", "create", "https://ci.test/private-hook", "--dry-run", "--json", "id" });
+    try h.expectOut("\"url\":\"[REDACTED]\"");
+    try std.testing.expect(std.mem.indexOf(u8, h.stdout(), "private-hook") == null);
+    try std.testing.expectEqual(0, h.mock.count(.POST, hooks));
+}

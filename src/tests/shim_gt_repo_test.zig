@@ -128,3 +128,13 @@ test "gt repo migration validates sources and withholds credentials on errors an
     try std.testing.expect(std.mem.indexOf(u8, h.stderr(), "echoed input") == null);
     try std.testing.expectEqual(1, h.mock.count(.POST, path));
 }
+
+test "gt repo edit cannot replace an omitted topic list" {
+    var h: Harness = undefined;
+    try h.init(&.{.{ .path = repo, .body = "{}" }}, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 1, &.{ "repo", "edit", "--description", "about", "--add-topic", "zig" });
+    try std.testing.expectEqual(0, h.mock.count(.PATCH, repo));
+    try std.testing.expectEqual(0, h.mock.count(.PUT, repo ++ "/topics"));
+}

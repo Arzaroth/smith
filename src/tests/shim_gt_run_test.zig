@@ -132,3 +132,21 @@ test "gt run download picks the latest artifact and refuses drive-qualified arch
     try gt.run(&h, 0, &.{ "run", "download", "54", "-n", "build", "-D", "out" });
     try expect("ok", try h.tmp.dir.readFileAlloc(std.testing.io, "out/a.txt", h.ctx.alloc, .limited(8)));
 }
+
+test "gt run refuses a job URL for an earlier attempt before rerun or logs" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = runs, .query = "run_number=7", .body = "{\"workflow_runs\":[" ++ failed ++ "]}" },
+        .{ .path = run, .body = failed },
+        .{ .path = run ++ "/jobs", .body = "[" ++ job_data ++ "]" },
+    }, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    const url = try std.fmt.allocPrint(h.ctx.alloc, "{s}/o/r/actions/runs/7/jobs/0/attempt/1", .{try h.base()});
+    for ([_][]const u8{ "rerun", "logs" }) |action| {
+        try gt.run(&h, 1, &.{ "run", action, url });
+        try h.expectErr("does not match attempt 1");
+    }
+    try std.testing.expectEqual(0, h.mock.count(.POST, job ++ "/rerun"));
+    try std.testing.expectEqual(0, h.mock.count(.GET, job ++ "/logs"));
+}

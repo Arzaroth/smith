@@ -296,6 +296,8 @@ test "gt pr create requires every push URL to name the intended repository" {
     try h.git(&.{ "-C", "work", "config", "--add", "remote.origin.pushurl", try std.fmt.allocPrint(h.ctx.alloc, "{s}/o/r.git", .{try h.base()}) });
     try h.git(&.{ "-C", "work", "config", "--add", "remote.origin.pushurl", "https://other.invalid/o/r.git" });
     try std.testing.expectError(error.Reported, clone.checkPush("origin", "o/r"));
+    try h.git(&.{ "-C", "work", "config", "--replace-all", "remote.origin.pushurl", "http://127.0.0.1/o/r.git" });
+    try std.testing.expectError(error.Reported, clone.checkPush("origin", "o/r"));
     try h.git(&.{ "-C", "work", "config", "--replace-all", "remote.origin.pushurl", "../elsewhere" });
     try std.testing.expectError(error.Reported, clone.checkPush("origin", "o/r"));
 }
