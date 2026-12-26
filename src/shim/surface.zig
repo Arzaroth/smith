@@ -30,6 +30,13 @@ pub const Surface = struct {
     }
 };
 
+pub const FieldType = struct {
+    type: ?[]const u8 = null,
+    items: ?[]const u8 = null,
+    format: ?[]const u8 = null,
+    nullable: bool = false,
+};
+
 pub const Command = struct {
     path: []const u8,
     aliases: []const []const u8 = &.{},
@@ -43,6 +50,7 @@ pub const Command = struct {
     /// The tool's global flags this command takes, beside those all take.
     inherits: []const []const u8 = &.{},
     json: []const []const u8 = &.{},
+    types: []const FieldType = &.{},
     required: []const []const u8 = &.{},
     /// Takes `-- <args>` for git.
     gitflags: bool = false,

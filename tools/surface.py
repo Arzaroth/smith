@@ -4,7 +4,7 @@
   surface.py check [<tool>...]        compare the latest releases with it
 
 `check` exits 1 when a newer release adds, removes or changes anything. Only
-names, flags, arity and JSON field names are kept, never help text. The
+names, flags, arity and JSON field names and types are kept, never help text. The
 downloaded programs run in bubblewrap, without network or a real home.
 """
 
@@ -151,7 +151,7 @@ def cobra(text, path):
         if "COMMANDS" in title and "ALIAS" not in title and "EXTENSION" not in title:
             subs += [m[1] for m in (re.match(r"^  ([a-z][\w-]*):\s", line) for line in lines) if m]
     usage = [line.strip() for line in sections.get("USAGE", []) if line.strip()]
-    own = [u for u in usage if "<command>" not in u]
+    own = [u for u in usage if "<command>" not in words(u)]
     low, high = arity(words(own[0])[1 + len(path):]) if own else (0, 0)
     if " ".join(path) in FLAG_INSTEAD:
         low = 0
@@ -239,7 +239,13 @@ def crawl(tool, program):
     if tool == "gt":
         # Its help describes some field lists in prose.
         for command in json.loads(run(program, "schema"))["commands"]:
-            nodes[tuple(command["command"].split()[1:])]["json"] = sorted(f["name"] for f in command.get("fields") or [])
+            node = nodes[tuple(command["command"].split()[1:])]
+            fields = sorted(command.get("fields") or [], key=lambda f: f["name"])
+            node["json"] = [f["name"] for f in fields]
+            node["types"] = [{k: v for k, v in f.items() if k != "name"} for f in fields]
+    for path, node in nodes.items():
+        if not node["runs"] and not any(child[:-1] == path for child in nodes):
+            raise ValueError(f"{tool} {' '.join(path)} has neither a handler nor subcommands in its help")
     return nodes
 
 
@@ -292,7 +298,7 @@ def differences(before, after):
             for name in sorted(fields ^ fields2):
                 yield f"  {path} JSON {name}: {'removed' if name in fields else 'new field'}"
             if rest != rest2:
-                yield f"  {path}: arguments, aliases or inherited flags changed"
+                yield f"  {path}: arguments, aliases, inherited flags or field types changed"
 
 
 def surface(tool, info):
