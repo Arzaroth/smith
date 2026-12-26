@@ -129,7 +129,7 @@ fn wrapped(w: *std.Io.Writer, text: []const u8) !void {
     var lines = std.mem.splitScalar(u8, std.mem.cutSuffix(u8, text, "\n") orelse text, '\n');
     while (lines.next()) |whole| {
         var line = std.mem.trimEnd(u8, whole, "\r");
-        while ((std.unicode.utf8CountCodepoints(line) catch line.len) > width) {
+        while ((std.unicode.utf8CountCodepoints(line) catch break) > width) {
             var end: usize = width;
             while (line[end] & 0xc0 == 0x80) end -= 1;
             const at = std.mem.lastIndexOfAny(u8, line[0..end], &std.ascii.whitespace) orelse end;

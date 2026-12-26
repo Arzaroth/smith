@@ -48,6 +48,7 @@ fn uncommented(text: []const u8) []const u8 {
 }
 
 const Parser = struct {
+    depth: usize = 0,
     alloc: Allocator,
     lines: [][]const u8,
     i: usize = 0,
@@ -61,6 +62,9 @@ const Parser = struct {
 
     /// The value that starts on the next line indented deeper than `parent`.
     fn node(p: *Parser, parent: isize) Error!json.Value {
+        if (p.depth >= 64) return error.InvalidYaml;
+        p.depth += 1;
+        defer p.depth -= 1;
         p.skip();
         if (p.i >= p.lines.len) return .null;
         const line = p.lines[p.i];
@@ -336,6 +340,7 @@ fn closing(text: []const u8) ?usize {
 }
 
 const Flow = struct {
+    depth: usize = 0,
     p: *Parser,
     text: []const u8,
     i: usize = 0,
@@ -352,6 +357,9 @@ const Flow = struct {
     }
 
     fn value(f: *Flow) Error!json.Value {
+        if (f.depth >= 64) return error.InvalidYaml;
+        f.depth += 1;
+        defer f.depth -= 1;
         f.space();
         if (f.eat('[')) {
             var out: json.Array = .init(f.p.alloc);

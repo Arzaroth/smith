@@ -32,6 +32,7 @@ pub fn matches(alloc: Allocator, pattern: []const u8, text: []const u8) Error!bo
 }
 
 const Compiler = struct {
+    depth: usize = 0,
     alloc: Allocator,
     pattern: []const u8,
     i: usize = 0,
@@ -196,6 +197,9 @@ const Compiler = struct {
     }
 
     fn group(c: *Compiler) Error!bool {
+        if (c.depth >= 64) return error.InvalidRegex;
+        c.depth += 1;
+        defer c.depth -= 1;
         c.i += 1;
         const flags = c.flags;
         if (c.eat("?")) {
