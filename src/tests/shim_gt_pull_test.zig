@@ -229,3 +229,45 @@ test "gt pr diff narrows and summarizes" {
     try expectEqualStrings("From x\n", h.stdout());
     try gt.run(&h, 2, &.{ "pr", "diff", "1", "--patch", "--stat" });
 }
+
+test "gt pr create sends everything it was given and prints the URL" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = repo, .body = settings },
+        .{ .path = repo ++ "/labels", .body = "[{\"id\":5,\"name\":\"bug\"}]" },
+        .{ .path = repo ++ "/milestones", .body = "[{\"id\":7,\"title\":\"v1\"}]" },
+        .{ .path = "/api/v1/users/bob", .body = "{\"login\":\"bob\"}" },
+        .{ .path = "/api/v1/users/me", .body = "{\"login\":\"me\"}" },
+        .{ .method = .POST, .path = pulls, .status = 201, .body = open },
+        .{ .method = .POST, .path = pulls ++ "/1/requested_reviewers", .status = 201, .body = "[]" },
+        .{ .path = pulls ++ "/1", .body = open },
+    }, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 0, &.{ "pr", "create", "--head", "topic", "--title", "One", "-b", "Text", "--draft", "-l", "bug", "-m", "v1", "-a", "@me", "-r", "bob" });
+    try expectEqualStrings("http://forge.test/o/r/pulls/1\n", h.stdout());
+    const sent = h.mock.lastBody(.POST, pulls).?;
+    for ([_][]const u8{ "\"title\":\"WIP: One\"", "\"body\":\"Text\"", "\"head\":\"topic\"", "\"base\":\"main\"", "\"labels\":[5]", "\"milestone\":7", "\"assignees\":[\"me\"]" }) |part| {
+        if (std.mem.indexOf(u8, sent, part) == null) {
+            std.debug.print("{s} is not in {s}\n", .{ part, sent });
+            return error.TestExpectedField;
+        }
+    }
+    try expectEqualStrings("{\"reviewers\":[\"bob\"]}", h.mock.lastBody(.POST, pulls ++ "/1/requested_reviewers").?);
+}
+
+test "gt pr create fails before writing when a name is unknown" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = repo, .body = settings },
+        .{ .path = repo ++ "/labels", .body = "[]" },
+    }, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 1, &.{ "pr", "create", "--head", "topic", "--title", "One", "-l", "nosuch" });
+    try gt.run(&h, 1, &.{ "pr", "create", "--head", "topic", "--title", "One", "--project", "Board" });
+    try h.expectErr("no API for projects");
+    try gt.run(&h, 2, &.{ "pr", "create", "--head", "topic", "--title", "" });
+    try gt.run(&h, 2, &.{ "pr", "create" });
+    try expectEqual(0, h.mock.count(.POST, pulls));
+}

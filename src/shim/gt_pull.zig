@@ -6,6 +6,7 @@ const api = @import("../api.zig");
 const checks = @import("gt_pull_checks.zig");
 const Clone = @import("gt_pull_git.zig");
 const common = @import("gt_common.zig");
+const create = @import("gt_pull_create.zig");
 const diffs = @import("gt_pull_diff.zig");
 const pulls = @import("gt_pull_common.zig");
 const shape = @import("shape.zig");
@@ -21,6 +22,7 @@ const write_flags = common.write_flags;
 pub const answers = [_]Tool.Answer{
     .{ .path = "pr checks", .takes = &(write_flags ++ checks.flags), .run = checks.run },
     .{ .path = "pr close", .takes = &(write_flags ++ [_][]const u8{ "comment", "delete-branch" }), .run = close },
+    .{ .path = "pr create", .takes = &(write_flags ++ create.flags), .run = create.run },
     .{ .path = "pr delete", .takes = &[_][]const u8{ "repo", "remote", "yes" }, .run = delete },
     .{ .path = "pr diff", .takes = &(diffs.flags ++ [_][]const u8{ "repo", "remote", "patch", "web" }), .run = diff },
     .{ .path = "pr merge", .takes = &(write_flags ++ [_][]const u8{ "admin", "auto", "body", "body-file", "commit", "delete-branch", "disable-auto", "editor", "match-head-commit", "merge", "method", "rebase", "squash", "subject", "yes" }), .run = merge },
