@@ -53,7 +53,7 @@ test "gt refuses what it cannot do rather than ignoring it" {
     const cases = [_]struct { argv: []const []const u8, says: []const u8 }{
         .{ .argv = &.{ "pr", "merge", "3" }, .says = "smith does not answer `gt pr merge` yet" },
         .{ .argv = &.{ "project", "list" }, .says = "is not available: Forgejo has no API for projects" },
-        .{ .argv = &.{ "api", "--output-file", "x", "/user" }, .says = "smith does not support --output-file of `gt api` yet" },
+        .{ .argv = &.{ "config", "get", "--show-source", "user" }, .says = "smith does not support --show-source of `gt config get` yet" },
         .{ .argv = &.{"nonsense"}, .says = "nonsense" },
         .{ .argv = &.{ "version", "--nonsense" }, .says = "nonsense" },
     };
@@ -165,7 +165,7 @@ test "gt api sends the account's token and splits the head from the body" {
     try std.testing.expectEqualStrings("", h.stderr());
 
     try run(&h, 1, &.{ "api", "--include", "--host", base, try std.mem.concat(a, u8, &.{ base, "/api/v1/gone" }) });
-    try expectOutput(&h, "{{\"message\":\"nope\"}}", .{});
+    try expectOutput(&h, "{{\"message\":\"nope\"}}\n", .{});
     try h.expectErr("HTTP/1.1 404");
 }
 
@@ -176,7 +176,7 @@ test "gt api exits 4 without a login and refuses a URL off its server" {
     const base = try h.base();
     try run(&h, 4, &.{ "api", "--host", "https://other.test", "https://other.test/api/v1/user" });
     try run(&h, 4, &.{ "api", "--host", base, "--user", "stranger", try std.mem.concat(h.arena.allocator(), u8, &.{ base, "/api/v1/user" }) });
-    try run(&h, 1, &.{ "api", "--host", base, "https://other.test/api/v1/user" });
+    try run(&h, 2, &.{ "api", "--host", base, "https://other.test/api/v1/user" });
     try h.expectErr("expected a URL under");
     try std.testing.expectEqual(0, h.mock.requests.items.len);
 }

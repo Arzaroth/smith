@@ -84,7 +84,9 @@ test {
     refAll(@import("shim/gt_target.zig"));
     refAll(@import("shim/gt_shapes.zig"));
     refAll(@import("shim/gt_common.zig"));
+    refAll(@import("shim/gt_api.zig"));
     refAll(@import("shim/gt_read.zig"));
+    refAll(@import("shim/gt_select.zig"));
     refAll(@import("shim/fj_common.zig"));
     refAll(@import("shim/gt_issue.zig"));
     refAll(@import("shim/gt_discussion.zig"));
@@ -139,7 +141,9 @@ test {
     _ = @import("tests/keyring_test.zig");
     _ = @import("tests/core_test.zig");
     _ = @import("tests/shim_gt_test.zig");
+    _ = @import("tests/shim_gt_api_test.zig");
     _ = @import("tests/shim_gt_read_test.zig");
+    _ = @import("tests/shim_gt_select_test.zig");
     _ = @import("tests/shim_fj_test.zig");
     _ = @import("tests/shim_gt_issue_test.zig");
     _ = @import("tests/shim_gt_discussion_test.zig");

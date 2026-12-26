@@ -4,7 +4,6 @@ const app = @import("../app.zig");
 const Ctx = @import("../Ctx.zig");
 const config = @import("../config.zig");
 const api = @import("../api.zig");
-const api_command = @import("../cmd/api.zig");
 const surface = @import("surface.zig");
 const output = @import("output.zig");
 const read = @import("gt_read.zig");
@@ -46,8 +45,7 @@ pub const tool: Tool = Tool.validate(.{
         .{ .path = "auth status", .takes = &(output.flags ++ [_][]const u8{ "active", "verify", "host", "user" }), .run = authStatus },
         .{ .path = "auth token", .takes = &.{ "host", "user" }, .run = authToken },
         .{ .path = "config get", .takes = &(output.flags ++ [_][]const u8{"host"}), .run = configGet },
-        .{ .path = "api", .takes = &.{ "host", "user", "method", "input", "field", "raw-field", "header", "include", "paginate", "silent", "jq" }, .run = request },
-    } ++ read.answers ++ @import("gt_issue.zig").answers ++ @import("gt_discussion.zig").answers ++ @import("gt_label.zig").answers ++ @import("gt_milestone.zig").answers ++ @import("gt_pull.zig").answers ++ @import("gt_review.zig").answers ++ @import("gt_repo.zig").answers ++ @import("gt_branch.zig").answers ++ @import("gt_commit.zig").answers ++ @import("gt_tag.zig").answers ++ @import("gt_release.zig").answers ++ @import("gt_org.zig").answers ++ @import("gt_admin.zig").answers ++ @import("gt_user.zig").answers ++ @import("gt_time.zig").answers ++ @import("gt_package.zig").answers ++ @import("gt_run.zig").answers ++ @import("gt_runner.zig").answers ++ @import("gt_secret.zig").answers ++ @import("gt_webhook.zig").answers ++ @import("gt_wiki.zig").answers ++ @import("gt_local.zig").answers),
+    } ++ @import("gt_api.zig").answers ++ read.answers ++ @import("gt_issue.zig").answers ++ @import("gt_discussion.zig").answers ++ @import("gt_label.zig").answers ++ @import("gt_milestone.zig").answers ++ @import("gt_pull.zig").answers ++ @import("gt_review.zig").answers ++ @import("gt_repo.zig").answers ++ @import("gt_branch.zig").answers ++ @import("gt_commit.zig").answers ++ @import("gt_tag.zig").answers ++ @import("gt_release.zig").answers ++ @import("gt_org.zig").answers ++ @import("gt_admin.zig").answers ++ @import("gt_user.zig").answers ++ @import("gt_time.zig").answers ++ @import("gt_package.zig").answers ++ @import("gt_run.zig").answers ++ @import("gt_runner.zig").answers ++ @import("gt_secret.zig").answers ++ @import("gt_webhook.zig").answers ++ @import("gt_wiki.zig").answers ++ @import("gt_local.zig").answers),
     .refusals = &([_]Tool.Refusal{
         .{ .path = "extension", .why = "extensions are programs written for gt itself" },
         .{ .path = "skill", .why = "it installs agent skills for gt" },
@@ -180,37 +178,4 @@ fn configGet(ctx: *Ctx, inv: *const Invocation) !u8 {
         try out.write(ctx, &.{item}, true);
     } else try ctx.out.print("{s}\n", .{value.?});
     return 0;
-}
-
-fn request(ctx: *Ctx, inv: *const Invocation) !u8 {
-    const h = try target.requireLogin(ctx, inv);
-    var endpoint = inv.arg(0).?;
-    const base = try h.apiBase(ctx.alloc);
-    if (std.mem.indexOf(u8, endpoint, "://") != null) {
-        if (!std.ascii.startsWithIgnoreCase(endpoint, base) or !std.mem.startsWith(u8, endpoint[base.len..], "/"))
-            return ctx.fail("expected a URL under {s}/, got {s}", .{ base, endpoint });
-        endpoint = endpoint[base.len..];
-    } else {
-        if (std.mem.indexOfScalar(u8, endpoint, '{') != null) return ctx.fail("smith does not fill in {s}; write the repository out", .{endpoint});
-        endpoint = std.mem.trimStart(u8, endpoint, "/");
-        if (std.mem.startsWith(u8, endpoint, "api/v1/")) endpoint = endpoint["api/v1/".len..];
-        endpoint = try std.fmt.allocPrint(ctx.alloc, "/{s}", .{endpoint});
-    }
-
-    const sent = try api_command.prepare(ctx, endpoint, inv.names, inv.values);
-    var client = try api.Client.init(ctx, h);
-    ctx.jq = inv.get("jq");
-    if (inv.on("paginate") and sent.method == .GET) {
-        if (inv.on("include")) return ctx.fail("smith cannot combine --paginate with --include", .{});
-        const items = try client.listValues(sent.endpoint, std.math.maxInt(u32), null);
-        if (!inv.on("silent")) try api.printJson(ctx, items);
-        return 0;
-    }
-    const r = try client.raw(sent.method, sent.endpoint, .{ .body = sent.body, .extra_headers = sent.headers });
-    if (inv.on("include")) try ctx.err.writeAll(r.head);
-    if (!r.ok()) ctx.jq = null;
-    if (!inv.on("silent")) try api_command.writeBody(ctx, r.body);
-    if (r.ok()) return 0;
-    try ctx.err.print("the server answered HTTP {d}\n", .{r.status});
-    return if (r.status == 401) error.AuthRequired else 1;
 }

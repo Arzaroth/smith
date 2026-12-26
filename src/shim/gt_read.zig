@@ -14,29 +14,31 @@ const shapes = @import("gt_shapes.zig");
 const surface = @import("surface.zig");
 const target = @import("gt_target.zig");
 const Tool = @import("Tool.zig");
+const select = @import("gt_select.zig");
+const config = @import("../config.zig");
 const Invocation = surface.Invocation;
 const Field = shape.Field;
 
 pub const answers = [_]Tool.Answer{
-    .{ .path = "issue list", .takes = &(common.in_repo ++ [_][]const u8{ "assignee", "author", "kind", "label", "mention", "mentions", "milestone", "no-assignee", "search", "since", "state", "until", "web" }), .run = issueList },
+    .{ .path = "issue list", .takes = &(common.in_repo ++ [_][]const u8{ "assignee", "author", "kind", "label", "mention", "mentions", "milestone", "no-assignee", "search", "select", "since", "state", "until", "web" }), .run = issueList },
     .{ .path = "issue view", .takes = &(common.view_flags ++ [_][]const u8{"comments"}), .run = issueView },
-    .{ .path = "pr list", .takes = &(common.in_repo ++ [_][]const u8{ "assignee", "author", "base", "draft", "head", "label", "milestone", "no-assignee", "search", "sort", "state", "web" }), .run = pullList },
+    .{ .path = "pr list", .takes = &(common.in_repo ++ [_][]const u8{ "assignee", "author", "base", "draft", "head", "label", "milestone", "no-assignee", "search", "select", "sort", "state", "web" }), .run = pullList },
     .{ .path = "pr view", .takes = &(common.view_flags ++ [_][]const u8{"comments"}), .run = pullView },
-    .{ .path = "release list", .takes = &(common.in_repo ++ [_][]const u8{ "exclude-drafts", "exclude-pre-releases" }), .run = releaseList },
+    .{ .path = "release list", .takes = &(common.in_repo ++ [_][]const u8{ "exclude-drafts", "exclude-pre-releases", "order", "select" }), .run = releaseList },
     .{ .path = "release view", .takes = &common.view_flags, .run = releaseView },
-    .{ .path = "repo list", .takes = &(common.page_flags ++ [_][]const u8{ "archived", "no-archived", "language", "starred", "topic", "type", "visibility", "watched" }), .run = repoList },
-    .{ .path = "repo view", .takes = &common.view_flags, .run = repoView },
-    .{ .path = "label list", .takes = &(common.in_repo ++ [_][]const u8{ "org", "search", "web" }), .run = labelList },
+    .{ .path = "repo list", .takes = &(common.page_flags ++ [_][]const u8{ "archived", "no-archived", "language", "select", "starred", "topic", "type", "visibility", "watched" }), .run = repoList },
+    .{ .path = "repo view", .takes = &(common.view_flags ++ [_][]const u8{"branch"}), .run = repoView },
+    .{ .path = "label list", .takes = &(common.in_repo ++ [_][]const u8{ "order", "org", "search", "sort", "web" }), .run = labelList },
     .{ .path = "milestone list", .takes = &(common.in_repo ++ [_][]const u8{"state"}), .run = milestoneList },
     .{ .path = "milestone view", .takes = &(common.view_flags ++ [_][]const u8{"by-name"}), .run = milestoneView },
-    .{ .path = "org list", .takes = &(common.page_flags ++ [_][]const u8{ "all", "username" }), .run = orgList },
+    .{ .path = "org list", .takes = &(common.page_flags ++ [_][]const u8{ "all", "query", "username" }), .run = orgList },
     .{ .path = "ssh-key list", .takes = &common.page_flags, .run = sshKeyList },
     .{ .path = "gpg-key list", .takes = &common.page_flags, .run = gpgKeyList },
-    .{ .path = "notification list", .takes = &(common.page_flags ++ [_][]const u8{ "since", "status", "this-repo", "type", "until" }), .run = notificationList },
+    .{ .path = "notification list", .takes = &(common.page_flags ++ [_][]const u8{ "all-accounts", "repo", "since", "status", "this-repo", "type", "until" }), .run = notificationList },
     .{ .path = "search repo", .takes = &(common.page_flags ++ [_][]const u8{ "archived", "order", "owner", "private", "sort", "topic", "type" }), .run = searchRepos },
     .{ .path = "secret list", .takes = &(common.in_repo ++ [_][]const u8{"org"}), .run = secretList },
-    .{ .path = "variable list", .takes = &(common.in_repo ++ [_][]const u8{ "org", "account" }), .run = variableList },
-    .{ .path = "variable get", .takes = &(output.flags ++ common.repo_flags ++ [_][]const u8{ "host", "user", "org", "account" }), .run = variableGet },
+    .{ .path = "variable list", .takes = &(common.in_repo ++ [_][]const u8{ "org", "account", "global" }), .run = variableList },
+    .{ .path = "variable get", .takes = &(output.flags ++ common.repo_flags ++ [_][]const u8{ "host", "user", "org", "account", "global" }), .run = variableGet },
 };
 
 const Unassigned = struct {
@@ -52,6 +54,7 @@ fn issueList(ctx: *Ctx, inv: *const Invocation) !u8 {
     const kind = try common.choice(ctx, inv, "kind", &.{ "issues", "pulls", "all" });
     if (inv.given("assignee") and inv.on("no-assignee")) return common.usage(ctx, "--assignee cannot be combined with --no-assignee", .{});
     if (inv.given("mention") and inv.given("mentions")) return common.usage(ctx, "--mention and --mentions are the same flag; pass one", .{});
+    const selecting = try select.asked(ctx, inv);
     var t = try target.repository(ctx, inv, null);
     if (try common.web(ctx, inv, try t.repo.webUrl(ctx.alloc, "/issues", .{}))) return 0;
     var q = try common.Query.init(ctx, "/repos/{s}/{s}/issues", .{ t.repo.owner, t.repo.name });
@@ -68,6 +71,7 @@ fn issueList(ctx: *Ctx, inv: *const Invocation) !u8 {
     try q.add("assigned_by", try common.person(ctx, &t.client, inv.get("assignee")));
     try q.add("mentioned_by", try common.person(ctx, &t.client, inv.get("mention") orelse inv.get("mentions")));
     const items = if (inv.on("no-assignee")) try p.fetch(&t.client, q.path.items, Unassigned{}) else try p.fetch(&t.client, q.path.items, null);
+    if (selecting) return select.run(ctx, inv, .issue, items, try spec(ctx, &t));
     return p.list(items, shapes.issue_fields, &.{ "number", "state", "title", "labels", "updated_at" });
 }
 
@@ -157,6 +161,7 @@ fn pullList(ctx: *Ctx, inv: *const Invocation) !u8 {
     const sorts = [_][]const u8{ "", "oldest", "recentupdate", "recentclose", "leastupdate", "mostcomment", "leastcomment", "priority" };
     const sort = try common.choice(ctx, inv, "sort", &sorts);
     if (inv.given("assignee") and inv.on("no-assignee")) return common.usage(ctx, "--assignee cannot be combined with --no-assignee", .{});
+    const selecting = try select.asked(ctx, inv);
     var t = try target.repository(ctx, inv, null);
     if (try common.web(ctx, inv, try t.repo.webUrl(ctx.alloc, "/pulls", .{}))) return 0;
     const filter: PullFilter = .{
@@ -175,6 +180,7 @@ fn pullList(ctx: *Ctx, inv: *const Invocation) !u8 {
     try q.add("state", if (filter.merged) "closed" else state);
     if (sort.len > 0) try q.add("sort", sort);
     const items = try ctx.alloc.dupe(json.Value, if (filter.any()) try p.fetch(&t.client, q.path.items, filter) else try p.fetch(&t.client, q.path.items, null));
+    if (selecting) return select.run(ctx, inv, .pull, items, try spec(ctx, &t));
     // Lists leave out who merged a pull request and its reviews.
     for (items) |*item| {
         const n: u64 = @intCast(shape.int(item.*, "number"));
@@ -309,12 +315,42 @@ const ReleaseFilter = struct {
     }
 };
 
+fn releasedBefore(_: void, a: json.Value, b: json.Value) bool {
+    const x = releasedAt(a);
+    const y = releasedAt(b);
+    return if (x == y) shape.int(a, "id") < shape.int(b, "id") else x < y;
+}
+
+fn releasedAt(r: json.Value) i64 {
+    const published = shape.text(r, "published_at");
+    return term.parseTime(if (published.len > 0 and !shape.on(r, "draft")) published else shape.text(r, "created_at")) orelse 0;
+}
+
+/// Everything at `path` that `filter` keeps, for an order the server lacks.
+fn everything(client: *api.Client, path: []const u8, filter: anytype) ![]json.Value {
+    return if (@TypeOf(filter) == @TypeOf(null)) client.listValues(path, std.math.maxInt(u32), null) else client.listMatching(path, std.math.maxInt(u32), null, filter);
+}
+
+fn spec(ctx: *Ctx, t: *const target.Place) ![]const u8 {
+    return std.fmt.allocPrint(ctx.alloc, "{s}/{s}/{s}", .{ try t.repo.host.webBase(ctx.alloc), t.repo.owner, t.repo.name });
+}
+
 fn releaseList(ctx: *Ctx, inv: *const Invocation) !u8 {
     const p = try common.Printer.init(ctx, inv);
+    const order = if (inv.given("order")) try common.choice(ctx, inv, "order", &.{ "asc", "desc" }) else "";
+    const selecting = try select.asked(ctx, inv);
     var t = try target.repository(ctx, inv, null);
     const path = try t.repo.path(ctx.alloc, "/releases", .{});
     const filter: ReleaseFilter = .{ .drafts = !inv.on("exclude-drafts"), .pre = !inv.on("exclude-pre-releases") };
-    const items = if (filter.drafts and filter.pre) try p.fetch(&t.client, path, null) else try p.fetch(&t.client, path, filter);
+    var items: []const json.Value = undefined;
+    if (order.len > 0) {
+        const all = try everything(&t.client, path, filter);
+        std.mem.sort(json.Value, all, {}, releasedBefore);
+        if (std.mem.eql(u8, order, "desc")) std.mem.reverse(json.Value, all);
+        try p.hint(all.len);
+        items = p.window(all);
+    } else items = if (filter.drafts and filter.pre) try p.fetch(&t.client, path, null) else try p.fetch(&t.client, path, filter);
+    if (selecting) return select.run(ctx, inv, .release, items, try spec(ctx, &t));
     return p.list(items, shapes.release_fields, &.{ "tag", "title", "draft", "prerelease", "published_at" });
 }
 
@@ -375,6 +411,7 @@ fn repoList(ctx: *Ctx, inv: *const Invocation) !u8 {
         .topics = try common.listed(ctx, inv, "topic"),
         .visibility = if (inv.given("visibility")) try common.choice(ctx, inv, "visibility", &.{ "public", "internal", "private" }) else null,
     };
+    const selecting = try select.asked(ctx, inv);
     var client = try target.server(ctx, inv);
     const path = if (inv.arg(0)) |owner| owned: {
         const name = try api.escape(ctx.alloc, owner);
@@ -382,6 +419,7 @@ fn repoList(ctx: *Ctx, inv: *const Invocation) !u8 {
         break :owned try std.fmt.allocPrint(ctx.alloc, "/{s}/{s}/repos", .{ if (org.ok()) "orgs" else "users", name });
     } else if (inv.on("starred")) "/user/starred" else if (inv.on("watched")) "/user/subscriptions" else "/user/repos";
     const items = if (filter.any()) try p.fetch(&client, path, filter) else try p.fetch(&client, path, null);
+    if (selecting) return select.run(ctx, inv, .repository, items, "");
     return p.list(items, shapes.repository_fields, &.{ "full_name", "description", "updated_at" });
 }
 
@@ -389,8 +427,32 @@ fn repoView(ctx: *Ctx, inv: *const Invocation) !u8 {
     const p = try common.Printer.init(ctx, inv);
     var t = try target.repository(ctx, inv, inv.arg(0));
     const item = try t.client.getValue(try t.repo.path(ctx.alloc, "", .{}));
-    if (try common.web(ctx, inv, shape.text(item, "html_url"))) return 0;
-    return p.one(item, shapes.repository_fields);
+    const branch = inv.get("branch") orelse "";
+    var page = shape.text(item, "html_url");
+    if (inv.on("web") and branch.len > 0) {
+        _ = try t.client.getValue(try t.repo.path(ctx.alloc, "/branches/{s}", .{try api.escape(ctx.alloc, branch)}));
+        page = try std.fmt.allocPrint(ctx.alloc, "{s}/src/branch/{s}", .{ page, try std.mem.replaceOwned(u8, ctx.alloc, try api.escape(ctx.alloc, branch), "%2F", "/") });
+    }
+    if (try common.web(ctx, inv, page)) return 0;
+    const code = try p.one(item, shapes.repository_fields);
+    if (p.out == null and !shape.on(item, "empty")) try readme(ctx, &t, branch);
+    return code;
+}
+
+fn readme(ctx: *Ctx, t: *target.Place, branch: []const u8) !void {
+    const ref = if (branch.len > 0) try std.fmt.allocPrint(ctx.alloc, "?ref={s}", .{try api.escape(ctx.alloc, branch)}) else "";
+    const path = try t.repo.path(ctx.alloc, "/contents{s}", .{ref});
+    const r = try t.client.raw(.GET, path, .{});
+    if (!r.ok()) return if (branch.len > 0 or (r.status != 404 and r.status != 403)) t.client.failStatus(.GET, path, r);
+    const root = try t.client.parseValue(r.body);
+    if (root != .array) return;
+    for (root.array.items) |entry| {
+        const name = shape.text(entry, "name");
+        const stem = name[0 .. std.mem.indexOfScalar(u8, name, '.') orelse name.len];
+        if (!std.mem.eql(u8, shape.text(entry, "type"), "file") or !std.ascii.eqlIgnoreCase(stem, "readme")) continue;
+        const raw = try t.client.call(.GET, try t.repo.path(ctx.alloc, "/raw/{s}{s}", .{ try api.escape(ctx.alloc, name), ref }), .{ .accept = "*/*" });
+        return ctx.out.print("\n{s}\n", .{std.mem.trimEnd(u8, try term.clean(ctx.alloc, raw.body, true), "\n")});
+    }
 }
 
 const LabelFilter = struct {
@@ -401,8 +463,18 @@ const LabelFilter = struct {
     }
 };
 
+fn byName(_: void, a: json.Value, b: json.Value) bool {
+    return std.ascii.lessThanIgnoreCase(shape.text(a, "name"), shape.text(b, "name"));
+}
+
+fn byId(_: void, a: json.Value, b: json.Value) bool {
+    return shape.int(a, "id") < shape.int(b, "id");
+}
+
 fn labelList(ctx: *Ctx, inv: *const Invocation) !u8 {
     const p = try common.Printer.init(ctx, inv);
+    const sort = if (inv.given("sort")) try common.choice(ctx, inv, "sort", &.{ "created", "name" }) else "";
+    const reversed = inv.given("order") and std.mem.eql(u8, try common.choice(ctx, inv, "order", &.{ "asc", "desc" }), "desc");
     var client: api.Client = undefined;
     var path: []const u8 = undefined;
     var page: []const u8 = undefined;
@@ -418,7 +490,16 @@ fn labelList(ctx: *Ctx, inv: *const Invocation) !u8 {
         page = try t.repo.webUrl(ctx.alloc, "/labels", .{});
     }
     if (try common.web(ctx, inv, page)) return 0;
-    const items = if (inv.get("search")) |s| try p.fetch(&client, path, LabelFilter{ .text = s }) else try p.fetch(&client, path, null);
+    const wanted = std.mem.trim(u8, inv.get("search") orelse "", " \t");
+    var items: []const json.Value = undefined;
+    if (sort.len > 0 or reversed) {
+        const all = try everything(&client, path, LabelFilter{ .text = wanted });
+        if (std.mem.eql(u8, sort, "name")) std.mem.sort(json.Value, all, {}, byName);
+        if (std.mem.eql(u8, sort, "created")) std.mem.sort(json.Value, all, {}, byId);
+        if (reversed) std.mem.reverse(json.Value, all);
+        try p.hint(all.len);
+        items = p.window(all);
+    } else items = if (wanted.len > 0) try p.fetch(&client, path, LabelFilter{ .text = wanted }) else try p.fetch(&client, path, null);
     return p.list(items, shapes.label_fields, &.{ "id", "name", "color", "description" });
 }
 
@@ -460,12 +541,23 @@ fn milestoneView(ctx: *Ctx, inv: *const Invocation) !u8 {
     return p.one(item, shapes.milestone_fields);
 }
 
+const OrgFilter = struct {
+    text: []const u8,
+
+    pub fn keep(f: OrgFilter, v: json.Value) !bool {
+        return std.ascii.findIgnoreCase(shape.text(v, "name"), f.text) != null or std.ascii.findIgnoreCase(shape.text(v, "full_name"), f.text) != null;
+    }
+};
+
 fn orgList(ctx: *Ctx, inv: *const Invocation) !u8 {
     const p = try common.Printer.init(ctx, inv);
     if (inv.on("all") and inv.given("username")) return common.usage(ctx, "--all cannot be combined with --username", .{});
+    const query = inv.get("query") orelse "";
+    if (query.len > 0 and !inv.on("all")) return common.usage(ctx, "--query requires --all", .{});
     var client = try target.server(ctx, inv);
     const path = if (inv.get("username")) |u| try std.fmt.allocPrint(ctx.alloc, "/users/{s}/orgs", .{try api.escape(ctx.alloc, u)}) else if (inv.on("all")) "/orgs" else "/user/orgs";
-    return p.list(try p.fetch(&client, path, null), shapes.organization_fields, &.{ "name", "full_name", "visibility", "description" });
+    const items = if (query.len > 0) try p.fetch(&client, path, OrgFilter{ .text = query }) else try p.fetch(&client, path, null);
+    return p.list(items, shapes.organization_fields, &.{ "name", "full_name", "visibility", "description" });
 }
 
 fn sshKeyList(ctx: *Ctx, inv: *const Invocation) !u8 {
@@ -488,9 +580,10 @@ fn notificationList(ctx: *Ctx, inv: *const Invocation) !u8 {
     for (statuses) |s| if (!surface.contains(&.{ "unread", "read", "pinned" }, s)) return common.usage(ctx, "--status takes unread, read, pinned, not \"{s}\"", .{s});
     const types = try common.listed(ctx, inv, "type");
     for (types) |s| if (!surface.contains(&.{ "issue", "pull", "commit", "repository" }, s)) return common.usage(ctx, "--type takes issue, pull, commit, repository, not \"{s}\"", .{s});
+    if (inv.on("all-accounts")) return accountNotifications(ctx, inv, &p, range, statuses, types);
     var client: api.Client = undefined;
     var q: common.Query = undefined;
-    if (inv.on("this-repo")) {
+    if (inv.on("this-repo") or inv.given("repo")) {
         const t = try target.repository(ctx, inv, null);
         client = t.client;
         q = try .init(ctx, "/repos/{s}/{s}/notifications", .{ t.repo.owner, t.repo.name });
@@ -498,18 +591,68 @@ fn notificationList(ctx: *Ctx, inv: *const Invocation) !u8 {
         client = try target.server(ctx, inv);
         q = try .init(ctx, "/notifications", .{});
     }
+    const items = try inbox(ctx, &p, &client, &q, range, statuses, types);
+    return p.list(items, shapes.notification_fields, &.{ "id", "repository", "type", "state", "title" });
+}
+
+fn inbox(ctx: *Ctx, p: *const common.Printer, client: *api.Client, q: *common.Query, range: common.Range, statuses: []const []const u8, types: []const []const u8) ![]json.Value {
     try q.add("since", range.since);
     try q.add("before", range.until);
     for (statuses) |s| try q.add("status-types", s);
     for (types) |s| try q.add("subject-type", s);
-    const items = try ctx.alloc.dupe(json.Value, try p.fetch(&client, q.path.items, null));
+    const items = try ctx.alloc.dupe(json.Value, try p.fetch(client, q.path.items, null));
     const host = try client.host.webBase(ctx.alloc);
-    const user = try target.me(ctx, &client);
+    const user = try target.me(ctx, client);
     for (items) |*item| if (item.* == .object) {
         try item.object.put(ctx.alloc, "gt_host", shapes.string(host));
         try item.object.put(ctx.alloc, "gt_user", shapes.string(user));
     };
-    return p.list(items, shapes.notification_fields, &.{ "id", "repository", "type", "state", "title" });
+    return items;
+}
+
+fn updatedLast(_: void, a: json.Value, b: json.Value) bool {
+    return (term.parseTime(shape.text(a, "updated_at")) orelse 0) > (term.parseTime(shape.text(b, "updated_at")) orelse 0);
+}
+
+/// Every stored login's inbox. One that fails does not hide the others.
+fn accountNotifications(ctx: *Ctx, inv: *const Invocation, p: *const common.Printer, range: common.Range, statuses: []const []const u8, types: []const []const u8) !u8 {
+    for ([_][]const u8{ "repo", "this-repo", "page" }) |f| if (inv.given(f)) return common.usage(ctx, "--all-accounts cannot be combined with --{s}", .{f});
+    if (ctx.getenv("GITEA_TOKEN")) |token| if (token.len > 0) return common.usage(ctx, "--all-accounts cannot be combined with GITEA_TOKEN", .{});
+    const cfg = try config.load(ctx);
+    var all: std.ArrayList(json.Value) = .empty;
+    var tried: usize = 0;
+    var failed: usize = 0;
+    for (cfg.hosts) |h| {
+        if (target.instance(ctx, inv)) |url| if (!try target.names(ctx, h, url)) continue;
+        if (inv.get("user")) |u| if (!std.ascii.eqlIgnoreCase(h.user orelse "", u)) continue;
+        tried += 1;
+        const items = accountInbox(ctx, p, cfg, h, range, statuses, types) catch |e| switch (e) {
+            error.Reported, error.AuthRequired => {
+                failed += 1;
+                try ctx.err.print("{s} on {s}: failed\n", .{ h.user orelse "", h.name });
+                continue;
+            },
+            else => return e,
+        };
+        try all.appendSlice(ctx.alloc, items);
+    }
+    if (tried == 0) {
+        try ctx.err.writeAll("no login matches; run `smith auth login`\n");
+        return error.AuthRequired;
+    }
+    if (failed == tried) return 1;
+    std.mem.sort(json.Value, all.items, {}, updatedLast);
+    if (all.items.len > p.limit) try common.warn(ctx, "More notifications exist; raise --limit to list them", .{});
+    const code = try p.list(all.items[0..@min(all.items.len, p.limit)], shapes.notification_fields, &.{ "host", "user", "id", "repository", "type", "state", "title" });
+    return if (failed > 0) 1 else code;
+}
+
+fn accountInbox(ctx: *Ctx, p: *const common.Printer, cfg: config.Config, stored: config.Host, range: common.Range, statuses: []const []const u8, types: []const []const u8) ![]json.Value {
+    const h = try target.withToken(ctx, cfg, stored);
+    if (h.token == null) return error.AuthRequired;
+    var client = try api.Client.init(ctx, h);
+    var q: common.Query = try .init(ctx, "/notifications", .{});
+    return inbox(ctx, p, &client, &q, range, statuses, types);
 }
 
 fn searchRepos(ctx: *Ctx, inv: *const Invocation) !u8 {
@@ -546,6 +689,7 @@ const Scope = struct { client: api.Client, path: []const u8 };
 
 fn actionsScope(ctx: *Ctx, inv: *const Invocation, comptime what: []const u8) !Scope {
     if (inv.given("org") and inv.given("repo")) return common.usage(ctx, "--org cannot be combined with --repo", .{});
+    if (inv.on("global")) return common.usage(ctx, "Forgejo has no variables for the whole server", .{});
     if (inv.on("account")) {
         if (inv.given("org") or inv.given("repo")) return common.usage(ctx, "--account cannot be combined with --org or --repo", .{});
         return .{ .client = try target.server(ctx, inv), .path = "/user/actions/" ++ what };
