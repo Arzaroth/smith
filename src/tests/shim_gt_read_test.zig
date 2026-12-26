@@ -160,3 +160,20 @@ test "gt finds its repository from the clone, and refuses to guess" {
     try run(&h, 0, &view);
     try h.expectOut("me/own");
 }
+
+test "gt issue view shows comments on later pages" {
+    const path = "/api/v1/repos/o/r/issues/3";
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = path, .body = issue },
+        .{ .path = "/api/v1/settings/api", .body = "{\"max_response_items\":1}" },
+        .{ .path = path ++ "/comments", .query = "page=1", .body = "[{\"body\":\"First comment\"}]" },
+        .{ .path = path ++ "/comments", .query = "page=2", .body = "[{\"body\":\"Last comment\"}]" },
+        .{ .path = path ++ "/comments", .body = "[]" },
+    }, .{});
+    defer h.deinit();
+    try setUp(&h);
+    try run(&h, 0, &.{ "issue", "view", "3", "-R", "o/r", "--comments" });
+    try h.expectOut("First comment");
+    try h.expectOut("Last comment");
+}
