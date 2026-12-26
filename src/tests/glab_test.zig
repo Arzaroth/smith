@@ -779,3 +779,196 @@ test "glab mr todo reopens only a matching notification" {
     try h.expectRun(0, &.{ "--mode", "glab", "mr", "todo", "7", "-R", "o/r" });
     try equal(1, h.mock.count(.PATCH, "/api/v1/notifications/threads/3"));
 }
+
+const draft_cmd = [_][]const u8{ "--mode", "glab", "mr", "note", "draft" };
+const sign_in = @import("../testing/Mock.zig").Route{ .path = "/api/v1/user", .body = "{\"login\":\"me\"}" };
+test "glab private drafts edit, filter, delete and publish once after a failed review" {
+    const reviews = pr ++ "/reviews";
+    var h: Harness = undefined;
+    try h.init(&.{
+        sign_in,
+        .{ .path = pr, .body = pull },
+        .{ .method = .POST, .path = reviews, .status = 422, .body = "{\"message\":\"bad line\"}", .times = 1 },
+        .{ .method = .POST, .path = reviews, .status = 201, .body = "{\"id\":25}" },
+    }, .{});
+    defer h.deinit();
+    try h.expectRun(0, &(draft_cmd ++ [_][]const u8{ "create", "7", "-R", "o/r", "-m", "first" }));
+    try h.expectRun(0, &(draft_cmd ++ [_][]const u8{ "update", "7", "1", "-R", "o/r", "-m", "edited" }));
+    try h.expectRun(0, &(draft_cmd ++ [_][]const u8{ "create", "7", "-R", "o/r", "-m", "omit" }));
+    try h.expectRun(0, &(draft_cmd ++ [_][]const u8{ "delete", "7", "2", "-R", "o/r", "--yes" }));
+    try h.expectRun(0, &(draft_cmd ++ [_][]const u8{ "create", "7", "-R", "o/r", "--file", "a", "--old-line", "2", "-m", "inline" }));
+    try h.expectRun(0, &(draft_cmd ++ [_][]const u8{ "list", "7", "-R", "o/r", "-Fjson", "--file", "a" }));
+    try h.expectOut("inline");
+    try expect(std.mem.indexOf(u8, h.stdout(), "edited") == null);
+    try equal(0, h.mock.count(.POST, reviews));
+    const publish = draft_cmd ++ [_][]const u8{ "publish", "7", "-R", "o/r", "--yes", "--reviewer-state", "requested_changes" };
+    try h.expectRun(1, &publish);
+    try h.expectRun(0, &publish);
+    try body(&h, .POST, reviews, "\"event\":\"REQUEST_CHANGES\"");
+    try body(&h, .POST, reviews, "\"body\":\"edited\"");
+    try body(&h, .POST, reviews, "\"old_position\":2");
+    try expect(std.mem.indexOf(u8, h.mock.lastBody(.POST, reviews).?, "omit") == null);
+    try h.expectRun(1, &publish);
+    try h.expectErr("no drafts");
+    try equal(2, h.mock.count(.POST, reviews));
+}
+test "glab drafts do not cross accounts or publish stale inline positions" {
+    var h: Harness = undefined;
+    const changed = try std.mem.replaceOwned(u8, std.testing.allocator, pull, "abcdef1234", "changed");
+    defer std.testing.allocator.free(changed);
+    try h.init(&.{
+        .{ .path = "/api/v1/user", .body = sign_in.body, .times = 1 },
+        .{ .path = "/api/v1/user", .body = "{\"login\":\"other\"}", .times = 1 },
+        sign_in,
+        .{ .path = pr, .body = pull, .times = 1 },
+        .{ .path = pr, .body = changed },
+    }, .{});
+    defer h.deinit();
+    try h.expectRun(0, &(draft_cmd ++ [_][]const u8{ "create", "7", "-R", "o/r", "--file", "a", "--line", "2", "-m", "private" }));
+    try h.expectRun(0, &(draft_cmd ++ [_][]const u8{ "list", "7", "-R", "o/r", "-Fjson" }));
+    try h.expectOut("[]");
+    try h.expectRun(1, &(draft_cmd ++ [_][]const u8{ "publish", "7", "-R", "o/r", "--yes" }));
+    try h.expectErr("head changed");
+    try equal(0, h.mock.count(.POST, pr ++ "/reviews"));
+}
+test "glab Forgejo 18 inline discussions validate membership and never fall back to a general note" {
+    const reply = pr ++ "/comments/6/replies";
+    const discussion = root ++ "/pulls/comments/6";
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = pr, .body = pull },
+        .{ .path = "/api/v1/version", .body = "{\"version\":\"17.0.5\"}", .times = 1 },
+        .{ .path = "/api/v1/version", .body = "{\"version\":\"18.0.0-dev\"}" },
+        .{ .path = root ++ "/issues/7/comments", .body = "[]" },
+        .{ .path = pr ++ "/reviews", .body = "[{\"id\":10,\"comments_count\":1}]" },
+        .{ .path = pr ++ "/reviews/10/comments", .body = "[{\"id\":6,\"path\":\"a\",\"position\":3}]" },
+        .{ .method = .POST, .path = reply, .status = 201, .body = "{\"html_url\":\"thread-url\"}" },
+        .{ .method = .POST, .path = discussion ++ "/resolve", .body = "{}" },
+        .{ .method = .POST, .path = discussion ++ "/unresolve", .body = "{}" },
+    }, .{});
+    defer h.deinit();
+    const cmd = [_][]const u8{ "--mode", "glab", "mr", "note", "create", "7", "-R", "o/r", "--reply", "6", "-m", "done" };
+    try h.expectRun(1, &cmd);
+    try h.expectErr("Forgejo 18");
+    try equal(0, h.mock.count(.POST, reply));
+    try h.expectRun(0, &cmd);
+    try body(&h, .POST, reply, "\"body\":\"done\"");
+    try h.expectOut("thread-url");
+    try h.expectRun(1, &.{ "--mode", "glab", "mr", "note", "resolve", "7", "9", "-R", "o/r" });
+    try h.expectRun(0, &.{ "--mode", "glab", "mr", "note", "resolve", "7", "6", "-R", "o/r" });
+    try h.expectRun(0, &.{ "--mode", "glab", "mr", "note", "reopen", "7", "6", "-R", "o/r" });
+    try equal(1, h.mock.count(.POST, discussion ++ "/resolve"));
+    try equal(1, h.mock.count(.POST, discussion ++ "/unresolve"));
+    try equal(0, h.mock.count(.POST, root ++ "/issues/7/comments"));
+}
+test "glab closing issues match active same-repository references" {
+    const closing = "{\"type\":\"pull_ref\",\"ref_action\":\"closes\",\"ref_issue\":{\"number\":7,\"html_url\":\"url\"}}";
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = pr, .body = pull },
+        .{ .path = root ++ "/issues", .body = "[" ++ ticket ++ ",{\"number\":5,\"title\":\"other\"}]" },
+        .{ .path = issue ++ "/timeline", .body = "[" ++ closing ++ "," ++ closing ++ "]" },
+        .{ .path = root ++ "/issues/5/timeline", .body = "[{\"type\":\"pull_ref\",\"ref_action\":\"neutered\",\"ref_issue\":{\"number\":7,\"html_url\":\"url\"}},{\"type\":\"pull_ref\",\"ref_action\":\"closes\",\"ref_issue\":{\"number\":7,\"html_url\":\"fork\"}}]" },
+    }, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "--mode", "glab", "mr", "issues", "7", "-R", "o/r" });
+    try std.testing.expectEqualStrings("#4\tBug\tlink\n", h.stdout());
+}
+test "glab schedules paginate individual cron declarations" {
+    const dir = root ++ "/contents/.forgejo/workflows";
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = dir, .body = "[{\"name\":\"ci.yml\",\"path\":\".forgejo/workflows/ci.yml\"}]" },
+        .{ .path = dir ++ "/ci.yml", .body = "{\"content\":\"bmFtZTogTmlnaHRseQpvbjoKICBzY2hlZHVsZToKICAgIC0gY3JvbjogJzAgMSAqICogKicKICAgIC0gY3JvbjogJzAgMiAqICogKicK\"}" },
+    }, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "--mode", "glab", "schedule", "list", "-R", "o/r", "-Fjson", "-P", "1", "-p", "2" });
+    try h.expectOut("0 2 * * *");
+    try h.expectOut("Nightly");
+    try expect(std.mem.indexOf(u8, h.stdout(), "0 1 * * *") == null);
+}
+
+test "glab token operations require personal scope, redact secrets and authenticate deletion" {
+    const path = "/api/v1/users/me/tokens";
+    var h: Harness = undefined;
+    try h.init(&.{
+        sign_in,
+        .{ .path = path, .body = "[{\"id\":12,\"name\":\"old\",\"scopes\":[\"read:user\"],\"sha1\":\"secret\",\"token_last_eight\":\"sensitive\"}]" },
+        .{ .method = .DELETE, .path = path ++ "/12", .status = 204 },
+    }, .{});
+    defer h.deinit();
+    try h.expectRun(1, &.{ "--mode", "glab", "token", "list" });
+    try h.expectRun(1, &.{ "--mode", "glab", "token", "list", "--group", "team" });
+    try equal(0, h.mock.requests.items.len);
+    try h.expectRun(0, &.{ "--mode", "glab", "token", "list", "--user", "@me", "-Fjson" });
+    try h.expectOut("read:user");
+    try expect(std.mem.indexOf(u8, h.stdout(), "secret") == null);
+    try expect(std.mem.indexOf(u8, h.stdout(), "sensitive") == null);
+    const revoke = [_][]const u8{ "--mode", "glab", "token", "revoke", "old", "--user", "@me" };
+    h.ctx.stdin_data = "";
+    try h.expectRun(1, &revoke);
+    try equal(0, h.mock.count(.DELETE, path ++ "/12"));
+    h.ctx.stdin_data = "password\n";
+    try h.expectRun(0, &revoke);
+    try equal(1, h.mock.count(.DELETE, path ++ "/12"));
+    try std.testing.expectEqualStrings("Basic bWU6cGFzc3dvcmQ=", h.mock.requests.items[h.mock.requests.items.len - 1].authorization.?);
+}
+test "glab Docker setup keeps unrelated credentials and rejects host aliases" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try h.env.put("DOCKER_CONFIG", try h.path("docker"));
+    try h.tmp.dir.createDirPath(std.testing.io, "docker");
+    try h.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "docker/config.json", .data = "{\"credHelpers\":{\"another\":\"pass\"},\"auths\":{\"registry\":{}}}" });
+    for (0..2) |_| try h.expectRun(0, &.{ "--mode", "glab", "auth", "configure-docker" });
+    const docker = try h.tmp.dir.readFileAlloc(std.testing.io, "docker/config.json", h.ctx.alloc, .limited(4096));
+    try expect(std.mem.indexOf(u8, docker, "another") != null and std.mem.indexOf(u8, docker, "registry") != null);
+    try expect(std.mem.indexOf(u8, docker, "\"smith\"") != null and std.mem.indexOf(u8, docker, "t0ken") == null);
+    const helper = [_][]const u8{ "--mode", "glab", "auth", "docker-helper", "get" };
+    for ([_][]const u8{ "127.0.0.1", "127.0.0.1:99", "other.invalid", "http://127.0.0.1/anything" }) |host| {
+        h.ctx.stdin_data = host;
+        try h.expectRun(1, &helper);
+        try equal(0, h.stdout().len);
+    }
+    h.ctx.stdin_data = try h.base();
+    try h.expectRun(0, &helper);
+    try h.expectOut("\"Username\":\"me\"");
+    try h.expectOut("\"Secret\":\"t0ken\"");
+    try equal(0, h.mock.requests.items.len);
+}
+test "glab prune protects checked out branches, exclusions, stack bases and protection patterns" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = root, .body = "{\"default_branch\":\"main\"}" },
+        .{ .path = root ++ "/branch_protections", .body = "[{\"branch_name\":\"release-*\"}]" },
+    }, .{});
+    defer h.deinit();
+    try h.clone("work", "o", "r");
+    for ([_][]const u8{ "gone", "base", "current", "release-1", "keep" }) |name| try h.git(&.{ "-C", "work", "branch", name });
+    try h.git(&.{ "-C", "work", "switch", "base" });
+    try h.expectRun(0, &.{ "stack", "create", "features" });
+    try h.git(&.{ "-C", "work", "switch", "current" });
+    const cmd = [_][]const u8{ "--mode", "glab", "repo", "prune", "--merged", "-e", "ke*" };
+    try h.expectRun(0, &(cmd ++ [_][]const u8{ "--dry-run", "-y" }));
+    try std.testing.expectEqualStrings("gone\n", h.stdout());
+    try h.git(&.{ "-C", "work", "show-ref", "--verify", "refs/heads/gone" });
+    try h.expectRun(0, &(cmd ++ [_][]const u8{"-y"}));
+    const remaining = try @import("../git.zig").capture(&h.ctx, &.{ "branch", "--format=%(refname:short)", "--sort=refname" });
+    try std.testing.expectEqualStrings("base\ncurrent\nkeep\nmain\nrelease-1", remaining.?);
+}
+test "glab changelog uses a bounded revision range and Git trailers" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try h.clone("work", "o", "r");
+    try h.git(&.{ "-C", "work", "commit", "--allow-empty", "-m", "old\n\nChangelog: added" });
+    try h.git(&.{ "-C", "work", "tag", "v1.0.0" });
+    try h.git(&.{ "-C", "work", "commit", "--allow-empty", "-m", "new entry\n\nChangelog: fixed" });
+    try h.git(&.{ "-C", "work", "commit", "--allow-empty", "-m", "ignored" });
+    try h.expectRun(0, &.{ "--mode", "glab", "changelog", "generate", "--version", "1.1.0", "--from", "v1.0.0" });
+    try h.expectOut("## 1.1.0 (2026-09-29)");
+    try h.expectOut("### Fixed");
+    try h.expectOut("new entry");
+    try expect(std.mem.indexOf(u8, h.stdout(), "old") == null and std.mem.indexOf(u8, h.stdout(), "ignored") == null);
+    try equal(0, h.mock.requests.items.len);
+}
