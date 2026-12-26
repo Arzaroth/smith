@@ -21,6 +21,7 @@ pub const answers = [_]Tool.Answer{
     .{ .path = "auth login", .takes = &.{ "hostname", "api-protocol", "ssh-hostname", "git-protocol", "stdin", "token", "web", "insecure-storage" }, .run = auth },
     .{ .path = "auth logout", .takes = &.{"hostname"}, .run = auth },
     .{ .path = "auth status", .takes = &.{ "hostname", "all", "show-token", "output", "jq" }, .run = auth },
+    .{ .path = "config edit", .run = preference },
     .{ .path = "config get", .takes = &.{ "global", "host" }, .run = preference },
     .{ .path = "config set", .takes = &.{ "global", "host" }, .run = preference },
     .{ .path = "config path", .takes = &.{"dir"}, .run = preference },
@@ -32,7 +33,6 @@ pub const refusals = [_]Tool.Refusal{
     .{ .path = "auth configure-docker", .why = "smith does not configure GitLab registry credentials" },
     .{ .path = "auth docker-helper", .why = "smith does not serve credentials to Docker" },
     .{ .path = "auth dpop-gen", .why = "Forgejo does not use GitLab DPoP credentials" },
-    .{ .path = "config edit", .why = "use smith config set to edit smith's preferences" },
 };
 
 fn request(ctx: *Ctx, inv: *const Invocation) !u8 {
@@ -120,6 +120,10 @@ fn auth(ctx: *Ctx, inv: *const Invocation) !u8 {
 }
 
 fn preference(ctx: *Ctx, inv: *const Invocation) !u8 {
+    if (eql(inv.path(), "config edit")) {
+        try settings.edit(ctx);
+        return 0;
+    }
     if (eql(inv.path(), "config path")) {
         const dir = try config.dir(ctx);
         try ctx.out.print("{s}\n", .{if (inv.on("dir")) dir else try std.fs.path.join(ctx.alloc, &.{ dir, "config.zon" })});

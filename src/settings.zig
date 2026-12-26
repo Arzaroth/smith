@@ -351,3 +351,32 @@ test parseAliasFile {
     try testing.expectError(error.InvalidAliasFile, parseAliasFile(a, "co: 'pr checkout\n"));
     try testing.expectError(error.InvalidAliasFile, parseAliasFile(a, "co: \"pr \\q\"\n"));
 }
+
+pub fn edit(ctx: *Ctx) !void {
+    const p = try path(ctx);
+    const cwd = Io.Dir.cwd();
+    const limit = 1024 * 1024;
+    const before = cwd.readFileAlloc(ctx.io, p, ctx.alloc, .limited(limit)) catch |e| switch (e) {
+        error.FileNotFound => null,
+        else => return ctx.fail("cannot read {s}: {t}", .{ p, e }),
+    };
+    const edited = try ctx.editText("config.zon", before orelse ".{}\n");
+    if (edited.len == 0 or std.mem.eql(u8, edited, before orelse ".{}\n")) return;
+    if (edited.len > limit) return ctx.fail("config.zon exceeds 1 MiB", .{});
+    var diag: std.zon.parse.Diagnostics = undefined;
+    _ = std.zon.parse.fromSlice(Settings, .{
+        .gpa = ctx.alloc,
+        .arena = ctx.alloc,
+        .source = try ctx.alloc.dupeSentinel(u8, edited, 0),
+        .diagnostics = &diag,
+    }) catch |e| switch (e) {
+        error.OutOfMemory => return e,
+        error.ParseZon => return ctx.fail("invalid preferences, no changes saved: {f}", .{diag.fmt(p)}),
+    };
+    const current = cwd.readFileAlloc(ctx.io, p, ctx.alloc, .limited(limit)) catch |e| switch (e) {
+        error.FileNotFound => null,
+        else => return ctx.fail("cannot read {s}: {t}", .{ p, e }),
+    };
+    if ((before == null) != (current == null) or !std.mem.eql(u8, before orelse "", current orelse "")) return ctx.fail("preferences changed during editing; no changes saved", .{});
+    try write(ctx, edited);
+}
