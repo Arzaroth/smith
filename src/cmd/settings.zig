@@ -163,7 +163,7 @@ fn aliasSet(ctx: *Ctx, args: *const cli.Args) !u8 {
         expansion = try std.fmt.allocPrint(ctx.alloc, "!{s}", .{expansion});
     try checkAlias(ctx, name, expansion);
     var s = try settings.load(ctx);
-    const replaced = try putAlias(ctx, &s, name, expansion, args.has("clobber"));
+    const replaced = try putAlias(ctx, &s.aliases, name, expansion, args.has("clobber"));
     try settings.save(ctx, s);
     try ctx.err.print("✓ {s} alias {s} for {s}\n", .{ if (replaced) "Changed" else "Added", name, expansion });
     return 0;
@@ -186,10 +186,10 @@ fn checkAlias(ctx: *Ctx, name: []const u8, expansion: []const u8) !void {
 }
 
 /// Adds or, with `clobber`, replaces an alias; true when it replaced one.
-fn putAlias(ctx: *Ctx, s: *settings.Settings, name: []const u8, expansion: []const u8, clobber: bool) !bool {
+pub fn putAlias(ctx: *Ctx, entries: *[]const settings.Alias, name: []const u8, expansion: []const u8, clobber: bool) !bool {
     var aliases: std.ArrayList(settings.Alias) = .empty;
     var replaced = false;
-    for (s.aliases) |a| {
+    for (entries.*) |a| {
         if (std.mem.eql(u8, a.name, name)) {
             if (!clobber) return ctx.fail("alias {s} already exists; pass --clobber to replace it", .{name});
             try aliases.append(ctx.alloc, .{ .name = name, .expansion = expansion });
@@ -197,7 +197,7 @@ fn putAlias(ctx: *Ctx, s: *settings.Settings, name: []const u8, expansion: []con
         } else try aliases.append(ctx.alloc, a);
     }
     if (!replaced) try aliases.append(ctx.alloc, .{ .name = name, .expansion = expansion });
-    s.aliases = aliases.items;
+    entries.* = aliases.items;
     return replaced;
 }
 
@@ -221,7 +221,7 @@ fn aliasImport(ctx: *Ctx, args: *const cli.Args) !u8 {
             try ctx.err.print("! alias {s} already exists; skipped (--clobber replaces it)\n", .{a.name});
             continue;
         }
-        outcome.* = try putAlias(ctx, &s, a.name, a.expansion, true);
+        outcome.* = try putAlias(ctx, &s.aliases, a.name, a.expansion, true);
     }
     try settings.save(ctx, s);
     for (entries, changed) |a, outcome| if (outcome) |replaced|
@@ -253,11 +253,15 @@ fn aliasDelete(ctx: *Ctx, args: *const cli.Args) !u8 {
         return 0;
     }
     const name = args.arg(0) orelse return ctx.fail("give an alias name, or --all", .{});
-    var aliases: std.ArrayList(settings.Alias) = .empty;
-    for (s.aliases) |a| if (!std.mem.eql(u8, a.name, name)) try aliases.append(ctx.alloc, a);
-    if (aliases.items.len == s.aliases.len) return ctx.fail("no alias named {s}", .{name});
-    s.aliases = aliases.items;
+    try removeAlias(ctx, &s.aliases, name);
     try settings.save(ctx, s);
     try ctx.err.print("✓ Deleted alias {s}\n", .{name});
     return 0;
+}
+
+pub fn removeAlias(ctx: *Ctx, entries: *[]const settings.Alias, name: []const u8) !void {
+    var aliases: std.ArrayList(settings.Alias) = .empty;
+    for (entries.*) |a| if (!std.mem.eql(u8, a.name, name)) try aliases.append(ctx.alloc, a);
+    if (aliases.items.len == entries.*.len) return ctx.fail("no alias named {s}", .{name});
+    entries.* = aliases.items;
 }
