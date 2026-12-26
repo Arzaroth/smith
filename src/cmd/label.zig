@@ -107,7 +107,7 @@ fn create(ctx: *Ctx, args: *const cli.Args) !u8 {
     return 0;
 }
 
-fn randomColor(ctx: *Ctx) []const u8 {
+pub fn randomColor(ctx: *Ctx) []const u8 {
     var b: [3]u8 = undefined;
     ctx.io.random(&b);
     return std.fmt.allocPrint(ctx.alloc, "{x}", .{&b}) catch "ededed";
