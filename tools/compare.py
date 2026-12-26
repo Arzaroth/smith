@@ -112,8 +112,8 @@ class Server:
     def seed(self):
         for method, path, body, *user in SEED:
             self.api(method, path, body, *user)
-            if path.endswith(("/issues", "/issues/4", "/pulls", "/reviews", "/comments", "/dependencies")):
-                time.sleep(1.05)  # a list sorted by the second it changed needs one apiece
+            if path.endswith(("/issues", "/issues/4", "/pulls", "/reviews", "/comments", "/dependencies", "/merge")):
+                time.sleep(2.1 if path.endswith("/issues") else 1.05)  # lists sort by the second of a change, and some changes land late
         for _ in range(40):
             if all(json.loads(self.api("GET", f"{P}/pulls/{n}")[1])["mergeable"] for n in (2, 5)):
                 return
@@ -151,6 +151,7 @@ class Server:
         for token in self.tokens.values():
             text = text.replace(token, "TOKEN").replace(token[-8:], "TOKEN")
         text = re.sub(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", "UUID", text)
+        text = re.sub(r"#issuecomment-\d+", "#issuecomment-ID", text)  # the server numbers some comments late
         text = re.sub(r"\b[0-9a-f]{40}\b|\b[0-9a-f]{64}\b", "SHA", text)
         text = re.sub(r"\b[0-9a-f]{40}|\b[0-9a-f]{64}", "SHA", text)
         return re.sub(r"\b20\d\d-\d\d-\d\d[T ]\d\d:\d\d(:\d\d(\.\d+)?)?( ?UTC|Z| ?[+-]\d\d:?\d\d)?", "TIME", text)
