@@ -73,7 +73,8 @@ fn prune(ctx: *Ctx, inv: *const Invocation) !u8 {
         }
         for (exclude) |pat| if (term.glob(pat, name)) continue :outer;
         for (rules) |rule| {
-            const pattern = shape.text(rule, "branch_name");
+            const current = shape.text(rule, "rule_name");
+            const pattern = if (current.len > 0) current else shape.text(rule, "branch_name");
             if (pattern.len == 0 or std.mem.indexOfAny(u8, pattern, "[{") != null) return ctx.fail("cannot verify branch protection rules", .{});
             if (term.glob(pattern, name)) continue :outer;
         }

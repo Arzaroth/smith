@@ -77,7 +77,7 @@ pub fn prepare(ctx: *Ctx, args: *const Args, s: *stack.Stack, file: File, state:
     if (completed != 0) {
         for (s.layers[0..completed]) |l| try ctx.out.print("Merged #{d}, keeping local branch {s}\n", .{ l.pull, l.branch });
         s.layers = s.layers[completed..];
-        if (s.layers.len == 0) s.root = root;
+        s.root = root;
     }
     try file.write(state.*);
     return root;
@@ -101,6 +101,7 @@ fn template(ctx: *Ctx, args: *const Args) !Str {
 pub fn push(ctx: *Ctx, args: *const Args, s: *stack.Stack, file: File, state: *stack.State) !void {
     const r = try repo.resolve(ctx, args);
     const target = try remote(ctx, r);
+    if (!same(s.repository, try r.webUrl(ctx.alloc, "", .{}))) return ctx.fail("repository changed during sync", .{});
     const create = !args.has("skip-mr-creation");
     const retarget = !args.has("skip-mr-retargeting");
     var client = try r.client(ctx);

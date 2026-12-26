@@ -115,6 +115,13 @@ fn help(ctx: *Ctx, w: *std.Io.Writer, inv: *const Tool.Invocation) !void {
         return w.writeAll("No commands in this group are available on Forgejo.\n");
     }
     try surface.writeHelp(w, tool.name, grammar, cmd);
+    if (std.mem.startsWith(u8, inv.path(), "stack ")) {
+        const key = inv.path()["stack ".len..];
+        for (@import("../cmd/stack.zig").command.subs) |sub| if (common.eql(sub.name, key)) {
+            try w.print("\n{s}\n", .{sub.summary});
+            if (sub.usage.len != 0) try w.print("Arguments  {s}\n", .{sub.usage});
+        };
+    }
 }
 
 pub fn commandTree(ctx: *Ctx) !cli.Command {
