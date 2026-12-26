@@ -159,6 +159,7 @@ test {
     _ = @import("tests/runner_test.zig");
     _ = @import("tests/webhook_test.zig");
     _ = @import("tests/wiki_test.zig");
+    _ = @import("tests/user_test.zig");
     _ = @import("tests/settings_test.zig");
     _ = @import("tests/keyring_test.zig");
     _ = @import("tests/core_test.zig");

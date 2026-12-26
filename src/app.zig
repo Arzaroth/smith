@@ -36,6 +36,7 @@ pub const root: cli.Command = .{
         @import("cmd/key.zig").ssh_command,
         @import("cmd/key.zig").gpg_command,
         @import("cmd/key.zig").org_command,
+        @import("cmd/user.zig").command,
         @import("cmd/settings.zig").alias_command,
         @import("cmd/settings.zig").config_command,
         @import("cmd/api.zig").command,
