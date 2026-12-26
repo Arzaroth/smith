@@ -64,11 +64,13 @@ pub fn run(ctx: *Ctx, inv: *const Invocation) !u8 {
     if (!watch) for ([_][]const u8{ "interval", "timeout" }) |name| if (inv.given(name)) return common.usage(ctx, "--{s} requires --watch", .{name});
     var chosen = try pulls.select(ctx, inv, inv.arg(0), true);
     const t = &chosen.place;
-    const pull = try pulls.view(ctx, t, chosen.number);
+    const pull: json.Value = if (watch) .null else try pulls.view(ctx, t, chosen.number);
     if (try common.web(ctx, inv, shape.text(pull, "html_url"))) return 0;
     var w: Watch = .{ .ctx = ctx, .t = t, .number = chosen.number };
-    if (inv.on("required")) w.required = try patterns(&w, shape.text(pull, "base.ref"));
-    const items = if (watch) try wait(&w, interval, timeout) else try checks(&w, pulls.headSha(pull));
+    var arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
+    defer arena.deinit();
+    if (!watch and inv.on("required")) w.required = try patterns(&w, shape.text(pull, "base.ref"));
+    const items = if (watch) try wait(&w, &arena, inv.on("required"), interval, timeout) else try checks(&w, pulls.headSha(pull));
     const tally: Tally = .of(items);
     if (p.out != null) {
         _ = try p.list(items, fields, &.{});
@@ -159,42 +161,48 @@ fn checks(w: *Watch, sha: []const u8) ![]const json.Value {
 
 /// Asks again until every check finished or one failed, on a head that did
 /// not move meanwhile.
-fn wait(w: *Watch, interval: i64, timeout: i64) ![]const json.Value {
-    const ctx = w.ctx;
-    var waited: i64 = 0;
-    var silent: i64 = 0;
-    var answered = false;
+fn wait(w: *Watch, arena: *std.heap.ArenaAllocator, required: bool, interval: i64, timeout: i64) ![]const json.Value {
+    var ctx = w.ctx.*;
+    ctx.alloc = arena.allocator();
+    var place = w.t.*;
+    place.client.ctx = &ctx;
+    var poll: Watch = .{ .ctx = &ctx, .t = &place, .number = w.number };
+    const start = std.Io.Clock.awake.now(ctx.io);
+    const limit = std.Io.Duration.fromSeconds(timeout).toNanoseconds();
+    var last: ?std.Io.Timestamp = null;
     var said: ?Tally = null;
-    while (true) {
-        if (once(w, &said, answered)) |found| {
-            if (found) |items| return items;
-            answered = true;
-            silent = 0;
-        } else |e| switch (e) {
-            error.Reported => {
-                if (!answered or silent >= patience) return e;
-                silent += interval;
-            },
-            else => return e,
-        }
-        if (waited + interval > timeout) {
-            const pending = if (said) |s| s.pending else 0;
-            if (pending == 0) return ctx.fail("timed out after {d}s waiting for checks to be reported", .{timeout});
-            return ctx.fail("timed out after {d}s waiting for {d} pending check{s}", .{ timeout, pending, if (pending == 1) "" else "s" });
+    while (start.durationTo(std.Io.Clock.awake.now(ctx.io)).toNanoseconds() < limit) {
+        _ = arena.reset(.free_all);
+        const quiet = if (last) |success| success.durationTo(std.Io.Clock.awake.now(ctx.io)).toSeconds() < patience else false;
+        if (once(&poll, &said, quiet, required)) |found| {
+            if (found) |items| {
+                if (start.durationTo(std.Io.Clock.awake.now(ctx.io)).toNanoseconds() >= limit) break;
+                return items;
+            }
+            last = std.Io.Clock.awake.now(ctx.io);
+        } else |e| {
+            if (e != error.Reported or !quiet) return e;
         }
         try ctx.err.flush();
-        ctx.io.sleep(.fromSeconds(interval), .awake) catch return error.Canceled;
-        waited += interval;
+        const remaining = limit - start.durationTo(std.Io.Clock.awake.now(ctx.io)).toNanoseconds();
+        if (remaining <= 0) break;
+        ctx.io.sleep(.fromNanoseconds(@min(remaining, std.Io.Duration.fromSeconds(interval).toNanoseconds())), .awake) catch return error.Canceled;
     }
+    const pending = if (said) |s| s.pending else 0;
+    if (pending == 0) return ctx.fail("timed out after {d}s waiting for checks to be reported", .{timeout});
+    return ctx.fail("timed out after {d}s waiting for {d} pending check{s}", .{ timeout, pending, if (pending == 1) "" else "s" });
 }
 
-fn once(w: *Watch, said: *?Tally, quiet: bool) !?[]const json.Value {
+fn once(w: *Watch, said: *?Tally, quiet: bool, required: bool) !?[]const json.Value {
     const ctx = w.ctx;
     const err = ctx.err;
     var discard: std.Io.Writer.Discarding = .init(&.{});
     if (quiet) ctx.err = &discard.writer;
     defer ctx.err = err;
-    const sha = pulls.headSha(try pulls.view(ctx, w.t, w.number));
+    const pull = try pulls.view(ctx, w.t, w.number);
+    const sha = pulls.headSha(pull);
+    const base = shape.text(pull, "base.ref");
+    if (required) w.required = try patterns(w, base);
     const items = try checks(w, sha);
     const tally: Tally = .of(items);
     if (said.* == null or !std.meta.eql(said.*.?, tally)) {
@@ -204,7 +212,9 @@ fn once(w: *Watch, said: *?Tally, quiet: bool) !?[]const json.Value {
         said.* = tally;
     }
     if (tally.failing == 0 and (tally.pending > 0 or items.len == 0)) return null;
-    return if (eql(u8, pulls.headSha(try pulls.view(ctx, w.t, w.number)), sha)) items else null;
+    const current = try pulls.view(ctx, w.t, w.number);
+    if (required and !eql(u8, shape.text(current, "base.ref"), base)) return null;
+    return if (eql(u8, pulls.headSha(current), sha)) items else null;
 }
 
 /// The patterns of a branch protection: `*`, `?`, `[a-z]`, `[!x]` and `{a,b}`.
