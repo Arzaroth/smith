@@ -169,6 +169,7 @@ fn wait(w: *Watch, arena: *std.heap.ArenaAllocator, required: bool, interval: i6
     var poll: Watch = .{ .ctx = &ctx, .t = &place, .number = w.number };
     const start = std.Io.Clock.awake.now(ctx.io);
     const limit = std.Io.Duration.fromSeconds(timeout).toNanoseconds();
+    const period = std.Io.Duration.fromSeconds(interval).toNanoseconds();
     var last: ?std.Io.Timestamp = null;
     var said: ?Tally = null;
     while (start.durationTo(std.Io.Clock.awake.now(ctx.io)).toNanoseconds() < limit) {
@@ -198,7 +199,8 @@ fn wait(w: *Watch, arena: *std.heap.ArenaAllocator, required: bool, interval: i6
         try ctx.err.flush();
         const remaining = limit - start.durationTo(std.Io.Clock.awake.now(ctx.io)).toNanoseconds();
         if (remaining <= 0) break;
-        ctx.io.sleep(.fromNanoseconds(@min(remaining, std.Io.Duration.fromSeconds(interval).toNanoseconds())), .awake) catch return error.Canceled;
+        ctx.io.sleep(.fromNanoseconds(@min(remaining, period)), .awake) catch return error.Canceled;
+        if (remaining <= period) break;
     }
     const pending = if (said) |s| s.pending else 0;
     if (pending == 0) return ctx.fail("timed out after {d}s waiting for checks to be reported", .{timeout});
