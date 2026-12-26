@@ -161,6 +161,7 @@ smith config get | set | unset | list
 smith api <endpoint> [-X METHOD] [-f key=value] [-F key=typed] [--paginate]
 smith browse [<n> | <path>[:<line>]] [--settings] [--actions]
 smith completion bash | zsh | fish
+smith shim install | uninstall | run <gt|fj>
 smith help [<command>] | reference | skill
 ```
 
@@ -262,6 +263,35 @@ that reads `SKILL.md` files) to use smith: install it once with
 mkdir -p ~/.claude/skills/smith
 smith help skill > ~/.claude/skills/smith/SKILL.md
 ```
+
+## Tools that expect gt or fj
+
+Some tools, T3 Code among them, only know Forgejo through `gt` (Gitea's CLI) or
+`fj` (forgejo-cli). To have them use smith's logins instead:
+
+```sh
+smith shim install gt
+```
+
+This links `gt` to smith, next to smith itself or in `~/.local/bin` (`--dir`
+picks another place). The tool must have that directory on its `PATH`; restart
+it afterwards. `smith shim run gt -- auth status` tries it without installing.
+
+Started under either name, smith reads that CLI's own arguments and uses its
+exit codes. It answers these commands so far:
+
+- `gt`: `version`, `auth status`, `auth token`, `config get`, `api`, and the
+  lists and views of issues, pull requests, releases, repositories and
+  milestones, plus `label list`, `org list`, `ssh-key list`, `gpg-key list`,
+  `notification list`, `search repo`, `secret list`, `variable list` and
+  `variable get`, with gt's exact `--json`
+- `fj`: `version`, `whoami`, `auth list`
+
+Anything else, down to a single flag, is refused with an error rather than
+ignored. smith never touches `gt`'s or `fj`'s own files. It refuses to install
+over another program of that name, and to install `fj` while `fj` still has
+logins of its own. `smith shim uninstall gt` removes only smith's link. Not
+available on Windows yet.
 
 ## Shell completion
 

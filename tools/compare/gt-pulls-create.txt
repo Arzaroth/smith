@@ -1,0 +1,51 @@
+# Creating pull requests from a clone: what is filled in, pushed and refused.
+$ git clone -q $SERVER/alice/proj.git clone
+gt pr create
+gt pr create --title '' --head feat
+gt pr create --fill --fill-first
+gt pr create --topic x
+gt pr create --agit --web
+gt pr create --web --draft
+gt pr create --head main
+gt pr create --head alice:main --base main
+gt pr create --head nosuch --title x
+gt pr create --head feat --title x
+gt pr create --head feat --title x -l nosuch
+gt pr create --head feat --title x -m nosuch
+gt pr create --head feat --title x -m -3
+gt pr create --head feat --title x -a nosuch
+gt pr create --head feat --title x -r @me
+gt pr create --head feat --title x -r alice
+gt pr create --head feat --title x -r acme/devs
+gt pr create --head feat --title x -l ''
+gt pr create --head feat --title x --attachment /nosuch
+gt pr create --head feat --title x --attachment /tmp
+gt pr create --head feat --title x --deadline soon
+cd clone
+gt pr create
+$ git switch -qc one-more_thing && echo 1 > one && git add one && git commit -qm 'Add one' -m 'With a body.'
+gt pr create
+$ git ls-remote -q --heads origin
+gt pr create --yes -l bug,kind/ui -m v1 -a @me -r bob --deadline 2027-02-03
+$ git status -sb; git config --get-regexp '^branch'
+gt pr create --yes
+gt pr view
+$ git switch -q main && git switch -qc two && echo 2 > two && git add two && git commit -qm 'Add two' && echo 3 > three && git add three && git commit -qm 'Add three' -m 'Third.'
+gt pr create --fill-first --draft --yes
+$ git switch -q main && git switch -qc three && echo 2 > two && git add two && git commit -qm 'Add two' && echo 3 > three && git add three && git commit -qm 'Add three' -m 'Third.'
+gt pr create --fill-verbose --yes --no-maintainer-edit
+$ git switch -q main && git switch -qc fix/the_big-one && echo 2 > two && git add two && git commit -qm 'Add two' && echo 3 > three && git add three && git commit -qm 'Add three' -m 'Third.'
+~gt pr create --yes --base nosuch
+gt pr new --yes -b 'given body' --base feat
+$ git switch -q main && git switch -qc bodies && echo 4 > four && git add four && git commit -qm 'Add four' -m 'Not used'
+gt pr create --title 'WIP: mine' --body-file - --draft --yes << from stdin\n
+$ git switch -q main && git switch -qc web && echo 5 > five && git add five && git commit -qm 'Add five'
+~gt pr create --web --yes
+$ git ls-remote -q --heads origin web | wc -l
+$ git switch -q main && git switch -qc topic && echo 6 > six && git add six && git commit -qm 'Add six' -m 'Über'
+~gt pr create --agit --topic main
+~gt pr create --agit
+$ git config --get-regexp '^branch.topic'
+gt pr view
+~gt pr create --agit
+~@bob gt pr list --json number,title,head,draft

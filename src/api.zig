@@ -11,6 +11,89 @@ const oauth = @import("oauth.zig");
 const template = @import("template.zig");
 const term = @import("term.zig");
 
+pub fn sensitive(name: []const u8) bool {
+    for ([_][]const u8{ "password", "passwd", "secret", "token", "credential", "private_key", "api_key", "api-key", "apikey", "authorization", "cookie", "signature" }) |word|
+        if (std.ascii.findIgnoreCase(name, word) != null) return true;
+    return false;
+}
+
+pub fn displayUrl(alloc: Allocator, raw: []const u8) ![]const u8 {
+    var url = std.mem.sliceTo(raw, '#');
+    const trimmed = std.mem.trimStart(u8, url, " \t");
+    const slash = std.mem.indexOfAny(u8, trimmed, "/?#") orelse trimmed.len;
+    if (std.mem.startsWith(u8, trimmed[slash..], "//") and (slash == 0 or trimmed[slash - 1] == ':')) {
+        const start = url.len - trimmed.len + slash + 2;
+        const rest = url[start..];
+        const authority = rest[0 .. std.mem.indexOfAny(u8, rest, "/?#") orelse rest.len];
+        if (std.mem.lastIndexOfScalar(u8, authority, '@')) |at| url = try std.mem.concat(alloc, u8, &.{ url[0..start], rest[at + 1 ..] });
+    }
+    const query = std.mem.indexOfScalar(u8, url, '?') orelse return url;
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(alloc, url[0..query]);
+    var parts = std.mem.splitScalar(u8, url[query + 1 ..], '&');
+    var separator: u8 = '?';
+    while (parts.next()) |part| {
+        try out.append(alloc, separator);
+        separator = '&';
+        const key = part[0 .. std.mem.indexOfScalar(u8, part, '=') orelse part.len];
+        const decoded = std.Uri.percentDecodeInPlace(try alloc.dupe(u8, key));
+        if (sensitive(decoded) or std.ascii.startsWithIgnoreCase(decoded, "sig") or std.ascii.eqlIgnoreCase(decoded, "key") or std.ascii.eqlIgnoreCase(decoded, "code") or
+            (std.ascii.eqlIgnoreCase(decoded, "state") and std.mem.indexOf(u8, url[0..query], "/login/oauth/") != null))
+        {
+            try out.appendSlice(alloc, key);
+            try out.appendSlice(alloc, "=REDACTED");
+        } else try out.appendSlice(alloc, part);
+    }
+    return out.items;
+}
+
+/// Withholds writes, for `--dry-run`: each is recorded and answered with a
+/// success, so that a command runs through to its last write.
+pub const DryRun = struct {
+    requests: std.ArrayList(Request) = .empty,
+    /// What was read, to answer an edit of the same resource with.
+    reads: std.StringHashMapUnmanaged([]const u8) = .empty,
+
+    pub const Request = struct { method: Client.Method, url: []const u8, body: ?json.Value };
+
+    fn withhold(d: *DryRun, alloc: Allocator, method: Client.Method, url: []const u8, body: ?[]const u8) !Client.Response {
+        const sent: ?json.Value = if (body) |b| json.parseFromSliceLeaky(json.Value, alloc, b, .{}) catch null else null;
+        try d.requests.append(alloc, .{ .method = method, .url = try displayUrl(alloc, url), .body = if (sent) |v| try mask(alloc, v, std.mem.indexOf(u8, url, "/actions/secrets/") != null) else null });
+        const path = url[0 .. std.mem.indexOfScalar(u8, url, '?') orelse url.len];
+        const last = path[(std.mem.lastIndexOfScalar(u8, path, '/') orelse 0)..];
+        const lists = (method == .PUT and std.mem.eql(u8, last, "/notifications")) or
+            ((method == .PUT or method == .POST) and std.mem.eql(u8, last, "/labels") and std.mem.indexOf(u8, path, "/issues/") != null);
+        const answer = if (method == .DELETE) "" else if (lists) "[]" else if (method == .POST) "{}" else d.reads.get(path) orelse "{}";
+        return .{ .status = if (method == .DELETE) 204 else if (method == .POST) 201 else 200, .body = answer, .head = "HTTP/1.1 200 OK\r\n\r\n" };
+    }
+
+    fn keep(d: *DryRun, alloc: Allocator, url: []const u8, body: []const u8) !void {
+        if (body.len > 0 and body[0] == '{') try d.reads.put(alloc, url, body);
+    }
+
+    /// `value` without the passwords, tokens and keys it carries.
+    fn mask(alloc: Allocator, value: json.Value, data_is_secret: bool) !json.Value {
+        switch (value) {
+            .object => |o| {
+                var out: json.ObjectMap = .empty;
+                for (o.keys(), o.values()) |k, v| {
+                    const secret = sensitive(k) or (data_is_secret and std.mem.eql(u8, k, "data")) or
+                        (std.ascii.eqlIgnoreCase(k, "url") and v == .string);
+                    const empty = v == .bool or v == .null or (v == .string and v.string.len == 0);
+                    try out.put(alloc, k, if (secret and !empty) .{ .string = "[REDACTED]" } else try mask(alloc, v, data_is_secret));
+                }
+                return .{ .object = out };
+            },
+            .array => |a| {
+                var out: json.Array = .init(alloc);
+                for (a.items) |v| try out.append(try mask(alloc, v, data_is_secret));
+                return .{ .array = out };
+            },
+            else => return value,
+        }
+    }
+};
+
 pub const Client = struct {
     ctx: *Ctx,
     host: Host,
@@ -26,6 +109,8 @@ pub const Client = struct {
     pub const Response = struct {
         status: u16,
         body: []const u8,
+        /// The status line and headers as received, blank line included.
+        head: []const u8,
 
         pub fn ok(r: Response) bool {
             return r.status >= 200 and r.status < 300;
@@ -60,7 +145,9 @@ pub const Client = struct {
         const ctx = c.ctx;
         const absolute = std.mem.startsWith(u8, path, "http://") or std.mem.startsWith(u8, path, "https://");
         const url = if (absolute) path else try std.fmt.allocPrint(ctx.alloc, "{s}{s}", .{ c.base, path });
-        var uri = std.Uri.parse(url) catch return ctx.fail("invalid URL: {s}", .{url});
+        if (ctx.debug) try ctx.err.print("> {t} {s}\n", .{ method, try displayUrl(ctx.alloc, url) });
+        if (ctx.dry_run) |rehearsal| if (method != .GET and method != .HEAD) return rehearsal.withhold(ctx.alloc, method, url, opts.body);
+        var uri = std.Uri.parse(url) catch return ctx.fail("invalid URL", .{});
 
         var headers: std.ArrayList(std.http.Header) = .empty;
         try headers.append(ctx.alloc, .{ .name = "accept", .value = opts.accept });
@@ -80,6 +167,13 @@ pub const Client = struct {
             const base = std.Uri.parse(c.base) catch unreachable;
             if (!sameHost(base, uri)) auth = .omit;
         }
+        if (auth == .override) for (auth.override) |ch| {
+            if (std.ascii.isControl(ch)) {
+                try ctx.err.writeAll("invalid authentication header\n");
+                return error.AuthRequired;
+            }
+        };
+        if (ctx.sudo) |user| if (auth != .omit) try headers.append(ctx.alloc, .{ .name = "sudo", .value = user });
         const has_body = opts.body != null or opts.upload != null;
 
         var redirects: u8 = 0;
@@ -100,11 +194,14 @@ pub const Client = struct {
             var response = req.receiveHead(&.{}) catch |e| return ctx.fail("no response from {s}: {t}", .{ c.host.name, e });
             const status = @backingInt(response.head.status);
             if (!has_body and (status == 301 or status == 302 or status == 303 or status == 307 or status == 308)) {
-                const location = response.head.location orelse return ctx.fail("HTTP {d} from {s} without a location", .{ status, url });
+                const location = response.head.location orelse return ctx.fail("HTTP {d} from {s} without a location", .{ status, try displayUrl(ctx.alloc, url) });
                 const next = try resolveRedirect(ctx.alloc, uri, location);
-                if (!sameHost(uri, next)) auth = .omit;
+                if (!sameHost(uri, next)) {
+                    auth = .omit;
+                    headers.items.len = 1;
+                }
                 redirects += 1;
-                if (redirects > 3) return ctx.fail("too many redirects from {s}", .{url});
+                if (redirects > 3) return ctx.fail("too many redirects from {s}", .{try displayUrl(ctx.alloc, url)});
                 uri = next;
                 continue;
             }
@@ -129,12 +226,14 @@ pub const Client = struct {
 
     fn readResponse(ctx: *Ctx, host_name: []const u8, response: *std.http.Client.Response, sink: ?*Io.Writer) !Response {
         const status = @backingInt(response.head.status);
+        // Reading the body reuses the buffer the head sits in.
+        const head = try ctx.alloc.dupe(u8, response.head.bytes);
         // No body follows these. Without a length, std would read the kept-alive
         // connection until the server drops it, here or when the request is
         // released (`Request.deinit` ignores the rule), so mark the body read.
         if (response.request.method == .HEAD or status == 204 or status == 304 or status < 200) {
             response.request.reader.state = .ready;
-            return .{ .status = status, .body = "" };
+            return .{ .status = status, .body = "", .head = head };
         }
         var body: Io.Writer.Allocating = .init(ctx.alloc);
         const out = if (sink != null and status >= 200 and status < 300) sink.? else &body.writer;
@@ -153,7 +252,7 @@ pub const Client = struct {
             },
             else => |x| return x,
         };
-        return .{ .status = status, .body = body.written() };
+        return .{ .status = status, .body = body.written(), .head = head };
     }
 
     fn send(ctx: *Ctx, req: *std.http.Client.Request, opts: RequestOptions) !void {
@@ -255,6 +354,7 @@ pub const Client = struct {
 
     pub fn getValue(c: *Client, path: []const u8) !json.Value {
         const r = try c.call(.GET, path, .{});
+        if (c.ctx.dry_run) |rehearsal| try rehearsal.keep(c.ctx.alloc, try std.fmt.allocPrint(c.ctx.alloc, "{s}{s}", .{ c.base, path }), r.body);
         return c.parseValue(r.body);
     }
 
@@ -305,8 +405,7 @@ pub const Client = struct {
         var page: u32 = 1;
         while (items.items.len < limit) : (page += 1) {
             if (page > max_filtered_pages and batch == std.math.maxInt(u32)) {
-                try ctx.err.print("! stopped after {d} pages with {d} matches; narrow the search\n", .{ max_filtered_pages, items.items.len });
-                break;
+                return ctx.fail("stopped after {d} pages with {d} matches; narrow the search", .{ max_filtered_pages, items.items.len });
             }
             const p = try std.fmt.allocPrint(ctx.alloc, "{s}{c}page={d}&limit={d}", .{ path, sep, page, page_size });
             const v = try c.getValue(p);
@@ -411,7 +510,7 @@ const Head = struct {
 fn jqFilter(ctx: *Ctx, text: []const u8, expr: []const u8) !void {
     try ctx.out.flush();
     var child = ctx.spawn(.{
-        .argv = &.{ ctx.getenv("SMITH_JQ") orelse "jq", "-r", expr },
+        .argv = &.{ ctx.getenv("SMITH_JQ") orelse "jq", if (@import("builtin").os.tag == .windows) "-br" else "-r", expr },
         .stdin = .pipe,
         .stdout = .pipe,
         .stderr = .pipe,

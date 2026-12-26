@@ -5,6 +5,7 @@ const term = @import("term.zig");
 const platform = @import("platform.zig");
 const Ctx = @import("Ctx.zig");
 const relro = @import("relro.zig");
+const Tool = @import("shim/Tool.zig");
 
 pub fn main(init: std.process.Init) !u8 {
     relro.protect();
@@ -39,6 +40,7 @@ pub fn main(init: std.process.Init) !u8 {
         .now = Io.Clock.real.now(io).toSeconds(),
         .http = &http,
     };
+    if (argv.len > 0) if (Tool.called(argv[0])) |tool| return tool.run(&ctx, argv[1..]);
     return app.run(&ctx, argv[1..]);
 }
 
@@ -74,12 +76,58 @@ test {
     refAll(@import("localtime.zig"));
     refAll(@import("platform.zig"));
     refAll(app);
+    refAll(Tool);
+    refAll(@import("shim/surface.zig"));
+    refAll(@import("shim/output.zig"));
+    refAll(@import("shim/shape.zig"));
+    refAll(@import("shim/gt.zig"));
+    refAll(@import("shim/gt_target.zig"));
+    refAll(@import("shim/gt_shapes.zig"));
+    refAll(@import("shim/gt_common.zig"));
+    refAll(@import("shim/gt_api.zig"));
+    refAll(@import("shim/gt_read.zig"));
+    refAll(@import("shim/gt_select.zig"));
+    refAll(@import("shim/fj_common.zig"));
+    refAll(@import("shim/gt_issue.zig"));
+    refAll(@import("shim/gt_discussion.zig"));
+    refAll(@import("shim/gt_label.zig"));
+    refAll(@import("shim/gt_metadata.zig"));
+    refAll(@import("shim/gt_milestone.zig"));
+    refAll(@import("shim/gt_pull.zig"));
+    refAll(@import("shim/gt_review.zig"));
+    refAll(@import("shim/gt_repo.zig"));
+    refAll(@import("shim/gt_branch.zig"));
+    refAll(@import("shim/gt_commit.zig"));
+    refAll(@import("shim/gt_tag.zig"));
+    refAll(@import("shim/gt_release.zig"));
+    refAll(@import("shim/gt_org.zig"));
+    refAll(@import("shim/gt_admin.zig"));
+    refAll(@import("shim/gt_user.zig"));
+    refAll(@import("shim/gt_time.zig"));
+    refAll(@import("shim/gt_package.zig"));
+    refAll(@import("shim/gt_run.zig"));
+    refAll(@import("shim/gt_runner.zig"));
+    refAll(@import("shim/gt_secret.zig"));
+    refAll(@import("shim/gt_webhook.zig"));
+    refAll(@import("shim/gt_wiki.zig"));
+    refAll(@import("shim/gt_local.zig"));
+    refAll(@import("shim/fj_issue.zig"));
+    refAll(@import("shim/fj_pull.zig"));
+    refAll(@import("shim/fj_repo.zig"));
+    refAll(@import("shim/fj_release.zig"));
+    refAll(@import("shim/fj_wiki.zig"));
+    refAll(@import("shim/fj_actions.zig"));
+    refAll(@import("shim/fj_local.zig"));
+    refAll(@import("shim/fj_org.zig"));
+    refAll(@import("shim/fj_user.zig"));
+    refAll(@import("shim/fj.zig"));
 }
 
 test {
     _ = @import("tests/smoke_test.zig");
     _ = @import("tests/auth_test.zig");
     _ = @import("tests/issue_test.zig");
+    _ = @import("tests/discussion_test.zig");
     _ = @import("tests/repo_test.zig");
     _ = @import("tests/pr_test.zig");
     _ = @import("tests/run_test.zig");
@@ -94,4 +142,41 @@ test {
     _ = @import("tests/settings_test.zig");
     _ = @import("tests/keyring_test.zig");
     _ = @import("tests/core_test.zig");
+    _ = @import("tests/shim_gt_test.zig");
+    _ = @import("tests/shim_gt_api_test.zig");
+    _ = @import("tests/shim_gt_read_test.zig");
+    _ = @import("tests/shim_gt_select_test.zig");
+    _ = @import("tests/shim_fj_test.zig");
+    _ = @import("tests/shim_gt_issue_test.zig");
+    _ = @import("tests/shim_gt_discussion_test.zig");
+    _ = @import("tests/shim_gt_label_test.zig");
+    _ = @import("tests/shim_gt_milestone_test.zig");
+    _ = @import("tests/shim_gt_pull_test.zig");
+    _ = @import("tests/shim_gt_review_test.zig");
+    _ = @import("tests/shim_gt_repo_test.zig");
+    _ = @import("tests/shim_gt_branch_test.zig");
+    _ = @import("tests/shim_gt_commit_test.zig");
+    _ = @import("tests/shim_gt_tag_test.zig");
+    _ = @import("tests/shim_gt_release_test.zig");
+    _ = @import("tests/shim_gt_org_test.zig");
+    _ = @import("tests/shim_gt_admin_test.zig");
+    _ = @import("tests/shim_gt_user_test.zig");
+    _ = @import("tests/shim_gt_time_test.zig");
+    _ = @import("tests/shim_gt_package_test.zig");
+    _ = @import("tests/shim_gt_run_test.zig");
+    _ = @import("tests/shim_gt_runner_test.zig");
+    _ = @import("tests/shim_gt_secret_test.zig");
+    _ = @import("tests/shim_gt_webhook_test.zig");
+    _ = @import("tests/shim_gt_wiki_test.zig");
+    _ = @import("tests/shim_gt_local_test.zig");
+    _ = @import("tests/shim_fj_issue_test.zig");
+    _ = @import("tests/shim_fj_pull_test.zig");
+    _ = @import("tests/shim_fj_repo_test.zig");
+    _ = @import("tests/shim_fj_release_test.zig");
+    _ = @import("tests/shim_fj_wiki_test.zig");
+    _ = @import("tests/shim_fj_actions_test.zig");
+    _ = @import("tests/shim_fj_local_test.zig");
+    _ = @import("tests/shim_fj_org_test.zig");
+    _ = @import("tests/shim_fj_user_test.zig");
+    _ = @import("tests/shim_test.zig");
 }

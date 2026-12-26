@@ -1,0 +1,173 @@
+command	class	smith	flags	note
+whoami	translate	auth status	--host:layer --remote:layer --cwd:layer	T3 Code contract
+version	improve		--host:layer --cwd:layer --verbose:new --check:new	T3 Code contract
+completion	improve-flags	completion	--bin-name:new --host:layer --cwd:layer	
+repo create	translate	repo create	--description:same --host:layer --cwd:layer --private:→private --remote:→remote --push:same --ssh:layer	
+repo fork	translate	repo fork	--host:layer --name:→fork-name --cwd:layer --remote:layer	
+repo migrate	improve		--host:layer --mirror:new --cwd:layer --private:new --include:new --lfs-endpoint:new --service:new --token:new --login:new	
+repo view	direct	repo view	--host:layer --remote:layer --cwd:layer	
+repo readme	improve		--host:layer --remote:layer --cwd:layer	
+repo clone	direct	repo clone	--host:layer --ssh:layer --cwd:layer --identity-file:layer	
+repo star	improve		--host:layer --remote:layer --cwd:layer	
+repo unstar	improve		--host:layer --remote:layer --cwd:layer	
+repo star-status	improve		--host:layer --remote:layer --cwd:layer --list:new	
+repo watch	improve		--host:layer --remote:layer --cwd:layer	
+repo unwatch	improve		--host:layer --remote:layer --cwd:layer	
+repo watch-status	improve		--host:layer --remote:layer --cwd:layer --list:new	
+repo delete	direct	repo delete	--host:layer --cwd:layer	
+repo browse	translate	browse	--host:layer --remote:layer --cwd:layer	
+repo edit	improve-flags	repo edit	--archived:→repo archive --host:layer --cwd:layer --default-branch:same --description:same --enable-prune:new --mirror-interval:new --name:new --private:→visibility --template:new --website:→homepage --avatar:new --unset-avatar:new	
+issue create	improve-flags	issue create	--body:same --host:layer --remote:layer --body-file:same --cwd:layer --template:new --no-template:new --milestone:same --repo:layer --web:same	
+issue comment	direct	issue comment	--body-file:same --host:layer --remote:layer --cwd:layer	
+issue assign	translate	issue edit	--host:layer --cwd:layer --remote:layer	
+issue unassign	translate	issue edit	--host:layer --cwd:layer --remote:layer	
+issue close	translate	issue close	--host:layer --cwd:layer --remote:layer --with-msg:→comment	
+issue search	improve-flags	issue list	--host:layer --cwd:layer --labels:→label --creator:→author --assignee:same --state:same --page:layer --repo:layer --remote:layer --all:new --milestones:→milestone	
+issue view	direct	issue view	--host:layer --cwd:layer --remote:layer	
+issue templates	improve		--host:layer --cwd:layer --repo:layer --remote:layer	
+issue browse	translate	browse	--host:layer --cwd:layer --remote:layer	
+pr search	improve-flags	pr list	--host:layer --labels:→label --creator:→author --cwd:layer --assignee:new --state:same --page:layer --repo:layer --all:new --milestones:new	
+pr create	improve-flags	pr create	--base:same --host:layer --cwd:layer --head:same --body:same --body-file:same --autofill:→fill --repo:layer --web:same --agit:new --milestone:same	-a is --agit and -r the repository; smith: assignee, reviewer
+pr view	direct	pr view	--host:layer --cwd:layer	
+pr status	translate	pr checks	--host:layer --cwd:layer --wait:→watch	fj 0.7.0 itself fails on Forgejo 17 when a check has an empty state
+pr checkout	translate	pr checkout	--branch-name:→branch --host:layer --cwd:layer --ssh:layer --identity-file:layer	
+pr comment	direct	pr comment	--body-file:same --host:layer --cwd:layer	
+pr assign	translate	pr edit	--host:layer --pr:→positional --cwd:layer	
+pr unassign	translate	pr edit	--host:layer --pr:→positional --cwd:layer	
+pr close	translate	pr close	--host:layer --with-msg:→comment --cwd:layer	
+pr merge	translate	pr merge	--host:layer --method:→merge/squash/rebase/rebase-merge/ff-only --cwd:layer --delete:→delete-branch --title:→subject --message:→body	-m is the message and -t the title; smith -m is --merge
+pr browse	translate	browse	--host:layer --cwd:layer	
+milestone search	improve-flags	milestone list	--host:layer --state:same --cwd:layer --repo:layer --remote:layer --title:new	
+milestone create	improve-flags	milestone create	--host:layer --cwd:layer --repo:layer --state:new --description:same --remote:layer	
+milestone view	direct	milestone view	--host:layer --cwd:layer --repo:layer --remote:layer	
+milestone edit	translate	milestone edit	--host:layer --cwd:layer --repo:layer --state:→milestone close/reopen --description:same --remote:layer --new-title:→title	
+milestone delete	direct	milestone delete	--host:layer --cwd:layer --repo:layer --remote:layer	
+wiki contents	improve		--host:layer --cwd:layer --remote:layer --repo:layer	
+wiki view	improve		--host:layer --cwd:layer --remote:layer --repo:layer	
+wiki clone	improve		--host:layer --path:new --cwd:layer --ssh:layer --remote:layer --repo:layer --identity-file:layer	
+wiki browse	translate	browse	--host:layer --cwd:layer --remote:layer --repo:layer	
+actions tasks	translate	run list	--host:layer --page:layer --cwd:layer --remote:layer --repo:layer	
+actions dispatch	translate	workflow run	--host:layer --cwd:layer --inputs:→raw-field --remote:layer --repo:layer	
+auth login	direct	auth login	--host:layer --cwd:layer	
+auth logout	direct	auth logout	--cwd:layer	
+auth add-token	translate	auth login	--host:layer --cwd:layer	
+auth use-ssh	translate	config set	--host:layer --cwd:layer	maps to the git_protocol setting
+auth list	translate	auth status	--host:layer --cwd:layer	T3 Code contract
+release create	translate	release create	--host:layer --remote:layer --create-tag:→positional tag --cwd:layer --repo:layer --tag:→positional tag --attach:→positional files --body:→notes --branch:→target --draft:same --prerelease:same	
+release edit	improve-flags	release edit	--host:layer --rename:→title --remote:layer --cwd:layer --repo:layer --tag:same --body:→notes --draft:→draft/publish --prerelease:new	NAME is the release title; -t here is the new tag
+release delete	translate	release delete	--host:layer --remote:layer --by-tag:→positional tag --cwd:layer --repo:layer	NAME is the release title (smith takes the tag); --by-tag selects by tag
+release list	improve-flags	release list	--host:layer --include-prerelease:new --remote:layer --cwd:layer --include-draft:new --repo:layer	
+release view	translate	release view	--host:layer --remote:layer --by-tag:→positional tag --cwd:layer --repo:layer	NAME is the release title (smith takes the tag); --by-tag selects by tag
+release browse	translate	browse	--host:layer --remote:layer --cwd:layer --repo:layer	
+tag create	improve		--body:new --host:layer --remote:layer --branch:new --cwd:layer --repo:layer	
+tag delete	improve		--host:layer --cwd:layer --remote:layer --repo:layer	
+tag list	improve		--host:layer --page:layer --cwd:layer --remote:layer --repo:layer	
+tag view	improve		--host:layer --cwd:layer --remote:layer --repo:layer	
+user search	improve		--host:layer --page:layer --cwd:layer	
+user view	improve		--host:layer --cwd:layer	
+user browse	improve		--host:layer --cwd:layer	
+user follow	improve		--host:layer --cwd:layer	
+user unfollow	improve		--host:layer --cwd:layer	
+user following	improve		--host:layer --cwd:layer	
+user followers	improve		--host:layer --cwd:layer	
+user block	improve		--host:layer --cwd:layer	
+user unblock	improve		--host:layer --cwd:layer	
+user repos	improve-flags	repo list	--host:layer --starred:new --cwd:layer --sort:new --page:layer	
+user orgs	translate	org list	--host:layer --cwd:layer	
+user activity	improve		--host:layer --cwd:layer	fj 0.7.0 itself crashes on some events
+org list	improve-flags	org list	--host:layer --page:layer --cwd:layer --only-member-of:new	
+org view	improve		--host:layer --cwd:layer	
+org create	improve		--full-name:new --host:layer --cwd:layer --description:new --email:new --location:new --website:new --visibility:new --admin-can-change-team-access:new	
+org edit	improve		--full-name:new --host:layer --cwd:layer --description:new --email:new --location:new --website:new --visibility:new --admin-can-change-team-access:new	
+org activity	improve		--host:layer --cwd:layer	
+org members	improve		--host:layer --page:layer --cwd:layer	
+org visibility	improve		--host:layer --set:new --cwd:layer	
+repo labels view	improve-flags	label list	--host:layer --cwd:layer --archived:new	
+repo labels create	improve-flags	label create	--host:layer --cwd:layer --description:same --exclusive:same --archived:new	
+repo labels delete	translate	label delete	--host:layer --cwd:layer	
+repo labels edit	improve-flags	label edit	--host:layer --cwd:layer --exclusive:new --archived:new --name:same --color:same --description:same	
+repo units issues	translate	repo edit	--enable:→enable-/disable-* --host:layer --cwd:layer	
+repo units prs	improve-flags	repo edit	--enable:→enable-/disable-* --host:layer --allow-fast-forward-only-merge:new --cwd:layer --allow-manual-merge:new --allow-merge-commits:new --allow-rebase:new --allow-rebase-explicit:new --allow-rebase-update:new --allow-squash-merge:new --autodetect-manual-merge:new --default-allow-maintainer-edit:new --default-delete-branch-after-merge:new --default-merge-style:new --default-update-style:new --ignore-whitespace-conflicts:new	
+repo units actions	translate	repo edit	--enable:→enable-/disable-* --host:layer --cwd:layer	
+repo units wiki	improve-flags	repo edit	--enable:→enable-/disable-* --host:layer --branch:new --cwd:layer --external-url:new --globally-editable:new	
+repo units packages	translate	repo edit	--enable:→enable-/disable-* --host:layer --cwd:layer	
+repo units projects	translate	repo edit	--enable:→enable-/disable-* --host:layer --cwd:layer	
+repo units releases	translate	repo edit	--enable:→enable-/disable-* --host:layer --cwd:layer	
+issue edit title	translate	issue edit	--host:layer --cwd:layer --remote:layer	
+issue edit body	translate	issue edit	--host:layer --cwd:layer --remote:layer	
+issue edit comment	improve		--host:layer --cwd:layer --remote:layer	IDX is the position in the thread, not the comment id
+issue edit labels	translate	issue edit	--host:layer --cwd:layer --add:→add-label --remote:layer --rm:→remove-label	
+issue edit milestone	improve-flags	issue edit	--host:layer --unset:new --cwd:layer --remote:layer	
+issue view body	translate	issue view	--host:layer --cwd:layer --remote:layer	
+issue view comment	translate	issue view	--host:layer --cwd:layer --remote:layer	IDX is the position in the thread, not the comment id
+issue view comments	translate	issue view	--host:layer --cwd:layer --remote:layer	
+issue view assignees	translate	issue view	--host:layer --cwd:layer --remote:layer	
+issue depend add	improve		--host:layer --cwd:layer --remote:layer	
+issue depend remove	improve		--host:layer --cwd:layer --remote:layer	
+issue depend list	improve		--host:layer --cwd:layer --remote:layer	
+issue block add	improve		--host:layer --cwd:layer --remote:layer	
+issue block remove	improve		--host:layer --cwd:layer --remote:layer	
+issue block list	improve		--host:layer --cwd:layer --remote:layer	
+pr view body	translate	pr view	--host:layer --cwd:layer	
+pr view comment	translate	pr view	--host:layer --cwd:layer	IDX is the position in the thread, not the comment id
+pr view comments	translate	pr view	--host:layer --cwd:layer	
+pr view labels	translate	pr view	--host:layer --cwd:layer	
+pr view assignees	translate	pr view	--host:layer --cwd:layer	
+pr view diff	improve-flags	pr diff	--host:layer --cwd:layer --patch:same --editor:new	
+pr view files	translate	pr diff	--host:layer --cwd:layer	
+pr view commits	improve		--host:layer --cwd:layer --oneline:new	
+pr depend add	improve		--host:layer --cwd:layer --pr:new	
+pr depend remove	improve		--host:layer --cwd:layer --pr:new	
+pr depend list	improve		--host:layer --cwd:layer --pr:new	
+pr block add	improve		--host:layer --cwd:layer --pr:new	
+pr block remove	improve		--host:layer --cwd:layer --pr:new	
+pr block list	improve		--host:layer --cwd:layer --pr:new	
+pr edit title	translate	pr edit	--host:layer --cwd:layer	
+pr edit body	translate	pr edit	--host:layer --cwd:layer	
+pr edit comment	improve		--host:layer --cwd:layer	IDX is the position in the thread, not the comment id
+pr edit labels	translate	pr edit	--host:layer --cwd:layer --add:→add-label --rm:→remove-label	
+pr edit milestone	improve-flags	pr edit	--host:layer --unset:new --cwd:layer	
+pr review list	improve		--host:layer --cwd:layer --comments:new --all:new	
+pr review request	improve		--host:layer --cwd:layer --team:new	
+actions variables list	improve-flags	variable list	--host:layer --cwd:layer --remote:layer --verbose:new --repo:layer	
+actions variables create	improve-flags	variable set	--host:layer --cwd:layer --force:new --remote:layer --repo:layer	fails when the variable exists unless --force; smith overwrites
+actions variables delete	translate	variable delete	--host:layer --cwd:layer --remote:layer --repo:layer	
+actions secrets list	translate	secret list	--host:layer --cwd:layer --remote:layer --repo:layer	
+actions secrets create	translate	secret set	--host:layer --cwd:layer --remote:layer --repo:layer	
+actions secrets delete	translate	secret delete	--host:layer --cwd:layer --remote:layer --repo:layer	
+release asset create	translate	release upload	--host:layer --remote:layer --cwd:layer --repo:layer	RELEASE is the release title, not the tag
+release asset delete	translate	release delete-asset	--host:layer --remote:layer --cwd:layer --repo:layer	RELEASE is the release title, not the tag
+release asset download	translate	release download	--host:layer --output:→dir --remote:layer --cwd:layer --repo:layer	RELEASE is the release title, not the tag
+user edit bio	improve		--host:layer --cwd:layer	
+user edit name	improve		--host:layer --cwd:layer --unset:new	
+user edit pronouns	improve		--host:layer --cwd:layer --unset:new	
+user edit location	improve		--host:layer --cwd:layer --unset:new	
+user edit activity	improve		--host:layer --visibility:new --cwd:layer	
+user edit email	improve		--host:layer --visibility:new --cwd:layer --add:new --rm:new	
+user edit website	improve		--host:layer --cwd:layer --unset:new	
+user key list	improve-flags	ssh-key list	--host:layer --cwd:layer --verbose:new	
+user key view	improve		--host:layer --cwd:layer	
+user key delete	translate	ssh-key delete	--host:layer --cwd:layer	
+user key upload	translate	ssh-key add	--host:layer --cwd:layer --title:→title --force:→yes --read-only:same	
+user gpg list	improve-flags	gpg-key list	--host:layer --cwd:layer --verbose:new	
+user gpg view	improve		--host:layer --cwd:layer	
+user gpg delete	translate	gpg-key delete	--host:layer --cwd:layer --force:→yes	
+user gpg upload	improve-flags	gpg-key add	--host:layer --cwd:layer --no-verify:new	
+user gpg verify	improve		--host:layer --cwd:layer	
+org team list	improve		--host:layer --cwd:layer	
+org team view	improve		--host:layer --list-permissions:new --cwd:layer	
+org team create	improve		--can-create-repos:new --host:layer --cwd:layer --include-all-repos:new --admin:new --description:new --read-permissions:new --write-permissions:new	
+org team edit	improve		--host:layer --new-name:new --can-create-repos:new --cwd:layer --include-all-repos:new --admin:new --description:new --read-permissions:new --write-permissions:new	
+org team delete	improve		--host:layer --cwd:layer	
+org label list	improve		--host:layer --cwd:layer	
+org label add	improve		--host:layer --cwd:layer --description:new --exclusive:new	
+org label edit	improve		--host:layer --cwd:layer --archived:new --new-name:new --color:new --description:new --exclusive:new	
+org label rm	improve		--host:layer --cwd:layer	
+org repo list	translate	repo list	--host:layer --page:layer --cwd:layer	
+org repo create	translate	repo create	--description:same --host:layer --cwd:layer --private:same --remote:→remote --push:same --ssh:layer	
+org team repo list	improve		--host:layer --page:layer --cwd:layer	
+org team repo add	improve		--host:layer --cwd:layer	
+org team repo rm	improve		--host:layer --cwd:layer	
+org team member list	improve		--host:layer --page:layer --cwd:layer	
+org team member add	improve		--host:layer --cwd:layer	
+org team member rm	improve		--host:layer --cwd:layer	

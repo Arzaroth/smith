@@ -1,0 +1,55 @@
+# Closing, reopening, drafts, diffs, checks and updating the head branch.
+gt pr close 2
+gt pr close 2 -c again
+gt pr reopen 2 --comment 'Back to it'
+gt pr reopen 2
+gt pr close 6
+gt pr reopen 6
+gt pr close 99
+gt pr close feat --dry-run --json number
+gt pr close nosuch
+gt pr close '#x'
+gt pr close ''
+GET /repos/alice/proj/issues/2/comments
+gt pr ready 5
+gt pr ready 5
+gt pr ready 5 --undo
+gt pr ready 5 --undo
+gt pr ready 6
+GET /repos/alice/proj/pulls/5
+gt pr diff 2
+gt pr diff feat --name-only
+gt pr diff alice:feat --name-status
+gt pr diff 2 --stat
+~gt pr diff 6 --patch
+gt pr diff 2 --path nosuch
+gt pr diff 2 --path '*.md' --name-only
+gt pr diff 2 --exclude '*'
+gt pr diff 2 --stat --name-only
+gt pr diff 2 --patch --stat
+gt pr diff 2 --path ''
+gt pr diff 2 --color sometimes
+gt pr diff 99
+~gt pr diff 2 --color always
+gt pr checks 2
+gt pr checks 2 --required
+gt pr checks 6
+gt pr checks 2 --interval 2s
+gt pr checks 2 --watch --timeout 0s
+gt pr checks 2 --watch --interval 10ms
+gt pr checks 2 --watch --web
+gt pr update-branch 2
+gt pr update-branch 2
+gt pr update-branch 6
+gt pr update-branch 5 --rebase
+GET /repos/alice/proj/branches/feat
+# The server moves refs/pull/2/head a moment after the branch.
+$ sleep 3
+gt pr delete 5
+~gt pr delete 5 --dry-run --yes
+gt pr delete 5 --yes
+GET /repos/alice/proj/pulls/5
+gt pr close 2 --delete-branch
+GET /repos/alice/proj/branches/feat
+gt pr close 2 --delete-branch
+@bob gt pr close 2

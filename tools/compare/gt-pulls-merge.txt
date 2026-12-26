@@ -1,0 +1,30 @@
+# Merging: what is refused, by which method, and what is left.
+gt pr merge 2 --squash --rebase
+gt pr merge 2 --squash --method merge
+gt pr merge 2 --method octopus --yes
+gt pr merge 2 --disable-auto --squash
+gt pr merge 2 --auto --admin
+gt pr merge 2 --match-head-commit xyz
+gt pr merge 2 --commit abcdef1
+gt pr merge 2 --method manually-merged
+gt pr merge 2 --method manually-merged --commit zzz
+gt pr merge 2 --rebase --subject x --yes
+gt pr merge 2 --body x --body-file y --yes
+gt pr merge 2 --squash
+gt pr merge 5 --yes
+gt pr merge 6 --yes
+gt pr merge 99 --yes
+gt pr merge 2 --match-head-commit abcdef1234 --yes
+gt pr merge 2 --disable-auto
+gt pr merge 2 --squash --yes --dry-run --json number
+gt pr merge 2 --auto --yes --dry-run --json number
+gt pr merge 5 --method manually-merged --commit abcdef1234 --yes
+gt pr ready 5
+gt pr merge 5 --yes
+gt pr merge 2 --squash --yes -t 'Squashed' -b 'All of it' --delete-branch
+GET /repos/alice/proj/branches
+GET /repos/alice/proj/commits?limit=1&stat=false&files=false
+gt pr merge 2 --yes
+gt pr merge feat --yes
+@bob gt pr review 5 --approve
+gt pr merge 5 --admin --yes

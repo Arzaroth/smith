@@ -15,6 +15,7 @@ io: Io,
 env: *const std.process.Environ.Map,
 out: *Writer,
 err: *Writer,
+prompt_err: ?*Writer = null,
 /// Standard input unless a test gives another file.
 stdin: ?Io.File = null,
 /// The writer behind `out` in a real process, for why a write failed.
@@ -32,6 +33,12 @@ stdin_data: ?[]const u8 = null,
 stdin_reader: ?*Io.File.Reader = null,
 /// `--jq` and `--template`, applied by `api.printJson`.
 jq: ?[]const u8 = null,
+/// Records writes instead of sending them.
+dry_run: ?*@import("api.zig").DryRun = null,
+/// Acts as this user, for a server administrator's token.
+sudo: ?[]const u8 = null,
+/// Prints every request to standard error.
+debug: bool = false,
 template: ?[]const u8 = null,
 /// Preferences from config.zon (`smith config`).
 editor: ?[]const u8 = null,
@@ -160,6 +167,21 @@ fn resolve(ctx: *const Ctx, argv: []const []const u8) ![]const []const u8 {
     return out;
 }
 
+/// Where to find smith later: the name `PATH` finds it under when that is
+/// this binary (a symlink a package manager keeps across upgrades), else the
+/// binary's own path.
+pub fn ownPath(ctx: *const Ctx) ![]const u8 {
+    const exe = std.process.executablePathAlloc(ctx.io, ctx.alloc) catch |e| return ctx.fail("cannot find smith's own path: {t}", .{e});
+    var dirs = std.mem.tokenizeScalar(u8, ctx.getenv("PATH") orelse "", std.fs.path.delimiter);
+    while (dirs.next()) |dir| {
+        if (!std.fs.path.isAbsolute(dir)) continue;
+        const candidate = try std.fs.path.join(ctx.alloc, &.{ dir, if (platform.windows) "smith.exe" else "smith" });
+        const real = Io.Dir.cwd().realPathFileAlloc(ctx.io, candidate, ctx.alloc) catch continue;
+        if (std.mem.eql(u8, real, exe)) return candidate;
+    }
+    return exe;
+}
+
 /// Whether the first word of a shell command names a program that exists.
 pub fn onPath(ctx: *const Ctx, command: []const u8) bool {
     const program = (platform.words(ctx.alloc, command) catch return false);
@@ -205,7 +227,12 @@ pub fn prompt(ctx: *Ctx, label: []const u8) ![]const u8 {
 
 /// Like `prompt`, but null when input ended (Ctrl-D) instead of an answer.
 pub fn promptOrEnd(ctx: *Ctx, label: []const u8) !?[]const u8 {
-    try ctx.err.print("? {s} ", .{label});
+    if (ctx.prompt_err) |live| {
+        try live.writeAll(ctx.err.buffered());
+        ctx.err.end = 0;
+        try live.print("? {s} ", .{label});
+        try live.flush();
+    } else try ctx.err.print("? {s} ", .{label});
     try ctx.err.flush();
     try ctx.out.flush();
     if (ctx.stdin_data) |data| {

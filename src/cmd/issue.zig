@@ -6,6 +6,7 @@ const repo = @import("../repo.zig");
 const term = @import("../term.zig");
 const types = @import("../types.zig");
 const common = @import("common.zig");
+const discussion = @import("discussion.zig").For(.issue);
 
 const number_usage = "<number>";
 
@@ -90,9 +91,19 @@ pub const command: cli.Command = .{
             .usage = number_usage,
             .min_args = 1,
             .max_args = 1,
-            .flags = &(common.edit_flags ++ [_]cli.Flag{ common.milestone_flag, cli.repo_flag }),
+            .flags = &(common.edit_flags ++ [_]cli.Flag{ common.milestone_flag, .{ .long = "remove-milestone", .help = "Take it out of its milestone" }, cli.repo_flag }),
             .run = edit,
         },
+        discussion.list_comments,
+        discussion.edit_comment,
+        discussion.delete_comment,
+        discussion.attachment,
+        discussion.dependency,
+        discussion.lock,
+        discussion.unlock,
+        discussion.pin,
+        discussion.unpin,
+        discussion.timeline,
     },
 };
 
@@ -244,10 +255,12 @@ fn commentCmd(ctx: *Ctx, args: *const cli.Args) !u8 {
 fn edit(ctx: *Ctx, args: *const cli.Args) !u8 {
     const r = try repo.resolve(ctx, args);
     const n = try common.number(ctx, args.arg(0).?);
+    const unset = args.has("remove-milestone");
+    if (unset and args.has("milestone")) return ctx.fail("--milestone and --remove-milestone cannot be used together", .{});
     var client = try r.client(ctx);
     const i = try api.decode(types.Issue, ctx, try client.getValue(try r.path(ctx.alloc, "/issues/{d}", .{n})));
     const Patch = struct { title: ?[]const u8 = null, body: ?[]const u8 = null, milestone: ?i64 = null };
-    const patch: Patch = .{ .title = args.get("title"), .body = try common.bodyFromFlags(ctx, args), .milestone = try common.milestoneId(ctx, &client, r, args.get("milestone")) };
+    const patch: Patch = .{ .title = args.get("title"), .body = try common.bodyFromFlags(ctx, args), .milestone = if (unset) 0 else try common.milestoneId(ctx, &client, r, args.get("milestone")) };
     if (patch.title != null or patch.body != null or patch.milestone != null)
         try client.sendNoContent(.PATCH, try r.path(ctx.alloc, "/issues/{d}", .{n}), patch);
     try common.editLabelsAndAssignees(ctx, &client, r, args, n, i.assignees);

@@ -1,0 +1,4 @@
+# fj, the commands that need no repository.
+fj version
+fj whoami
+fj auth list

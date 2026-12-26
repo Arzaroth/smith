@@ -38,54 +38,14 @@ fn run(ctx: *Ctx, args: *const cli.Args) !u8 {
 
     var client = try api.Client.init(ctx, try host(ctx, args));
 
-    var headers: std.ArrayList(std.http.Header) = .empty;
-    for (args.names, args.values) |n, v| {
-        if (!std.mem.eql(u8, n, "header")) continue;
-        const colon = std.mem.indexOfScalar(u8, v, ':') orelse return ctx.fail("invalid header \"{s}\"; expected key:value", .{v});
-        try headers.append(ctx.alloc, .{ .name = std.mem.trim(u8, v[0..colon], " "), .value = std.mem.trim(u8, v[colon + 1 ..], " ") });
-    }
-
-    var fields: std.json.ObjectMap = .empty;
-    var query: std.ArrayList(u8) = .empty;
-    for (args.names, args.values) |n, v| {
-        const typed = std.mem.eql(u8, n, "field");
-        if (!typed and !std.mem.eql(u8, n, "raw-field")) continue;
-        const eq = std.mem.indexOfScalar(u8, v, '=') orelse return ctx.fail("invalid field \"{s}\"; expected key=value", .{v});
-        const key = v[0..eq];
-        const value = v[eq + 1 ..];
-        try fields.put(ctx.alloc, key, if (typed) try typedValue(ctx, value) else .{ .string = value });
-        try query.print(ctx.alloc, "{s}{s}={s}", .{ if (query.items.len == 0) "" else "&", try api.escape(ctx.alloc, key), try api.escape(ctx.alloc, value) });
-    }
-
-    const input: ?[]const u8 = if (args.get("input")) |path|
-        if (std.mem.eql(u8, path, "-")) try ctx.readStdin() else std.Io.Dir.cwd().readFileAlloc(ctx.io, path, ctx.alloc, .limited(64 * 1024 * 1024)) catch |e|
-            return ctx.fail("cannot read {s}: {t}", .{ path, e })
-    else
-        null;
-
-    const method_name = args.get("method") orelse if (fields.count() > 0 or input != null) "POST" else "GET";
-    var upper_buf: [16]u8 = undefined;
-    if (method_name.len > upper_buf.len) return ctx.fail("unknown method {s}", .{method_name});
-    const method = std.meta.stringToEnum(std.http.Method, std.ascii.upperString(&upper_buf, method_name)) orelse
-        return ctx.fail("unknown method {s}", .{method_name});
-
-    var body: ?[]const u8 = input;
-    if (method == .GET or method == .HEAD or method == .DELETE) {
-        if (query.items.len > 0) {
-            const sep: u8 = if (std.mem.indexOfScalar(u8, endpoint, '?') != null) '&' else '?';
-            endpoint = try std.fmt.allocPrint(ctx.alloc, "{s}{c}{s}", .{ endpoint, sep, query.items });
-        }
-    } else if (body == null and fields.count() > 0) {
-        body = try std.json.Stringify.valueAlloc(ctx.alloc, std.json.Value{ .object = fields }, .{});
-    }
-
-    if (args.has("paginate") and method == .GET) {
-        const items = try client.listValues(endpoint, std.math.maxInt(u32), null);
+    const sent = try prepare(ctx, endpoint, args.names, args.values);
+    if (args.has("paginate") and sent.method == .GET) {
+        const items = try client.listValues(sent.endpoint, std.math.maxInt(u32), null);
         try api.printJson(ctx, items);
         return 0;
     }
 
-    const resp = try client.raw(method, endpoint, .{ .body = body, .extra_headers = headers.items });
+    const resp = try client.raw(sent.method, sent.endpoint, .{ .body = sent.body, .extra_headers = sent.headers });
     if (!resp.ok()) {
         ctx.jq = null;
         ctx.template = null;
@@ -96,6 +56,64 @@ fn run(ctx: *Ctx, args: *const cli.Args) !u8 {
         return 1;
     }
     return 0;
+}
+
+pub const Prepared = struct { method: std.http.Method, endpoint: []const u8, body: ?[]const u8, headers: []const std.http.Header };
+
+/// The request that `method`, `header`, `field`, `raw-field` and `input`
+/// flags describe: fields go in the query of a GET, else in a JSON body.
+pub fn prepare(ctx: *Ctx, endpoint: []const u8, names: []const []const u8, values: []const []const u8) !Prepared {
+    var target = endpoint;
+    var headers: std.ArrayList(std.http.Header) = .empty;
+    for (names, values) |n, v| {
+        if (!std.mem.eql(u8, n, "header")) continue;
+        const colon = std.mem.indexOfScalar(u8, v, ':') orelse return ctx.fail("invalid header \"{s}\"; expected key:value", .{v});
+        try headers.append(ctx.alloc, .{ .name = std.mem.trim(u8, v[0..colon], " "), .value = std.mem.trim(u8, v[colon + 1 ..], " ") });
+    }
+
+    var fields: std.json.ObjectMap = .empty;
+    var query: std.ArrayList(u8) = .empty;
+    for (names, values) |n, v| {
+        const typed = std.mem.eql(u8, n, "field");
+        if (!typed and !std.mem.eql(u8, n, "raw-field")) continue;
+        const eq = std.mem.indexOfScalar(u8, v, '=') orelse return ctx.fail("invalid field \"{s}\"; expected key=value", .{v});
+        const key = v[0..eq];
+        const value = v[eq + 1 ..];
+        try fields.put(ctx.alloc, key, if (typed) try typedValue(ctx, value) else .{ .string = value });
+        try query.print(ctx.alloc, "{s}{s}={s}", .{ if (query.items.len == 0) "" else "&", try api.escape(ctx.alloc, key), try api.escape(ctx.alloc, value) });
+    }
+
+    const input: ?[]const u8 = if (last(names, values, "input")) |path|
+        if (std.mem.eql(u8, path, "-")) try ctx.readStdin() else std.Io.Dir.cwd().readFileAlloc(ctx.io, path, ctx.alloc, .limited(64 * 1024 * 1024)) catch |e|
+            return ctx.fail("cannot read {s}: {t}", .{ path, e })
+    else
+        null;
+
+    const method_name = last(names, values, "method") orelse if (fields.count() > 0 or input != null) "POST" else "GET";
+    var upper_buf: [16]u8 = undefined;
+    if (method_name.len > upper_buf.len) return ctx.fail("unknown method {s}", .{method_name});
+    const method = std.meta.stringToEnum(std.http.Method, std.ascii.upperString(&upper_buf, method_name)) orelse
+        return ctx.fail("unknown method {s}", .{method_name});
+
+    var body: ?[]const u8 = input;
+    if (method == .GET or method == .HEAD or method == .DELETE) {
+        if (query.items.len > 0) {
+            const sep: u8 = if (std.mem.indexOfScalar(u8, target, '?') != null) '&' else '?';
+            target = try std.fmt.allocPrint(ctx.alloc, "{s}{c}{s}", .{ target, sep, query.items });
+        }
+    } else if (body == null and fields.count() > 0) {
+        body = try std.json.Stringify.valueAlloc(ctx.alloc, std.json.Value{ .object = fields }, .{});
+    }
+    return .{ .method = method, .endpoint = target, .body = body, .headers = headers.items };
+}
+
+fn last(names: []const []const u8, values: []const []const u8, name: []const u8) ?[]const u8 {
+    var i = names.len;
+    while (i > 0) {
+        i -= 1;
+        if (std.mem.eql(u8, names[i], name)) return values[i];
+    }
+    return null;
 }
 
 fn host(ctx: *Ctx, args: *const cli.Args) !config.Host {
@@ -131,7 +149,7 @@ fn typedValue(ctx: *Ctx, s: []const u8) !std.json.Value {
 
 /// JSON is pretty-printed on a terminal, or filtered by --jq and --template;
 /// anything else is written as sent.
-fn writeBody(ctx: *Ctx, body: []const u8) !void {
+pub fn writeBody(ctx: *Ctx, body: []const u8) !void {
     if (body.len == 0) return;
     if (ctx.jq != null or ctx.template != null) {
         const v = std.json.parseFromSliceLeaky(std.json.Value, ctx.alloc, body, .{}) catch

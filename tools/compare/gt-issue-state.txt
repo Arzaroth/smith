@@ -1,0 +1,16 @@
+# Closing and reopening, one and several, with a comment and rehearsed.
+gt issue close 1
+gt issue close 1
+gt issue close 1 3 99 -c 'Done in #2'
+gt issue reopen 1 3 --comment again
+gt issue reopen alice/proj#1
+gt issue reopen 6
+gt issue close 1 1
+gt issue close 1 https://example.com/a/b/issues/2
+gt issue close 3 --dry-run --json number
+~gt issue close 3 --dry-run -c 'x'
+gt issue close 3 --dry-run -c x --json number
+gt issue close nope
+@bob gt issue close 3 --json number,state --jq .state
+GET /repos/alice/proj/issues/1/comments
+GET /repos/alice/proj/issues/3/comments

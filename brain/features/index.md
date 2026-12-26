@@ -14,4 +14,5 @@ One doc per command group.
 | Labels, milestones | [planning.md](planning.md) |
 | Search, status, notifications, keys, organizations | [account.md](account.md) |
 | Preferences and aliases | [settings.md](settings.md) |
+| Standing in for gt and fj; the upstream check | [shim.md](shim.md) |
 | API, browse, completion, help (reference, agent skill), --jq, --template | [tools.md](tools.md) |

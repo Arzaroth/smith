@@ -1,0 +1,8 @@
+fj issue close alice/proj#1
+fj issue close alice/proj#3 -w 'all done'
+fj -H $SERVER issue close alice/proj#99
+fj issue close 1
+$ git clone -q $SERVER/alice/proj clone
+cd clone
+fj issue close 4
+GET /repos/alice/proj/issues/3/comments

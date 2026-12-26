@@ -1,0 +1,41 @@
+# Locking, pinning and the timeline. gt cannot lock on Forgejo, which wants
+# another name for the reason, so the API does.
+gt api -X PUT repos/alice/proj/issues/1/lock -f reason=Spam
+gt api -X PUT repos/alice/proj/issues/2/lock -f reason=Spam
+gt issue lock 1
+gt issue lock 1 1
+gt issue lock nope
+gt issue unlock 1 3
+gt issue unlock 1
+gt issue unlock 99
+gt pr lock 2
+gt pr unlock feat
+gt pr unlock 2
+gt pr lock 1
+gt pr lock 99
+~gt pr lock 2 --dry-run
+~gt issue lock 1 3 --dry-run
+gt issue pin 1
+gt issue pin 1
+gt issue pin 1 3
+gt issue unpin 1 3 99
+gt issue unpin 1
+gt issue pin 1 1
+gt pr pin 2
+gt pr pin 2
+gt pr unpin 2
+gt pr unpin 2
+gt pr pin done
+@bob gt issue pin 1
+GET /repos/alice/proj/issues/1
+GET /repos/alice/proj/issues/2
+gt issue timeline 1
+gt issue timeline 1 --limit 2
+gt issue timeline 1 --limit 2 --page 2
+gt issue timeline 3
+gt issue timeline 2
+gt issue timeline 99
+gt pr timeline 2
+gt pr timeline 6
+gt pr timeline 1
+gt pr timeline feat

@@ -35,6 +35,7 @@ pub const root: cli.Command = .{
         @import("cmd/api.zig").command,
         @import("cmd/browse.zig").command,
         @import("cmd/completion.zig").command,
+        @import("cmd/shim.zig").command,
         @import("cmd/help.zig").command,
     },
     .run = runRoot,
@@ -51,10 +52,16 @@ fn runRoot(ctx: *Ctx, args: *const cli.Args) !u8 {
 
 /// Runs one invocation (`argv` without the program name) and returns the exit code.
 pub fn run(ctx: *Ctx, argv: []const []const u8) u8 {
-    const code: u8 = dispatch(ctx, argv) catch |e| switch (e) {
+    return finish(ctx, dispatch(ctx, argv), 1, 4);
+}
+
+/// Reports what went wrong, ends paging, and turns the result into an exit code.
+pub fn finish(ctx: *Ctx, result: anyerror!u8, usage: u8, auth: u8) u8 {
+    const code: u8 = result catch |e| switch (e) {
         error.Reported => 1,
-        error.AuthRequired => 4,
-        error.Usage => 1,
+        error.AuthRequired => auth,
+        error.Usage => usage,
+        error.Canceled => 3,
         error.WriteFailed => blk: {
             if (ctx.paged != null) break :blk 0;
             const closed = if (ctx.stdout_file) |f| (if (f.err) |why| why == error.BrokenPipe else false) else false;
@@ -90,7 +97,11 @@ fn dispatch(ctx: *Ctx, argv_in: []const []const u8) !u8 {
             if (argv.len == 0) return ctx.fail("alias {s} expands to nothing", .{argv_in[0]});
         }
     }
-    const r = try cli.resolve(ctx.alloc, &root, argv);
+    return execute(ctx, &root, argv);
+}
+
+fn execute(ctx: *Ctx, tree: *const cli.Command, argv: []const []const u8) !u8 {
+    const r = try cli.resolve(ctx.alloc, tree, argv);
     const cmd = r.path[r.path.len - 1];
     const help_path = try helpPath(ctx, r.path);
 

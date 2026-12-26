@@ -1,0 +1,58 @@
+# Editing issues.
+gt issue edit 1 --title New --body text
+~gt issue edit 1 --title Quiet
+gt issue edit 1 --title Second --add-label kind/ui --remove-label bug --milestone v2 --deadline 2027-01-02 --ref main
+gt issue edit 1 --title ' '
+gt issue edit 1
+gt issue edit 1 --add-label ''
+gt issue edit 1 --add-label nope
+gt issue edit 1 --add-label bug --remove-label BUG
+gt issue edit 1 --set-labels bug --add-label kind/ui
+gt issue edit 1 --set-labels bug,kind/ui
+gt issue edit 1 --set-labels=
+gt issue edit 1 --remove-label bug
+gt issue edit 1 --add-label Bug
+gt issue edit 1 3 --add-label kind/ui --milestone 1
+gt issue edit 1 --remove-milestone
+gt issue edit 1 --milestone v2
+gt issue edit 1 --milestone 0
+gt issue edit 1 --milestone v2 --remove-milestone
+gt issue edit 1 --milestone ''
+gt issue edit 1 --milestone nope
+gt issue edit 1 --deadline ''
+gt issue edit 1 --deadline nope
+gt issue edit 1 --ref ''
+gt issue edit 1 --body ''
+gt issue edit 1 --body-file - << from stdin
+gt issue edit 1 3 --editor
+gt issue edit 1 --editor --body x
+gt issue edit 1 --set-assignees bob
+gt issue edit 1 --set-assignees alice,bob
+gt issue edit 1 --set-assignees=
+gt issue edit 1 --set-assignees nobody
+gt issue edit 1 --set-assignees @me
+gt issue edit 1 --add-assignee bob --remove-assignee BOB
+gt issue edit 1 --set-assignees bob --add-assignee alice
+gt issue edit 1 --add-project x
+gt issue edit 1 --remove-project ''
+gt issue edit 1 --add-blocked-by 4
+gt issue edit 1 --add-blocked-by 4
+gt issue edit 1 --remove-blocked-by 4 --add-blocking 4
+gt issue edit 1 --remove-blocking 4,3
+gt issue edit 1 --remove-blocking 4
+gt issue edit 1 --add-blocked-by 1
+gt issue edit 1 --add-blocked-by 4 --remove-blocked-by alice/proj#4
+gt issue edit 1 --add-blocked-by 4 --add-blocking 4
+gt issue edit 1 --add-blocked-by 999
+gt issue edit 999 --add-blocked-by 1
+gt issue edit 1 --add-blocked-by nope
+gt issue edit 1 999 3 --title Both
+gt issue edit 2 --title Pull
+gt issue edit 1 1 --title x
+gt issue edit 1 --title x --json number,title
+~gt issue edit 1 --title x --add-label bug --dry-run
+@bob gt issue edit 3 --title Mine --add-label bug
+GET /repos/alice/proj/issues/1
+GET /repos/alice/proj/issues/3
+gt issue timeline 1
+gt issue timeline 3

@@ -1,0 +1,112 @@
+# gt's lists and views.
+gt issue list
+gt issue list --state all
+gt issue list --state closed --limit 1
+gt issue list --limit 2 --page 2
+gt issue list --kind all
+gt issue list --author bob
+gt issue list --author @me
+gt issue list --assignee alice
+gt issue list --label bug
+gt issue list --label kind/ui --state all
+gt issue list --milestone v1
+gt issue list --search Bug
+gt issue list --no-assignee
+gt issue list --mention alice
+gt issue list --state nope
+gt issue list --limit 0
+gt issue list --limit 5000
+gt issue list --json number,title
+gt issue list --csv number,title,labels
+gt issue list --json nope
+gt issue list --assignee bob --no-assignee
+gt issue view 1
+gt issue view 3
+gt issue view 2
+gt issue view 999
+gt issue view nope
+gt pr list
+gt pr list --state all
+gt pr list --state merged
+gt pr list --state closed
+gt pr list --draft
+gt pr list --draft=false
+gt pr list --author bob
+gt pr list --head feat
+gt pr list --head alice:feat
+gt pr list --base main
+gt pr list --assignee bob
+gt pr list --label bug
+gt pr list --milestone v2 --state all
+gt pr list --milestone 2 --state all
+gt pr list --search two
+gt pr list --sort oldest
+gt pr list --sort nope
+gt pr view 2
+gt pr view 5
+gt pr view 6
+gt pr view feat
+gt pr view nope
+gt pr view 1
+gt release list
+gt release list --exclude-drafts
+gt release list --exclude-pre-releases
+gt release view v0.1
+gt release view
+gt release view nope
+gt repo list
+gt repo list alice
+gt repo list acme
+gt repo list bob
+gt repo list nobody
+gt repo list --archived
+gt repo list --no-archived
+gt repo list --type fork
+gt repo list --topic zig
+gt repo list --visibility private
+gt repo list --starred
+gt repo list --watched
+gt repo view
+gt repo view bob/proj
+gt repo view proj
+gt repo view alice/none
+gt label list
+gt label list --org acme
+gt label list --search look
+gt milestone list
+gt milestone list --state all
+gt milestone view 1
+gt milestone view v2
+gt milestone view nope
+gt org list
+gt org list --all
+gt org list --username bob
+gt ssh-key list
+gt gpg-key list
+gt notification list
+gt notification list --status read
+gt search repo proj
+gt search repo --owner bob
+gt search repo zig --topic
+gt search repo --sort updated --order desc
+gt secret list
+gt variable list
+gt variable list --account
+gt variable get LEVEL
+gt variable get NOPE
+gt issue view 1 --comments
+gt issue view 1 --jq .title
+gt pr list --json number,reviews,merged_by --state all --limit 2 --page 2
+gt release list --limit 1 --page 2
+gt repo list --limit 1
+gt milestone list --limit 1 --page 2
+gt label list --csv id,name,color
+gt issue list -R https://other.test/alice/proj
+gt issue list --host https://other.test
+gt repo view alice/proj -R bob/proj
+gt search repo proj --archived=false --private=false --type source
+gt notification list --this-repo --type issue
+~gt issue view 1
+gt issue list --since 1h
+gt issue list --until 2020-01-01
+gt issue list --since 2w --until 1h

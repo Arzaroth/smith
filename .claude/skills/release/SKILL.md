@@ -14,6 +14,9 @@ before it.
 - Working tree clean, on `master`, up to date with origin.
 - Find the previous version: `git describe --tags --abbrev=0` (tags are `vX.Y.Z`;
   the first release has none, diff against the root commit).
+- `mise run upstream` lists what newer gh, gt and fj releases add. It does not
+  block a release: put what smith should follow in ROADMAP.md, and record the
+  new surface with `mise run upstream-pin <tool>` in the branch that follows it.
 - Pick the next semver. While smith is 0.x: minor for new commands or flags,
   patch for fix-only.
 

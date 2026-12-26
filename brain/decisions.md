@@ -168,7 +168,7 @@ half-written.
 coming back short in busy repositories. They now read whole pages until `-L`
 items pass or the list ends, which can mean many requests for a rare match;
 a correct answer was preferred over a small bound. The max review added
-a ceiling of 100 pages (with a warning) so a hostile or enormous server
+a ceiling of 100 pages (failing on incomplete results) so a hostile or enormous server
 cannot keep smith paging forever.
 
 ## Opt-in paging (2026-09-29)
@@ -296,3 +296,17 @@ packaged on Windows; arm64 Windows runs it under emulation, since Zig
 needs no elevation, and unsigned: Authenticode needs a paid certificate,
 and `SHA256SUMS.asc` already covers it.
 
+## Standing in for gt and fj, from their recorded grammar (2026-12-26)
+
+Each CLI's commands, flags, arity and JSON field names are recorded from a
+release's `--help` (`tools/surface.py`), and the parser runs on that record.
+A handwritten tree would drift, and a flag it forgot would be a wrong action
+instead of an error. Text is never recorded, so no licence question arises.
+A command or flag smith does not handle is refused, never ignored.
+
+- smith never writes tokens to fj's `keys.json`, not even as an option: they
+  would leave the keyring for a plain file and go stale on refresh.
+- What gt or fj can do and smith cannot becomes a public smith command, not
+  code only the shim reaches.
+- gt's text is documented as unstable, so its JSON and exit codes are matched.
+  fj has no JSON, so its piped English text is.

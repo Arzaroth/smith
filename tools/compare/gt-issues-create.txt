@@ -1,0 +1,66 @@
+# Creating and deleting issues.
+gt issue create --title One --body hello
+~gt issue create --title Plain
+gt issue create -t Full -b text -l bug -l kind/ui -a alice,bob -m v2 --deadline 2027-03-04 --ref main
+gt issue create -t Milestone -m 1
+gt issue create -t None -m 0
+gt issue create -t Me -a @me
+gt issue create -t Case -l BUG
+gt issue create -t Scoped -l repo:bug
+gt issue create -t Missing -l nope
+gt issue create -t Missing -m nope
+gt issue create -t Missing -a nobody
+gt issue create -t Scoped -l org:bug
+gt issue create -t Late --deadline nope
+gt issue create -t Late --deadline ''
+gt issue create --body x
+gt issue create -t ' '
+gt issue create -t x -l ''
+gt issue create -t x -l ,
+gt issue create -t x -m ''
+gt issue create -t x --body a --editor
+gt issue create -t x --body a --body-file b
+gt issue create -t x --body-file -  << from stdin
+gt issue create --body-file -  << from stdin
+gt issue create -t x --body-file missing
+gt issue create -t x --project nope
+gt issue create -t x --project ''
+gt issue create -t x -T nope
+gt issue create -t x -T ''
+gt issue create extra
+gt issue create -t x --web --label bug
+gt issue create -t Blocked --blocked-by 1 --blocking 3
+gt issue create -t Blocked --blocked-by '#1',alice/proj#3
+gt issue create -t Blocked --blocked-by $SERVER/alice/proj/issues/1
+gt issue create -t Blocked --blocked-by 1 --blocking 1
+gt issue create -t Blocked --blocked-by 999
+gt issue create -t Blocked --blocked-by nope
+gt issue create -t Blocked --blocked-by https://elsewhere.example/a/b/issues/1
+GET /repos/alice/proj/issues/14/dependencies
+GET /repos/alice/proj/issues/14/blocks
+$ printf 'attached' > note.txt
+gt issue create -t Attached --attachment note.txt
+gt issue create -t Attached --attachment missing
+@bob gt issue create -R acme/tools -t Org -l org
+gt issue create -R acme/tools -t Org -l org:org
+gt issue create -R nobody/nothing -t x
+~gt issue create -t x --dry-run
+~gt issue create -t x --body b --deadline 2027-01-01 -a bob -l bug -m v1 --dry-run
+$ printf -- '---\nname: Crash\nabout: It broke\ntitle: "[Bug] "\nlabels: [bug, missing]\nref: main\n---\nSteps:\n' | base64 -w0 > t.b64
+gt api -X POST repos/alice/proj/contents/.forgejo/issue_template/crash.md -F content=@t.b64 -f message=template --silent
+gt issue create -t From -T crash
+gt issue create -t From -T CRASH --body mine -l kind/ui --ref ''
+gt issue create -T crash
+gt issue create -t From -T other
+GET /repos/alice/proj/issues?state=all&limit=50
+~gt issue delete 1
+~gt issue delete 1 --yes
+~gt issue delete 2 --yes
+~gt issue delete 1 --yes
+~gt issue delete 3 3 --yes
+~gt issue delete 3 4 999 --yes
+~gt issue delete 3 4
+~gt issue delete 3 4 --yes
+~@bob gt issue delete 8 --yes
+~gt issue delete 8 --yes --dry-run
+GET /repos/alice/proj/issues?state=all&limit=50
