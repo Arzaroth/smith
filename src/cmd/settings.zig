@@ -223,7 +223,7 @@ fn aliasImport(ctx: *Ctx, args: *const cli.Args) !u8 {
     const changed = try ctx.alloc.alloc(?bool, entries.len);
     for (entries, changed) |a, *outcome| {
         outcome.* = null;
-        if (!args.has("clobber") and s.alias(.gh, a.name) != null) {
+        if (!args.has("clobber") and s.alias(a.name) != null) {
             try ctx.err.print("! alias {s} already exists; skipped (--clobber replaces it)\n", .{a.name});
             continue;
         }

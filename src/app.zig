@@ -115,7 +115,7 @@ fn dispatch(ctx: *Ctx, argv_in: []const []const u8) !u8 {
     const input = try selectMode(ctx, argv_in, prefs.mode orelse .gh);
     var argv = input;
     if (argv.len > 0 and argv[0].len > 0 and argv[0][0] != '-' and !isCommand(ctx.mode, argv[0])) {
-        if (prefs.alias(ctx.mode, argv[0])) |a| {
+        if (prefs.aliasFor(ctx.mode, argv[0])) |a| {
             if (std.mem.startsWith(u8, a.expansion, "!")) return shellAlias(ctx, a.expansion[1..], argv[1..]);
             argv = settings.expand(ctx.alloc, a.expansion, argv[1..]) catch |e| switch (e) {
                 error.NotEnoughArguments => return ctx.fail("not enough arguments for alias {s}: {s}", .{ argv[0], a.expansion }),

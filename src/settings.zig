@@ -28,7 +28,11 @@ pub const Settings = struct {
     prompt: ?Prompt = null,
     aliases: []const Alias = &.{},
 
-    pub fn alias(s: Settings, mode: Mode, name: []const u8) ?Alias {
+    pub fn alias(s: Settings, name: []const u8) ?Alias {
+        return s.aliasFor(.gh, name);
+    }
+
+    pub fn aliasFor(s: Settings, mode: Mode, name: []const u8) ?Alias {
         for (if (mode == .glab) s.glab_aliases else s.aliases) |a| if (std.mem.eql(u8, a.name, name)) return a;
         return null;
     }
