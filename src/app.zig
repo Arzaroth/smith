@@ -106,7 +106,7 @@ fn dispatch(ctx: *Ctx, argv_in: []const []const u8) !u8 {
             if (argv.len == 0) return ctx.fail("alias {s} expands to nothing", .{argv_in[0]});
         }
     }
-    if (argv.len > 0 and std.mem.eql(u8, argv[0], "glab")) return @import("shim/glab.zig").tool.run(ctx, argv[1..]);
+    if (argv.len > 0 and std.mem.eql(u8, argv[0], "glab")) return @import("glab/glab.zig").tool.run(ctx, argv[1..]);
     return execute(ctx, &root, argv);
 }
 

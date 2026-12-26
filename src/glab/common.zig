@@ -6,8 +6,8 @@ const api = @import("../api.zig");
 const app = @import("../app.zig");
 const config = @import("../config.zig");
 const repo = @import("../repo.zig");
-const shape = @import("shape.zig");
-const surface = @import("surface.zig");
+const shape = @import("../shim/shape.zig");
+const surface = @import("../shim/surface.zig");
 const term = @import("../term.zig");
 const Invocation = surface.Invocation;
 

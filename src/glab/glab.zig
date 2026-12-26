@@ -1,19 +1,19 @@
 const std = @import("std");
-const common = @import("glab_common.zig");
+const common = @import("common.zig");
 const cli = @import("../cli.zig");
 const app = @import("../app.zig");
 const Ctx = @import("../Ctx.zig");
-const surface = @import("surface.zig");
-const Tool = @import("Tool.zig");
-const mr = @import("glab_mr.zig");
-const issue = @import("glab_issue.zig");
-const registry = @import("glab_registry.zig");
-const local = @import("glab_local.zig");
-const keys = @import("glab_keys.zig");
-const variables = @import("glab_variables.zig");
-const catalog = @import("glab_catalog.zig");
-const project = @import("glab_project.zig");
-const ci = @import("glab_ci.zig");
+const surface = @import("../shim/surface.zig");
+const Tool = @import("../shim/Tool.zig");
+const mr = @import("mr.zig");
+const issue = @import("issue.zig");
+const registry = @import("registry.zig");
+const local = @import("local.zig");
+const keys = @import("keys.zig");
+const variables = @import("variables.zig");
+const catalog = @import("catalog.zig");
+const project = @import("project.zig");
+const ci = @import("ci.zig");
 
 const recorded: surface.Surface = @import("glab.zon");
 

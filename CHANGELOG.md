@@ -17,7 +17,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - `smith glab` accepts glab 1.141.0 commands and flags for Forgejo pull
   requests, issues, Actions, repositories, releases and more. It includes
   command help, shell completion and an optional `smith shim install glab`
-  entry point. See [glab on Forgejo](docs/shims/glab.md) for coverage.
+  entry point. See [glab on Forgejo](docs/glab.md) for coverage.
 
 ## [0.10.2] - 2026-12-18
 

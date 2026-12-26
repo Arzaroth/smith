@@ -54,7 +54,7 @@ default server, so neither does the shim.
 `app.execute` hands `smith glab` to the same `Tool.run` entry point as the
 standalone name. It does so before parsing native flags. `glab.zig` filters
 the recorded grammar for both help and shell completion. Usage and login
-errors exit with code 1. See [the command guide](../../docs/shims/glab.md).
+errors exit with code 1. See [the command guide](../../docs/glab.md).
 
 - `glab_common.zig` resolves repositories and references. An explicit URL
   must agree with `-R`. `glab_local.zig` keeps aliases under a `glab:` prefix
@@ -128,10 +128,10 @@ What each gt and fj command still needs from smith is listed in
 `improve-flags` smith lacks a flag, `improve` smith lacks the command, `server`
 Forgejo has no API for it, `none` not a forge command.
 
-[glab-1.141.0.tsv](../../docs/shims/glab-1.141.0.tsv) lists each runnable
+[glab-1.141.0.tsv](../../docs/glab-1.141.0.tsv) lists each runnable
 command with its supported flags or a reason for refusal. After updating the
 pin, check each command with `smith glab <command> --help` and refresh the
-inventory and counts in `src/tests/shim_glab_test.zig`.
+inventory and counts in `src/tests/glab_test.zig`.
 
 ## Sources
 
@@ -139,7 +139,7 @@ inventory and counts in `src/tests/shim_glab_test.zig`.
 - `src/shim/surface.zig`
 - `src/shim/output.zig`
 - `src/shim/shape.zig`
-- `src/shim/glab.zig`, `src/shim/glab_*.zig`
+- `src/glab/glab.zig`, `src/glab/*.zig`
 - `src/shim/gt.zig`
 - `src/shim/gt_target.zig`
 - `src/shim/gt_common.zig`, `src/shim/gt_shapes.zig`

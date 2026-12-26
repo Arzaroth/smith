@@ -16,7 +16,7 @@ fn run(ctx: *Ctx, args: *const cli.Args) !u8 {
     var root = @import("../app.zig").root;
     const groups = try ctx.alloc.dupe(cli.Command, root.subs);
     for (groups) |*group| {
-        if (std.mem.eql(u8, group.name, "glab")) group.* = try @import("../shim/glab.zig").commandTree(ctx);
+        if (std.mem.eql(u8, group.name, "glab")) group.* = try @import("../glab/glab.zig").commandTree(ctx);
     }
     root.subs = groups;
     return generate(ctx, &root, args.arg(0).?);

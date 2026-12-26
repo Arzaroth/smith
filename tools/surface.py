@@ -32,7 +32,7 @@ TOOLS = {
     "gt": (GT, r"linux-amd64\.xz$", r"linux-amd64\.xz\.sha256$", ROOT / "src/shim/gt.zon"),
     # fj publishes no checksums.
     "fj": (FJ, r"x86_64-linux\.tar\.gz$", None, ROOT / "src/shim/fj.zon"),
-    "glab": (GLAB, r"_source\.tar\.gz$", r"checksums\.txt$", ROOT / "src/shim/glab.zon"),
+    "glab": (GLAB, r"_source\.tar\.gz$", r"checksums\.txt$", ROOT / "src/glab/glab.zon"),
 }
 # Flags glab still takes but leaves out of its reference.
 RETIRED = {

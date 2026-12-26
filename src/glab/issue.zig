@@ -1,14 +1,14 @@
 const std = @import("std");
 const json = std.json;
 const Ctx = @import("../Ctx.zig");
-const common = @import("glab_common.zig");
-const note = @import("glab_note.zig");
-const shape = @import("shape.zig");
-const shapes = @import("glab_shapes.zig");
+const common = @import("common.zig");
+const note = @import("note.zig");
+const shape = @import("../shim/shape.zig");
+const shapes = @import("shapes.zig");
 const smith_common = @import("../cmd/common.zig");
-const surface = @import("surface.zig");
+const surface = @import("../shim/surface.zig");
 const term = @import("../term.zig");
-const Tool = @import("Tool.zig");
+const Tool = @import("../shim/Tool.zig");
 const Invocation = surface.Invocation;
 const Place = common.Place;
 
@@ -103,7 +103,7 @@ fn list(ctx: *Ctx, inv: *const Invocation) !u8 {
     else if (up) "nearduedate" else "farduedate";
 
     var at = try common.place(ctx, inv, null);
-    const mrs = @import("glab_mr.zig");
+    const mrs = @import("mr.zig");
     const wanted: Wanted = .{
         .assignees = if (inv.on("mine")) try ctx.alloc.dupe([]const u8, &.{try common.me(ctx, &at.client)}) else try mrs.logins(ctx, &at, inv, "assignee"),
         .not_assignees = try mrs.logins(ctx, &at, inv, "not-assignee"),
@@ -217,7 +217,7 @@ fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
         .title = title,
         .body = std.mem.trimEnd(u8, body, " \r\n\t"),
         .labels = try smith_common.labelIds(ctx, &at.client, at.repo, try common.listed(ctx, inv, "label")),
-        .assignees = try @import("glab_mr.zig").logins(ctx, &at, inv, "assignee"),
+        .assignees = try @import("mr.zig").logins(ctx, &at, inv, "assignee"),
         .milestone = try smith_common.milestoneId(ctx, &at.client, at.repo, inv.get("milestone")),
         .due_date = if (deadline) |d| (if (d.len > 0) d else null) else null,
     });

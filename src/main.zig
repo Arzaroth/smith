@@ -149,19 +149,19 @@ test {
     refAll(@import("shim/launcher.zig"));
     refAll(@import("shim/fj_user.zig"));
     refAll(@import("shim/fj.zig"));
-    refAll(@import("shim/glab_shapes.zig"));
-    refAll(@import("shim/glab_note.zig"));
-    refAll(@import("shim/glab_mr.zig"));
-    refAll(@import("shim/glab_issue.zig"));
-    refAll(@import("shim/glab_common.zig"));
-    refAll(@import("shim/glab.zig"));
-    refAll(@import("shim/glab_registry.zig"));
-    refAll(@import("shim/glab_local.zig"));
-    refAll(@import("shim/glab_keys.zig"));
-    refAll(@import("shim/glab_variables.zig"));
-    refAll(@import("shim/glab_catalog.zig"));
-    refAll(@import("shim/glab_project.zig"));
-    refAll(@import("shim/glab_ci.zig"));
+    refAll(@import("glab/shapes.zig"));
+    refAll(@import("glab/note.zig"));
+    refAll(@import("glab/mr.zig"));
+    refAll(@import("glab/issue.zig"));
+    refAll(@import("glab/common.zig"));
+    refAll(@import("glab/glab.zig"));
+    refAll(@import("glab/registry.zig"));
+    refAll(@import("glab/local.zig"));
+    refAll(@import("glab/keys.zig"));
+    refAll(@import("glab/variables.zig"));
+    refAll(@import("glab/catalog.zig"));
+    refAll(@import("glab/project.zig"));
+    refAll(@import("glab/ci.zig"));
 }
 
 test {
@@ -193,7 +193,7 @@ test {
     _ = @import("tests/core_test.zig");
     _ = @import("tests/shim_gt_test.zig");
     _ = @import("tests/shim_gt_api_test.zig");
-    _ = @import("tests/shim_glab_test.zig");
+    _ = @import("tests/glab_test.zig");
     _ = @import("tests/shim_gt_read_test.zig");
     _ = @import("tests/shim_gt_select_test.zig");
     _ = @import("tests/shim_fj_test.zig");

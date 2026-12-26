@@ -284,7 +284,7 @@ Here `-b` selects the target branch and `-d` supplies the description. Use
 With `--fill`, add `--push=false` to keep git from pushing the current branch.
 
 For programs that invoke `glab` directly, `smith shim install glab` opts in
-and `smith shim uninstall glab` removes it. See [glab on Forgejo](docs/shims/glab.md)
+and `smith shim uninstall glab` removes it. See [glab on Forgejo](docs/glab.md)
 for command coverage, JSON fields, login selection and differences from GitLab.
 
 ## Tools that expect gt or fj
