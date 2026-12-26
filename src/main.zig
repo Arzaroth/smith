@@ -162,6 +162,7 @@ test {
     refAll(@import("glab/catalog.zig"));
     refAll(@import("glab/project.zig"));
     refAll(@import("glab/ci.zig"));
+    refAll(@import("glab/reports.zig"));
 }
 
 test {

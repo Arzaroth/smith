@@ -32,7 +32,6 @@ pub const answers = [_]Tool.Answer{
     .{ .path = "repo members remove", .takes = &.{ "repo", "username" }, .run = member },
 };
 pub const refusals = [_]Tool.Refusal{
-    .{ .path = "repo contributors", .why = "Forgejo's API has no contributor statistics" },
     .{ .path = "repo mirror", .why = "GitLab mirror settings do not describe Forgejo mirror credentials and schedules" },
     .{ .path = "repo publish", .why = "Forgejo has no CI/CD catalog" },
     .{ .path = "repo prune", .why = "Forgejo does not identify merged branches for glab's pruning rules" },

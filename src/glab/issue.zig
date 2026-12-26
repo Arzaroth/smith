@@ -35,7 +35,6 @@ pub const refusals = [_]Tool.Refusal{
     .{ .path = "issue board", .why = "Forgejo has no API for project boards" },
     .{ .path = "incident", .why = "Forgejo has no incidents" },
     .{ .path = "iteration", .why = "Forgejo has no iterations" },
-    .{ .path = "timelog", .why = "a timelog in GitLab spans projects, which Forgejo has no API for" },
 };
 
 const Issue = struct {

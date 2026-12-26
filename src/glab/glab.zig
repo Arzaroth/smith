@@ -14,6 +14,7 @@ const variables = @import("variables.zig");
 const catalog = @import("catalog.zig");
 const project = @import("project.zig");
 const ci = @import("ci.zig");
+const reports = @import("reports.zig");
 
 const recorded: surface.Surface = @import("glab.zon");
 
@@ -26,7 +27,7 @@ pub const tool: Tool = Tool.validate(.{
     .answers = &([_]Tool.Answer{
         .{ .path = "completion", .takes = &.{ "shell", "no-desc" }, .run = complete },
         .{ .path = "version", .run = version },
-    } ++ mr.answers ++ issue.answers ++ registry.answers ++ local.answers ++ keys.answers ++ variables.answers ++ catalog.answers ++ project.answers ++ ci.answers),
+    } ++ mr.answers ++ issue.answers ++ registry.answers ++ local.answers ++ keys.answers ++ variables.answers ++ catalog.answers ++ project.answers ++ ci.answers ++ reports.answers),
     .refusals = &(unavailable ++ mr.refusals ++ issue.refusals ++ registry.refusals ++ local.refusals ++ keys.refusals ++ variables.refusals ++ catalog.refusals ++ project.refusals ++ ci.refusals),
 });
 
@@ -55,7 +56,6 @@ const unavailable = [_]Tool.Refusal{
     .{ .path = "skills", .why = "these skills belong to the GitLab CLI" },
     .{ .path = "snippet", .why = "Forgejo has no snippet API" },
     .{ .path = "stack", .why = "this requires glab's local stack state and GitLab merge requests" },
-    .{ .path = "todo", .why = "Forgejo notifications have no GitLab to-do IDs. Use smith --mode gh notification list" },
     .{ .path = "token", .why = "GitLab token scopes and expiry cannot be applied to Forgejo tokens" },
     .{ .path = "whatsnew", .why = "see smith's changelog for release notes" },
 };
