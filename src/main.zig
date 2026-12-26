@@ -85,6 +85,7 @@ test {
     refAll(@import("yaml.zig"));
     refAll(@import("unpack.zig"));
     refAll(@import("actions.zig"));
+    refAll(@import("tracking.zig"));
     refAll(@import("template.zig"));
     refAll(@import("settings.zig"));
     refAll(@import("keyring.zig"));

@@ -3,7 +3,7 @@ const json = std.json;
 const Ctx = @import("../Ctx.zig");
 const api = @import("../api.zig");
 const common = @import("gt_common.zig");
-const code = @import("gt_code.zig");
+const tracking = @import("../tracking.zig");
 const shape = @import("shape.zig");
 const shapes = @import("gt_shapes.zig");
 const target = @import("gt_target.zig");
@@ -99,29 +99,6 @@ fn list(ctx: *Ctx, inv: *const Invocation) !u8 {
     return 0;
 }
 
-fn spent(raw: []const u8) ?i64 {
-    var total: f64 = 0;
-    var i: usize = 0;
-    while (i < raw.len) {
-        if (std.ascii.isWhitespace(raw[i])) {
-            i += 1;
-            continue;
-        }
-        const start = i;
-        while (i < raw.len and (std.ascii.isDigit(raw[i]) or raw[i] == '.')) i += 1;
-        if (start == i or i == raw.len) return null;
-        const n = std.fmt.parseFloat(f64, raw[start..i]) catch return null;
-        total += n * switch (raw[i]) {
-            'h' => @as(f64, 3600),
-            'm' => @as(f64, 60),
-            's' => @as(f64, 1),
-            else => return null,
-        };
-        i += 1;
-    }
-    return if (total > 0 and total <= 9223372036 and total == @floor(total)) @intFromFloat(total) else null;
-}
-
 fn change(ctx: *Ctx, inv: *const Invocation) !u8 {
     const p = try common.Printer.init(ctx, inv);
     const sel = try common.references(ctx, inv, inv.positionals[0..1]);
@@ -130,19 +107,16 @@ fn change(ctx: *Ctx, inv: *const Invocation) !u8 {
     const base = try t.repo.path(ctx.alloc, "/issues/{d}", .{n});
     const verb = inv.path()["time ".len..];
     if (eql(u8, verb, "create")) {
-        const seconds = spent(inv.arg(1).?) orelse return common.usage(ctx, "expected a positive duration in whole seconds, such as 1h25m", .{});
-        var item = try t.client.sendValue(.POST, try std.mem.concat(ctx.alloc, u8, &.{ base, "/times" }), .{ .time = seconds });
+        const seconds = tracking.spent(inv.arg(1).?) orelse return common.usage(ctx, "expected a positive duration in whole seconds, such as 1h25m", .{});
+        var item = try tracking.record(ctx, &t.client, base, seconds);
         if (ctx.dry_run != null) return 0;
         try enrich(ctx, &item, try t.repo.fullName(ctx.alloc), n);
         return p.one(item, records);
     }
-    const running = eql(u8, verb, "start") or eql(u8, verb, "stop");
-    const suffix = if (eql(u8, verb, "delete")) blk: {
-        const id = std.fmt.parseInt(i64, inv.arg(1).?, 10) catch 0;
-        if (id <= 0) return common.usage(ctx, "expected a positive time record ID", .{});
-        break :blk try std.fmt.allocPrint(ctx.alloc, "/times/{d}", .{id});
-    } else if (eql(u8, verb, "reset")) "/times" else if (running) try std.mem.concat(ctx.alloc, u8, &.{ "/stopwatch/", verb }) else "/stopwatch/delete";
-    if (!running) try common.confirm(ctx, inv, "{s} for {s}#{d}?", .{ inv.path(), try t.repo.fullName(ctx.alloc), n });
-    _ = try t.client.call(if (running) .POST else .DELETE, try std.mem.concat(ctx.alloc, u8, &.{ base, suffix }), .{});
+    const action = std.meta.stringToEnum(tracking.Action, verb) orelse return error.Usage;
+    const id = if (action == .delete) std.fmt.parseInt(i64, inv.arg(1).?, 10) catch 0 else null;
+    if (id != null and id.? <= 0) return common.usage(ctx, "expected a positive time record ID", .{});
+    if (action != .start and action != .stop) try common.confirm(ctx, inv, "{s} for {s}#{d}?", .{ inv.path(), try t.repo.fullName(ctx.alloc), n });
+    try tracking.apply(ctx, &t.client, base, action, id);
     return 0;
 }
