@@ -155,10 +155,14 @@ def cobra(text, path):
     low, high = arity(words(own[0])[1 + len(path):]) if own else (0, 0)
     if " ".join(path) in FLAG_INSTEAD:
         low = 0
+    if " ".join(path) == "alias delete":
+        high = None
     aliases = re.findall(r"\w+ ((?:[\w-]+ ?)+)", ", ".join(x.strip() for x in sections.get("ALIASES", []) if x.strip()))
     flags = [flag(*m.groups()) for m in map(FLAG.match, sections.get("FLAGS", [])) if m]
     inherited = [m[2] for m in map(FLAG.match, sections.get("INHERITED FLAGS", [])) if m]
     fields = re.findall(r"[\w]+", " ".join(sections.get("JSON FIELDS", [])))
+    if " ".join(path) == "alias list":
+        fields = []
     return subs, {
         "aliases": sorted({a.split()[-1] for a in aliases} - set(path[-1:])),
         "runs": bool(own) and bool(path),
