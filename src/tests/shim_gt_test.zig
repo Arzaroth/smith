@@ -51,7 +51,6 @@ test "gt refuses what it cannot do rather than ignoring it" {
     try h.init(&.{}, .{});
     defer h.deinit();
     const cases = [_]struct { argv: []const []const u8, says: []const u8 }{
-        .{ .argv = &.{ "pr", "merge", "3" }, .says = "smith does not answer `gt pr merge` yet" },
         .{ .argv = &.{ "project", "list" }, .says = "is not available: Forgejo has no API for projects" },
         .{ .argv = &.{ "config", "get", "--show-source", "user" }, .says = "smith does not support --show-source of `gt config get` yet" },
         .{ .argv = &.{"nonsense"}, .says = "nonsense" },
@@ -70,8 +69,8 @@ test "gt describes failures as JSON when asked, after the head api prints" {
     defer h.deinit();
     try writeHosts(&h, "");
     try h.env.put("GITEA_CLI_ERROR_FORMAT", "json");
-    try run(&h, 2, &.{ "pr", "merge", "3" });
-    try h.expectErr("{\"error\":{\"code\":2,\"kind\":\"usage\",\"message\":\"smith does not answer");
+    try run(&h, 2, &.{ "project", "list" });
+    try h.expectErr("{\"error\":{\"code\":2,\"kind\":\"usage\",\"message\":\"gt project list is not available");
     try run(&h, 1, &.{ "api", "--include", "--host", try h.base(), "gone" });
     try std.testing.expect(std.mem.startsWith(u8, h.stderr(), "HTTP/1.1 404"));
     try h.expectErr("{\"error\":{\"code\":1,\"kind\":\"failure\",\"message\":\"the server answered HTTP 404\"}}\n");
