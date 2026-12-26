@@ -201,11 +201,14 @@ pub fn pushRepository(c: *const Clone, name: []const u8) !?[]const u8 {
     return found;
 }
 
-pub fn fetchCommit(c: *const Clone, remote: []const u8, source: []const u8) ![]const u8 {
+pub fn fetchCommit(c: *const Clone, remote: []const u8, mode: enum { isolated, tracking }, source: []const u8) ![]const u8 {
     if (!try c.owns(remote)) return c.ctx.fail("the base remote changed", .{});
     const ref = try std.mem.concat(c.ctx.alloc, u8, &.{ "refs/smith/fetch/", try c.ctx.nonce() });
     const spec = try std.mem.concat(c.ctx.alloc, u8, &.{ source, ":", ref });
-    try c.reach(remote, &.{ "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--refmap=", "--", remote, spec });
+    try c.reach(remote, if (mode == .isolated)
+        &.{ "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--refmap=", "--", remote, spec }
+    else
+        &.{ "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--", remote, spec });
     const sha = try c.commitOf("{s}", .{ref}) orelse return c.ctx.fail("missing fetched commit", .{});
     try c.run(&.{ "update-ref", "-d", ref, sha });
     return sha;

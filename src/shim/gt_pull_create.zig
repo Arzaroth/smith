@@ -105,6 +105,7 @@ const Creation = struct {
     base: []const u8 = "",
     base_repo: ?json.Value = null,
     published: []const u8 = "",
+    expected_tip: ?[]const u8 = null,
 
     fn baseRepository(c: *Creation) !json.Value {
         if (c.base_repo == null) c.base_repo = try c.t.client.getValue(try c.t.repo.path(c.ctx.alloc, "", .{}));
@@ -262,8 +263,13 @@ const Creation = struct {
         }
         if (!h.needs_fork) try pulls.agree(ctx, c.inv, "Push branch {s} to {s} first?", .{ h.local, h.remote });
         try c.clone.checkPush(h.remote, h.repository);
-        const ref = try std.fmt.allocPrint(ctx.alloc, "refs/heads/{s}:refs/heads/{s}", .{ h.local, h.local });
-        try c.clone.reach(h.remote, if (h.keep_upstream) &.{ "push", "--quiet", "--", h.remote, ref } else &.{ "push", "--set-upstream", "--quiet", "--", h.remote, ref });
+        const destination = try std.fmt.allocPrint(ctx.alloc, "refs/heads/{s}", .{h.local});
+        const ref = try std.fmt.allocPrint(ctx.alloc, "{s}:{s}", .{ c.expected_tip orelse destination, destination });
+        try c.clone.reach(h.remote, if (h.keep_upstream or c.expected_tip != null) &.{ "push", "--quiet", "--", h.remote, ref } else &.{ "push", "--set-upstream", "--quiet", "--", h.remote, ref });
+        if (c.expected_tip != null and !h.keep_upstream) {
+            try c.clone.record(h.local, "remote", h.remote);
+            try c.clone.record(h.local, "merge", destination);
+        }
         try common.done(ctx, c.inv, "Pushed {s} to {s}", .{ h.local, h.remote });
         // The branch now follows the fork; this keeps finding its base.
         if (!h.keep_upstream and h.owner.len > 0) if (try c.clone.baseRemote(c.inv)) |remote| try c.clone.record(h.local, Clone.base_remote_key, remote);
@@ -535,6 +541,7 @@ fn option(ctx: *Ctx, comptime name: []const u8, value: []const u8) ![]const u8 {
 
 pub fn publishBranch(ctx: *Ctx, inv: *const Invocation, t: *target.Place, base: []const u8, branch: []const u8, tip: []const u8) ![]const u8 {
     var c: Creation = .{ .ctx = ctx, .inv = inv, .t = t, .clone = .{ .ctx = ctx, .place = t }, .base = base };
+    c.expected_tip = tip;
     const h = try c.head(branch);
     if (h.newer.len > 0) return ctx.fail("the remote backport branch has other commits", .{});
     const name = try c.publish(h);

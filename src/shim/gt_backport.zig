@@ -57,7 +57,11 @@ fn array(ctx: *Ctx, list: []const []const u8) !json.Value {
 fn picks(c: Clone, merge: []const u8, base: []const u8, head: []const u8) ![]const []const u8 {
     const ctx = c.ctx;
     const parents = try c.read(&.{ "rev-list", "--parents", "--max-count=1", merge }) orelse return ctx.fail("unknown merge commit", .{});
-    if (std.mem.count(u8, parents, " ") > 1) return ids(ctx, merge);
+    if (std.mem.count(u8, parents, " ") > 1) {
+        if (eql(u8, merge, head) or std.mem.count(u8, parents, " ") != 2 or !std.mem.endsWith(u8, parents, head))
+            return ctx.fail("cannot verify the mainline parent of this merge", .{});
+        return ids(ctx, merge);
+    }
     if (eql(u8, merge, head) and code.fullSha(base)) {
         const first = base;
         const range = try std.fmt.allocPrint(ctx.alloc, "{s}..{s}", .{ first, merge });
@@ -210,9 +214,9 @@ fn run(ctx: *Ctx, inv: *const Invocation) !u8 {
     } else {
         const base = shape.text(pr, "base.ref");
         if (!try c.validBranch(base)) return ctx.fail("missing base branch", .{});
-        const latest = try c.fetchCommit(remote, try std.mem.concat(ctx.alloc, u8, &.{ "refs/heads/", base }));
+        const latest = try c.fetchCommit(remote, .isolated, try std.mem.concat(ctx.alloc, u8, &.{ "refs/heads/", base }));
         if (!try c.isAncestor(merge, latest)) return ctx.fail("merge commit is absent from the base branch", .{});
-        const head = try c.fetchCommit(remote, try std.fmt.allocPrint(ctx.alloc, "refs/pull/{d}/head", .{s.number}));
+        const head = try c.fetchCommit(remote, .isolated, try std.fmt.allocPrint(ctx.alloc, "refs/pull/{d}/head", .{s.number}));
         const picked = try picks(c, merge, shape.text(pr, "merge_base"), head);
         var plans: std.ArrayList(Plan) = .empty;
         for (targets) |to| {
@@ -225,7 +229,7 @@ fn run(ctx: *Ctx, inv: *const Invocation) !u8 {
                 failed = true;
                 continue;
             }
-            const onto = try c.fetchCommit(remote, try std.mem.concat(ctx.alloc, u8, &.{ "refs/heads/", to }));
+            const onto = try c.fetchCommit(remote, .isolated, try std.mem.concat(ctx.alloc, u8, &.{ "refs/heads/", to }));
             try plans.append(ctx.alloc, .{ .branch = name, .to = to, .onto = onto, .from = from, .picked = picked });
         }
         for (plans.items) |plan| {
