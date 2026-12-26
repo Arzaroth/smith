@@ -14,6 +14,8 @@ test "commit list asks for the details its fields need, and an empty repository 
         .{ .path = repo ++ "/commits", .query = "sha=dev&stat=false&files=true&verification=false", .body = "[" ++ commit ++ "]" },
         .{ .path = "/api/v1/repos/o/hollow/commits", .status = 409, .body = "{\"message\":\"Git Repository is empty.\"}" },
         .{ .path = repo ++ "/commits", .query = "path=gone", .status = 404 },
+        .{ .path = repo ++ "/commits", .query = "sha=nope", .status = 404 },
+        .{ .path = repo ++ "/commits", .body = "[]" },
         .{ .path = repo, .body = "{}" },
     }, .{});
     defer h.deinit();
@@ -26,6 +28,7 @@ test "commit list asks for the details its fields need, and an empty repository 
     try gt.run(&h, 0, &.{ "commit", "list", "--path", "gone", "--json", "sha" });
     try std.testing.expectEqualStrings("[]\n", h.stdout());
     try gt.run(&h, 1, &.{ "commit", "list", "nope", "--json", "sha" });
+    try gt.run(&h, 1, &.{ "commit", "list", "nope", "--path", "gone", "--json", "sha" });
 }
 
 test "commit diff summarizes and narrows the server's diff" {

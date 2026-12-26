@@ -89,19 +89,20 @@ fn list(ctx: *Ctx, inv: *const Invocation) !u8 {
     const path = inv.get("path") orelse "";
     var q = try common.Query.init(ctx, "{s}", .{try t.repo.path(ctx.alloc, "/commits", .{})});
     try q.add("sha", inv.arg(0));
-    if (path.len > 0) try q.add("path", path);
     if (inv.get("not")) |not| if (not.len > 0) try q.add("not", not);
     try q.add("stat", if (p.wants("additions") or p.wants("deletions")) "true" else "false");
     try q.add("files", if (p.wants("files")) "true" else "false");
     try q.add("verification", if (p.wants("verified") or p.wants("verification_reason")) "true" else "false");
 
+    const without_path = q.path.items.len;
+    if (path.len > 0) try q.add("path", path);
     var said: std.Io.Writer.Allocating = .init(ctx.alloc);
     const err = ctx.err;
     ctx.err = &said.writer;
     const fetched = p.fetch(&t.client, q.path.items, null);
     ctx.err = err;
     const items = fetched catch |e| none: {
-        if (e == error.Reported and try holdsNothing(ctx, &t, q.path.items, path.len > 0)) {
+        if (e == error.Reported and try holdsNothing(&t, q.path.items, without_path)) {
             said.clearRetainingCapacity();
             break :none &[_]json.Value{};
         }
@@ -113,12 +114,12 @@ fn list(ctx: *Ctx, inv: *const Invocation) !u8 {
 }
 
 /// Whether listing failed only because the repository is empty (a 409) or
-/// no commit touched the path (a 404 in a repository that is there).
-fn holdsNothing(ctx: *Ctx, t: *target.Place, query: []const u8, by_path: bool) !bool {
+/// no commit touched the path at the requested revision.
+fn holdsNothing(t: *target.Place, query: []const u8, without_path: usize) !bool {
     const r = try t.client.raw(.GET, query, .{});
     if (r.status == 409) return true;
-    if (!by_path or r.status != 404) return false;
-    return code.exists(t, try t.repo.path(ctx.alloc, "", .{}));
+    if (without_path == query.len or r.status != 404) return false;
+    return code.exists(t, query[0..without_path]);
 }
 
 fn view(ctx: *Ctx, inv: *const Invocation) !u8 {
@@ -152,7 +153,9 @@ fn compare(ctx: *Ctx, inv: *const Invocation) !u8 {
         return common.usage(ctx, "compare requires <base>...<head> or two refs", .{});
     var t = try target.repository(ctx, inv, null);
     const path = try t.repo.path(ctx.alloc, "/compare/{s}...{s}", .{ try api.escape(ctx.alloc, base), try api.escape(ctx.alloc, head) });
-    var found = (try t.client.getValue(path)).object;
+    const value = try t.client.getValue(path);
+    if (value != .object) return ctx.fail("unexpected response from {s}", .{path});
+    var found = value.object;
     try found.put(ctx.alloc, "base", .{ .string = base });
     try found.put(ctx.alloc, "head", .{ .string = head });
     if (p.out == null) return p.list(shape.elements(.{ .object = found }, "commits"), commit_fields, &.{ "sha", "message", "author", "committed_at" });
@@ -183,6 +186,7 @@ fn latest(ctx: *Ctx, t: *target.Place, sha: []const u8) ![]const json.Value {
     const all = try t.client.listValues(try t.repo.path(ctx.alloc, "/commits/{s}/statuses", .{sha}), std.math.maxInt(u32), null);
     var kept: std.ArrayList(json.Value) = .empty;
     next: for (all) |item| {
+        if (item != .object) return ctx.fail("unexpected commit status for {s}", .{sha});
         var one = try item.object.clone(ctx.alloc);
         try one.put(ctx.alloc, "sha", .{ .string = sha });
         const url = shape.text(item, "target_url");

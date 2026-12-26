@@ -103,7 +103,7 @@ fn view(ctx: *Ctx, args: *const cli.Args) !u8 {
     }
     const w = ctx.out;
     try term.paint(ctx, w, .bold, try term.clean(ctx.alloc, c.subject(), false));
-    try w.print("\n{s} · {s} committed {s}\n", .{ c.sha, c.who(), try term.ago(ctx.alloc, ctx.now, c.date()) });
+    try w.print("\n{s} · {s} committed {s}\n", .{ c.sha, try term.clean(ctx.alloc, c.who(), false), try term.ago(ctx.alloc, ctx.now, c.date()) });
     const body = std.mem.trim(u8, c.message()[c.subject().len..], "\r\n");
     if (body.len > 0) try w.print("\n{s}\n", .{try term.clean(ctx.alloc, body, true)});
     if (c.stats) |s| try w.print("\n{d} additions, {d} deletions\n", .{ s.additions, s.deletions });
@@ -116,11 +116,30 @@ fn view(ctx: *Ctx, args: *const cli.Args) !u8 {
     return 0;
 }
 
+fn combinedStatus(ctx: *Ctx, client: *api.Client, path: []const u8) !std.json.Value {
+    var value = try client.getValue(path);
+    const first = try api.decode(types.CombinedStatus, ctx, value);
+    if (first.total_count <= if (first.statuses) |items| items.len else @as(usize, 0)) return value;
+    var all = value.object.get("statuses") orelse return ctx.fail("missing commit statuses", .{});
+    if (all != .array or all.array.items.len == 0) return ctx.fail("missing commit statuses", .{});
+    var page: usize = 2;
+    while (all.array.items.len < first.total_count) : (page += 1) {
+        if (page > api.Client.max_filtered_pages) return ctx.fail("too many pages of commit statuses", .{});
+        const next = try client.getValue(try std.fmt.allocPrint(ctx.alloc, "{s}?page={d}", .{ path, page }));
+        const part = try api.decode(types.CombinedStatus, ctx, next);
+        if (part.total_count != first.total_count or !std.mem.eql(u8, part.sha, first.sha) or part.statuses == null or part.statuses.?.len == 0)
+            return ctx.fail("commit statuses changed while reading page {d}", .{page});
+        try all.array.appendSlice(next.object.get("statuses").?.array.items);
+    }
+    try value.object.put(ctx.alloc, "statuses", all);
+    return value;
+}
+
 fn status(ctx: *Ctx, args: *const cli.Args) !u8 {
     const r = try repo.resolve(ctx, args);
     var client = try r.client(ctx);
     const sha = (try api.decode(Commit, ctx, try commitAt(ctx, &client, r, args.arg(0).?))).sha;
-    const value = try client.getValue(try r.path(ctx.alloc, "/commits/{s}/status", .{sha}));
+    const value = try combinedStatus(ctx, &client, try r.path(ctx.alloc, "/commits/{s}/status", .{sha}));
     const combined = try api.decode(types.CombinedStatus, ctx, value);
     const statuses = combined.statuses orelse &.{};
     if (args.has("json")) {
