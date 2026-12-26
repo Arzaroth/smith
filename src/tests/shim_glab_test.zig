@@ -153,3 +153,172 @@ test "glab ci translates statuses and follows job names in one pipeline" {
     try h.expectRun(0, &.{ "glab", "ci", "cancel", "pipeline", "9", "-R", "o/r" });
     try equal(1, h.mock.count(.POST, runs ++ "/9/cancel"));
 }
+
+test "glab accounts for every runnable command and offers only supported flags" {
+    const tool = Tool.byName("glab").?;
+    try equal(0, tool.pending());
+    try equal(107, tool.answers.len);
+    try equal(338, tool.grammar.surface.commands.len);
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "help", "glab", "mr", "create" });
+    try h.expectOut("--target-branch");
+    try expect(std.mem.indexOf(u8, h.stdout(), "--create-source-branch") == null);
+    try h.expectRun(0, &.{ "glab", "completion", "-s", "bash" });
+    try h.expectOut("--target-branch");
+    try h.expectRun(0, &.{ "completion", "fish" });
+    try h.expectOut("glab mr create");
+    try h.expectRun(0, &.{ "glab", "alias", "set", "mine", "mr list --mine" });
+    try h.expectRun(0, &.{ "glab", "mine", "--help" });
+    try h.expectOut("--mine");
+    try equal(0, h.mock.requests.items.len);
+}
+
+test "glab mr fill respects a disabled push and refuses extra push destinations" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .method = .POST, .path = root ++ "/pulls", .status = 201, .body = pull },
+    }, .{});
+    defer h.deinit();
+    try h.clone("work", "o", "r");
+    try h.git(&.{ "-C", "work", "update-ref", "refs/remotes/origin/main", "HEAD" });
+    try h.git(&.{ "-C", "work", "switch", "-c", "topic" });
+    try h.git(&.{ "-C", "work", "commit", "--allow-empty", "-m", "New topic" });
+    try h.expectRun(0, &.{ "glab", "mr", "create", "-b", "main", "-s", "topic", "--fill", "--push=false", "-y" });
+    try body(&h, .POST, root ++ "/pulls", "\"title\":\"New topic\"");
+    for ([_][]const u8{ "/o/r.git", "/o/other.git" }) |suffix| {
+        const url = try std.mem.concat(h.ctx.alloc, u8, &.{ try h.base(), suffix });
+        try h.git(&.{ "-C", "work", "remote", "set-url", "--add", "--push", "origin", url });
+    }
+    try h.expectRun(1, &.{ "glab", "mr", "create", "-b", "main", "--fill", "--push", "-y" });
+    try h.expectErr("must push only");
+    try equal(1, h.mock.requests.items.len);
+}
+
+test "glab rejects URLs for another project or kind before making a change" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    const wrong = try std.mem.concat(h.ctx.alloc, u8, &.{ try h.base(), "/o/other/pulls/7" });
+    try h.expectRun(1, &.{ "glab", "mr", "close", wrong, "-R", "o/r" });
+    try h.expectErr("disagree");
+    try h.expectRun(1, &.{ "glab", "issue", "create", "-R", "o/r", "-t", "bug", "--linked-mr", wrong, "-y" });
+    try h.expectErr("disagree");
+    try h.expectRun(1, &.{ "glab", "issue", "delete", wrong, "-R", "o/r" });
+    try equal(0, h.mock.requests.items.len);
+}
+
+test "glab mr revoke dismisses only the caller's approval without deleting comments" {
+    const reviews = pr ++ "/reviews";
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = pr, .body = pull },
+        .{ .path = reviews, .body =
+        \\[{"id":2,"state":"APPROVED","user":{"login":"dev"}},{"id":3,"state":"APPROVED","user":{"login":"me"},"body":"keep this"}]
+        },
+        .{ .method = .POST, .path = reviews ++ "/3/dismissals", .body = "{}" },
+    }, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "glab", "mr", "revoke", "7", "-R", "o/r" });
+    try equal(1, h.mock.count(.POST, reviews ++ "/3/dismissals"));
+    try equal(0, h.mock.count(.DELETE, reviews ++ "/3"));
+    try equal(0, h.mock.count(.POST, reviews ++ "/2/dismissals"));
+}
+
+test "glab repo create is private by default and updates honor explicit false" {
+    const project =
+        \\{"id":1,"name":"r","full_name":"o/r","html_url":"here","private":true,"default_branch":"main"}
+    ;
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .method = .POST, .path = "/api/v1/user/repos", .status = 201, .body = project },
+        .{ .method = .PATCH, .path = root, .body = project },
+        .{ .path = root, .body = project },
+    }, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "glab", "repo", "create", "sample", "--skipGitInit", "--readme" });
+    try body(&h, .POST, "/api/v1/user/repos", "\"auto_init\":true");
+    try body(&h, .POST, "/api/v1/user/repos", "\"private\":true");
+    try h.expectRun(0, &.{ "glab", "repo", "update", "o/r", "--archive=false" });
+    try body(&h, .PATCH, root, "\"archived\":false");
+    try h.expectRun(0, &.{ "glab", "repo", "view", "o/r", "-Fjson" });
+    try h.expectOut("\"path_with_namespace\":\"o/r\"");
+}
+
+test "glab milestones, releases and labels translate state and names" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = root ++ "/milestones/3", .method = .PATCH, .body = "{}" },
+        .{ .path = root ++ "/releases/tags/v1", .body = "{\"id\":2,\"name\":\"One\",\"tag_name\":\"v1\",\"body\":\"details\"}" },
+        .{ .path = root ++ "/labels", .method = .POST, .status = 201, .body = "{\"id\":4,\"name\":\"bug\",\"color\":\"ff0000\"}" },
+    }, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "glab", "milestone", "edit", "3", "-R", "o/r", "--state", "close" });
+    try body(&h, .PATCH, root ++ "/milestones/3", "\"state\":\"closed\"");
+    try h.expectRun(0, &.{ "glab", "release", "view", "v1", "-R", "o/r", "-Fjson" });
+    try h.expectOut("\"description\":\"details\"");
+    try h.expectRun(0, &.{ "glab", "label", "create", "-R", "o/r", "--name", "bug", "--color", "ff0000" });
+    try body(&h, .POST, root ++ "/labels", "\"name\":\"bug\"");
+}
+
+test "glab variable import checks protection before writing and export quotes values" {
+    const base = root ++ "/actions/variables";
+    const item = base ++ "/KEY";
+    const value = "{\"name\":\"KEY\",\"data\":\"it's here\"}";
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = item, .method = .POST, .status = 201 },
+        .{ .path = item, .method = .PUT, .status = 204 },
+        .{ .path = item, .body = value },
+        .{ .path = base, .body = "[" ++ value ++ "]" },
+    }, .{});
+    defer h.deinit();
+    h.ctx.stdin_data =
+        \\[{"key":"KEY","value":"1"},{"key":"PRIVATE","value":"2","protected":true}]
+    ;
+    try h.expectRun(1, &.{ "glab", "variable", "import", "-R", "o/r" });
+    try h.expectErr("cannot preserve");
+    try equal(0, h.mock.requests.items.len);
+    try h.expectRun(0, &.{ "glab", "variable", "set", "KEY", "value", "-R", "o/r" });
+    try body(&h, .POST, item, "\"value\":\"value\"");
+    try h.expectRun(0, &.{ "glab", "variable", "update", "KEY", "new", "-R", "o/r" });
+    try body(&h, .PUT, item, "\"value\":\"new\"");
+    try h.expectRun(0, &.{ "glab", "variable", "get", "KEY", "-R", "o/r", "-Fjson" });
+    try h.expectOut("\"key\":\"KEY\"");
+    try h.expectRun(0, &.{ "glab", "variable", "export", "-R", "o/r", "-Fexport" });
+    try h.expectOut("export KEY='it'\\''s here'");
+}
+
+test "glab scopes packages, runners and deploy keys to the project" {
+    const pkg = "/api/v1/packages/o/generic/name/1";
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = pkg, .body = "{\"repository\":{\"full_name\":\"o/other\"}}" },
+        .{ .path = root ++ "/actions/runners", .body = "[{\"id\":7,\"name\":\"linux\"}]" },
+        .{ .path = root ++ "/keys", .body = "[{\"id\":1,\"read_only\":true}]" },
+    }, .{});
+    defer h.deinit();
+    try h.expectRun(1, &.{ "glab", "packages", "delete", "-R", "o/r", "--name", "name", "--version", "1", "--yes" });
+    try h.expectErr("not linked");
+    try equal(0, h.mock.count(.DELETE, pkg));
+    try h.expectRun(0, &.{ "glab", "runner", "list", "-R", "o/r", "-Fjson" });
+    try h.expectOut("\"name\":\"linux\"");
+    try h.expectRun(0, &.{ "glab", "deploy-key", "list", "-R", "o/r", "-Fjson" });
+    try h.expectOut("\"can_push\":false");
+}
+
+test "glab auth status excludes credentials and api accepts Forgejo paths" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = "/api/v1/user", .body = "{\"login\":\"me\"}" },
+        .{ .method = .POST, .path = root ++ "/issues", .body = ticket, .status = 201 },
+    }, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "glab", "auth", "status", "-Fjson" });
+    try h.expectOut("\"user\":\"me\"");
+    try expect(std.mem.indexOf(u8, h.stdout(), "t0ken") == null);
+    try h.expectRun(0, &.{ "glab", "api", "repos/o/r/issues", "-f", "title=Bug", "-F", "closed=false" });
+    try body(&h, .POST, root ++ "/issues", "\"closed\":false");
+    try body(&h, .POST, root ++ "/issues", "\"title\":\"Bug\"");
+}
