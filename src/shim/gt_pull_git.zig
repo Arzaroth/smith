@@ -63,10 +63,14 @@ pub fn reach(c: *const Clone, remote: []const u8, args: []const []const u8) !voi
 /// The token goes in the child's environment, where other users cannot read
 /// it, unlike an argument.
 pub fn tryReach(c: *const Clone, remote: []const u8, args: []const []const u8) !Result {
+    return c.execAt(args, try c.remoteRepository(remote) != null);
+}
+
+pub fn execAt(c: *const Clone, args: []const []const u8, authenticated: bool) !Result {
     const ctx = c.ctx;
     var env = try ctx.env.clone(ctx.alloc);
     if (env.get("GIT_TERMINAL_PROMPT") == null and !ctx.interactive()) try env.put("GIT_TERMINAL_PROMPT", "0");
-    if (c.place.client.host.token) |token| if (try c.remoteRepository(remote) != null) {
+    if (c.place.client.host.token) |token| if (authenticated) {
         const count = std.fmt.parseInt(usize, env.get("GIT_CONFIG_COUNT") orelse "0", 10) catch 0;
         const plain = try std.fmt.allocPrint(ctx.alloc, "{s}:{s}", .{ c.place.client.host.user orelse "smith", token });
         const encoded = try ctx.alloc.alloc(u8, std.base64.standard.Encoder.calcSize(plain.len));
@@ -215,6 +219,19 @@ fn pushTargetRepository(c: *const Clone, name: []const u8, verify_ssh: bool) !?[
         found = this;
     }
     return found;
+}
+
+pub fn fetchCommit(c: *const Clone, remote: []const u8, mode: enum { isolated, tracking }, source: []const u8) ![]const u8 {
+    if (!try c.owns(remote)) return c.ctx.fail("the base remote changed", .{});
+    const ref = try std.mem.concat(c.ctx.alloc, u8, &.{ "refs/smith/fetch/", try c.ctx.nonce() });
+    const spec = try std.mem.concat(c.ctx.alloc, u8, &.{ source, ":", ref });
+    try c.reach(remote, if (mode == .isolated)
+        &.{ "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--refmap=", "--", remote, spec }
+    else
+        &.{ "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--", remote, spec });
+    const sha = try c.commitOf("{s}", .{ref}) orelse return c.ctx.fail("missing fetched commit", .{});
+    try c.run(&.{ "update-ref", "-d", ref, sha });
+    return sha;
 }
 
 pub fn checkPush(c: *const Clone, remote: []const u8, expected: []const u8) !void {

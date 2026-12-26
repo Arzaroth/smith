@@ -22,7 +22,21 @@ host.
   `/user/gpg_keys`.
 - **org list [user]**: `/user/orgs`, or `/users/{user}/orgs`.
 
+## Account activity and notifications
+
+Use `activity` for account events. In addition to listing and reading
+notifications, `notification view|mark-unread|pin|unpin|watch` uses
+`/notifications` and `/notifications/threads/{id}`. Mutations send
+`to-status`. Key inspection is available under `ssh-key view` and
+`gpg-key view`. The GPG verification challenge and its signed response use
+`gpg-key token` and `gpg-key verify`. See [user](user.md), [org](org.md)
+and [team](team.md) for the other account operations.
+
 ## Sources
+
+- `src/cmd/notification.zig`
+- `src/shim/gt_notification.zig`
+- `src/shim/gt_keys.zig`
 
 - `src/cmd/search.zig`
 - `src/cmd/status.zig`

@@ -47,7 +47,15 @@ show the default of an unset key):
   shell's status.
 - Aliases do not expand inside aliases.
 
+## Settings paths
+
+`config path` prints the locations of the settings and login files.
+gt aliases use a separate collection. See [shim](shim.md) for how gt and
+fj read smith settings and apply environment overrides.
+
 ## Sources
+
+- `src/shim/gt_local.zig`
 
 - `src/settings.zig`
 - `src/cmd/settings.zig`

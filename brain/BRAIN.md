@@ -34,14 +34,28 @@ source of truth: when a doc disagrees with it, fix the doc.
 
 | Group | Commands | Doc |
 |---|---|---|
-| auth | login, status, switch, logout, token, setup-git, git-credential | [features/auth.md](features/auth.md) |
-| repo | clone, view, list, create, fork, edit, sync, archive, unarchive, delete, set-default | [features/repo.md](features/repo.md) |
-| issue | list, view, create, close, reopen, comment, edit | [features/issue.md](features/issue.md) |
-| pr | list, view, diff, create, checkout, merge, close, reopen, comment, ready, edit, review, update, status, checks | [features/pr.md](features/pr.md) |
-| run | list, view, watch, cancel, rerun, download | [features/run.md](features/run.md) |
-| workflow, secret, variable | list, run; list, set, delete; list, get, set, delete | [features/actions-settings.md](features/actions-settings.md) |
-| release | list, view, create, edit, upload, download, delete, delete-asset | [features/release.md](features/release.md) |
-| label, milestone | list, create, edit, delete, clone; list, view, create, edit, close, reopen, delete | [features/planning.md](features/planning.md) |
-| search, status, notification, ssh-key, gpg-key, org | | [features/account.md](features/account.md) |
-| config, alias | get, set, unset, list; set, list, delete | [features/settings.md](features/settings.md) |
-| api, browse, completion, help | reference, skill; --jq and --template | [features/tools.md](features/tools.md) |
+| branch | list, view, create, rename, delete, protection | [features/branch.md](features/branch.md) |
+| tag | list, view, create, delete, protect, unprotect, protection | [features/tag.md](features/tag.md) |
+| commit | list, view, status, diff, compare, pr | [features/commit.md](features/commit.md) |
+| wiki | list, view, create, edit, delete, history, clone | [features/wiki.md](features/wiki.md) |
+| project | list, view, create, edit, close, reopen, delete | [features/project.md](features/project.md) |
+| package | list, versions, view, upload, delete, link, unlink | [features/package.md](features/package.md) |
+| runner | list, view, delete, token | [features/runner.md](features/runner.md) |
+| webhook | list, view, create, edit, delete, test | [features/webhook.md](features/webhook.md) |
+| user | view, search, activity, starred, following, followers, follow, unfollow, blocked, block, unblock, edit | [features/user.md](features/user.md) |
+| org | list, view, create, edit, delete, member, activity, visibility, label | [features/org.md](features/org.md) |
+| team | list, view, create, edit, delete, member, repo | [features/team.md](features/team.md) |
+| admin | user, org, email, cron | [features/admin.md](features/admin.md) |
+| shim | install, uninstall, run | [features/shim.md](features/shim.md) |
+| auth | login, status, switch, refresh, logout, token, setup-git, git-credential | [features/auth.md](features/auth.md) |
+| repo | clone, view, create, fork, edit, sync, archive, unarchive, delete, set-default, list, activity, rename, transfer, migrate, deploy-key, gitignore, license, readme, star, unstar, star-status, watch, unwatch, watch-status | [features/repo.md](features/repo.md) |
+| issue | list, view, create, close, reopen, comment, edit, list-comments, edit-comment, delete-comment, attachment, dependency, lock, unlock, pin, unpin, timeline, delete, view-comment, templates | [features/issue.md](features/issue.md) |
+| pr | list, view, diff, create, checkout, merge, close, reopen, comment, ready, edit, review, update-branch, status, checks, list-comments, edit-comment, delete-comment, attachment, dependency, lock, unlock, pin, unpin, timeline, delete, clean, backport, view-comment, reviews, commits | [features/pr.md](features/pr.md) |
+| run | list, view, watch, cancel, rerun, download, delete, jobs, artifacts | [features/run.md](features/run.md) |
+| workflow, secret, variable | list, view, run; list, set, delete; list, get, set, delete | [features/actions-settings.md](features/actions-settings.md) |
+| release | list, view, create, edit, upload, download, delete, delete-asset, rename-asset, list-assets | [features/release.md](features/release.md) |
+| time | list, create, delete, reset, start, stop, cancel, status | [features/time.md](features/time.md) |
+| label, milestone | list, create, edit, delete, clone, import, export; list, view, create, edit, close, reopen, delete, issue | [features/planning.md](features/planning.md) |
+| search, status, notification, ssh-key, gpg-key, activity | | [features/account.md](features/account.md) |
+| config, alias | get, set, unset, list, path; set, list, delete | [features/settings.md](features/settings.md) |
+| api, browse, completion, help, doctor | reference, skill; --jq and --template | [features/tools.md](features/tools.md) |

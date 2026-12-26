@@ -106,6 +106,8 @@ const Creation = struct {
     clone: Clone,
     base: []const u8 = "",
     base_repo: ?json.Value = null,
+    published: []const u8 = "",
+    expected_tip: ?[]const u8 = null,
 
     fn baseRepository(c: *Creation) !json.Value {
         if (c.base_repo == null) c.base_repo = try c.t.client.getValue(try c.t.repo.path(c.ctx.alloc, "", .{}));
@@ -246,12 +248,14 @@ const Creation = struct {
     fn publish(c: *Creation, given: Head) ![]const u8 {
         const ctx = c.ctx;
         var h = given;
+        c.published = h.repository;
         if (h.newer.len > 0) try common.warn(ctx, "Branch {s} is behind {s}/{s}; the pull request uses the remote branch", .{ h.local, h.remote, h.branch });
         if (!h.push and !h.needs_fork) return h.name(ctx);
         try c.checkEnabled();
         _ = try c.t.client.getValue(try c.t.repo.path(ctx.alloc, "/branches/{s}", .{try api.escape(ctx.alloc, c.base)}));
         if (h.needs_fork) {
             try c.makeFork(&h);
+            c.published = h.repository;
             h.owner = ownerOf(h.repository);
         }
         const path = try c.t.repo.path(ctx.alloc, "/pulls/{s}/{s}", .{ try api.escape(ctx.alloc, c.base), try api.escape(ctx.alloc, try h.name(ctx)) });
@@ -263,8 +267,13 @@ const Creation = struct {
         } else if (r.status != 404) return c.t.client.failStatus(.GET, path, r);
         if (!h.needs_fork) try pulls.agree(ctx, c.inv, "Push branch {s} to {s} first?", .{ h.local, h.remote });
         try c.clone.checkPush(h.remote, h.repository);
-        const ref = try std.fmt.allocPrint(ctx.alloc, "refs/heads/{s}:refs/heads/{s}", .{ h.local, h.local });
-        try c.clone.reach(h.remote, if (h.keep_upstream) &.{ "push", "--quiet", "--", h.remote, ref } else &.{ "push", "--set-upstream", "--quiet", "--", h.remote, ref });
+        const destination = try std.fmt.allocPrint(ctx.alloc, "refs/heads/{s}", .{h.local});
+        const ref = try std.fmt.allocPrint(ctx.alloc, "{s}:{s}", .{ c.expected_tip orelse destination, destination });
+        try c.clone.reach(h.remote, if (h.keep_upstream or c.expected_tip != null) &.{ "push", "--quiet", "--", h.remote, ref } else &.{ "push", "--set-upstream", "--quiet", "--", h.remote, ref });
+        if (c.expected_tip != null and !h.keep_upstream) {
+            try c.clone.record(h.local, "remote", h.remote);
+            try c.clone.record(h.local, "merge", destination);
+        }
         try common.done(ctx, c.inv, "Pushed {s} to {s}", .{ h.local, h.remote });
         // The branch now follows the fork; this keeps finding its base.
         if (!h.keep_upstream and h.owner.len > 0) if (try c.clone.baseRemote(c.inv)) |remote| try c.clone.record(h.local, Clone.base_remote_key, remote);
@@ -533,4 +542,17 @@ fn option(ctx: *Ctx, comptime name: []const u8, value: []const u8) ![]const u8 {
     } else return std.mem.concat(ctx.alloc, u8, &.{ name ++ "=", value });
     const encoded = try ctx.alloc.alloc(u8, std.base64.standard.Encoder.calcSize(value.len));
     return std.mem.concat(ctx.alloc, u8, &.{ name ++ "={base64}", std.base64.standard.Encoder.encode(encoded, value) });
+}
+
+pub fn publishBranch(ctx: *Ctx, inv: *const Invocation, t: *target.Place, base: []const u8, branch: []const u8, tip: []const u8) ![]const u8 {
+    var c: Creation = .{ .ctx = ctx, .inv = inv, .t = t, .clone = .{ .ctx = ctx, .place = t }, .base = base };
+    c.expected_tip = tip;
+    const h = try c.head(branch);
+    if (h.newer.len > 0) return ctx.fail("the remote backport branch has other commits", .{});
+    const name = try c.publish(h);
+    const full = c.published;
+    if (full.len == 0) return ctx.fail("cannot verify the backport destination", .{});
+    const remote = try t.client.getValue(try std.fmt.allocPrint(ctx.alloc, "/repos/{s}/branches/{s}", .{ full, try api.escape(ctx.alloc, branch) }));
+    if (!eql(u8, shape.text(remote, "commit.id"), tip)) return ctx.fail("the remote backport branch changed", .{});
+    return name;
 }

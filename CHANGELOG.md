@@ -8,15 +8,23 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- `smith shim install gt` and `smith shim install fj` put a link next to smith
-  that answers as Gitea's CLI or as forgejo-cli from smith's logins, for tools
-  such as T3 Code that support those but not smith. Only the first commands
-  are answered: gt's `version`, `auth status`, `auth token`, `config get`,
-  `api` and its lists and views of issues, pull requests, releases,
-  repositories, labels, milestones, organizations, keys, notifications,
-  secrets and variables, with gt's exact JSON; fj's `version`, `whoami` and
-  `auth list`. Every other command or flag is refused. `smith shim uninstall` removes the link, and `smith shim run`
-  answers one command without it. Not on Windows yet.
+- `smith shim install gt` and `smith shim install fj` let tools use smith's
+  logins with Gitea CLI and forgejo-cli commands. Use `smith shim run` to
+  try a command without installing a link or Windows launcher. Unsupported
+  commands and flags fail explicitly.
+- Branch and tag protection, commit comparisons, wiki pages, package
+  versions, repository migrations, deploy keys, stars and subscriptions.
+- Issue and pull request attachments, comment management, dependencies,
+  timelines, locking and pinning, plus reviews and backports.
+- Organizations, team access, profile editing and instance administration.
+- Runners, webhooks, workflow inspection, job and artifact listings, inbox
+  updates, label import and export, milestone membership and release assets.
+- Login renewal, connection checks, PowerShell completion and an upstream
+  comparison for gh, gt, fj and the Forgejo API.
+- Project boards, threaded pull request replies and conversation resolution
+  on Forgejo 18 through both smith and gt.
+- `smith time` logs time, manages time entries and controls stopwatches
+  on issues and pull requests.
 
 ## [0.10.2] - 2026-12-18
 

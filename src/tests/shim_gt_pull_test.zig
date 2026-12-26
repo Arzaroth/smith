@@ -266,7 +266,7 @@ test "gt pr create fails before writing when a name is unknown" {
     try gt.setUp(&h);
     try gt.run(&h, 1, &.{ "pr", "create", "--head", "topic", "--title", "One", "-l", "nosuch" });
     try gt.run(&h, 1, &.{ "pr", "create", "--head", "topic", "--title", "One", "--project", "Board" });
-    try h.expectErr("no API for projects");
+    try h.expectErr("project assignment is unavailable");
     try gt.run(&h, 2, &.{ "pr", "create", "--head", "topic", "--title", "" });
     try gt.run(&h, 2, &.{ "pr", "create" });
     try expectEqual(0, h.mock.count(.POST, pulls));
@@ -295,6 +295,8 @@ test "gt pr create requires every push URL to name the intended repository" {
     try clone.checkPush("origin", "o/r");
     try h.git(&.{ "-C", "work", "config", "--add", "remote.origin.pushurl", try std.fmt.allocPrint(h.ctx.alloc, "{s}/o/r.git", .{try h.base()}) });
     try h.git(&.{ "-C", "work", "config", "--add", "remote.origin.pushurl", "https://other.invalid/o/r.git" });
+    try std.testing.expectError(error.Reported, clone.checkPush("origin", "o/r"));
+    try h.git(&.{ "-C", "work", "config", "--replace-all", "remote.origin.pushurl", "http://127.0.0.1/o/r.git" });
     try std.testing.expectError(error.Reported, clone.checkPush("origin", "o/r"));
     try h.git(&.{ "-C", "work", "config", "--replace-all", "remote.origin.pushurl", try std.fmt.allocPrint(h.ctx.alloc, "{s}/other/o/r.git", .{try h.base()}) });
     try std.testing.expectError(error.Reported, clone.checkPush("origin", "o/r"));

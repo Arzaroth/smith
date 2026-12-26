@@ -22,7 +22,25 @@
 - The issue endpoints also back pull request comments, labels and assignees
   ([pr.md](pr.md)); the shared code is `cmd/common.zig`.
 
+## Shared discussion commands
+
+Issues and pull requests share `list-comments`, `view-comment`, `edit-comment`,
+`delete-comment`, `attachment`, `dependency`, `lock`, `unlock`, `pin`,
+`unpin` and `timeline`. Use a comment ID for individual comments. fj uses
+the position in the thread in some commands. Attachments can belong to
+a thread or one comment. For example, `smith pr attachment list 42 --comment`
+lists files for comment 42. `--blocks` and `--blocked-by` select opposite
+directions of a dependency. These operations use the repository's issue
+endpoints, including `/comments`, `/assets`, `/dependencies` and `/blocks`.
+
+`templates` reads `/issue_templates`. `delete` requires confirmation and
+can take several issue numbers.
+
 ## Sources
+
+- `src/cmd/discussion.zig`
+- `src/shim/gt_discussion.zig`
+- `src/shim/fj_issue.zig`
 
 - `src/cmd/issue.zig`
 - `src/cmd/common.zig`

@@ -33,7 +33,18 @@ exists everywhere once it is declared.
   the shared HTTP client, an optional git working directory and stdin
   override. Every child process gets `ctx.env`.
 
+## Shared operations
+
+`cmd/shared.zig` binds selected gt and fj handlers to the native command
+tree. Its flags come from the intersection of grammar and handler options,
+with smith's help, repository and output conventions. A shared boolean can
+opt into preserving an explicit false value, for example when revoking
+an administrator's rights. Native parsing and alias expansion happen once.
+
 ## Sources
+
+- `src/cmd/shared.zig`
+- `src/shim/surface.zig`
 
 - `src/cli.zig`
 - `src/app.zig`

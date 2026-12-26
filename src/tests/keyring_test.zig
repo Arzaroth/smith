@@ -12,7 +12,9 @@ const fake_tool =
     \\if [ "$cmd" = store ]; then shift 2; fi
     \\key=$(printf '%s=' "$@" | tr -c 'A-Za-z0-9=\n' '_')
     \\case $cmd in
-    \\  store) [ -f "$dir/refuse" ] && exit 1; cat > "$dir/$key" ;;
+    \\  store) [ -f "$dir/refuse" ] && exit 1
+    \\         cat > "$dir/$key" || exit 1
+    \\         if [ -f "$dir/refuse-refresh" ] && [ "$8" = refresh ]; then exit 1; fi ;;
     \\  lookup) [ -f "$dir/block-lookup" ] && exit 1; cat "$dir/$key" 2>/dev/null || exit 1 ;;
     \\  clear) rm -f "$dir/$key" ;;
     \\esac
@@ -163,7 +165,7 @@ test "SMITH_KEYRING picks the backend; unset, the platform's own" {
     try std.testing.expectEqual(want, std.meta.activeTag(keyring.backend(&h.ctx)));
 }
 
-test "refresh leaves a replacement token from another config directory in the shared keyring" {
+test "refresh leaves a replacement from another config directory in the legacy shared keyring" {
     var h: Harness = undefined;
     var responses = [_]Harness.Mock.Route{.{
         .method = .POST,
@@ -175,12 +177,14 @@ test "refresh leaves a replacement token from another config directory in the sh
     try useFakeKeyring(&h);
     const a = h.arena.allocator();
     const host = try std.fmt.allocPrint(a, "127.0.0.1:{d}", .{h.mock.port});
+    const keyring = @import("../keyring.zig");
+    try std.testing.expect(try keyring.store(&h.ctx, host, "me", .token, "stale"));
+    try std.testing.expect(try keyring.store(&h.ctx, host, "me", .refresh, "rt-1"));
     try config.save(&h.ctx, .{ .hosts = &.{.{
         .name = host,
         .scheme = "http",
         .user = "me",
-        .token = "stale",
-        .refresh_token = "rt-1",
+        .keyring_revision = "legacy",
         .expires_at = Harness.now + 10,
         .oauth_client_id = "cid",
         .keyring = true,
@@ -191,4 +195,78 @@ test "refresh leaves a replacement token from another config directory in the sh
     try h.expectErr("keyring login changed");
     const back = try config.withSecrets(&h.ctx, (try config.load(&h.ctx)).hosts[0]);
     try std.testing.expectEqualStrings("replacement", back.token.?);
+}
+
+fn countEntries(h: *Harness) !usize {
+    var dir = try h.tmp.dir.openDir(std.testing.io, "keyring", .{ .iterate = true });
+    defer dir.close(std.testing.io);
+    var it = dir.iterate();
+    var count: usize = 0;
+    while (try it.next(std.testing.io)) |entry| {
+        if (std.mem.startsWith(u8, entry.name, "service=")) count += 1;
+    }
+    return count;
+}
+
+test "keyring replacement publishes both credentials together and removes failed or superseded revisions" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try useFakeKeyring(&h);
+    var account = (try config.load(&h.ctx)).hosts[0];
+    account.keyring = true;
+    account.require_keyring = true;
+    account.oauth_client_id = "client";
+    account.refresh_token = "initial";
+    try config.save(&h.ctx, .{ .hosts = &.{account} });
+    const first = (try config.load(&h.ctx)).hosts[0];
+    const replacement = "replacement";
+    account.token = replacement;
+    account.refresh_token = "next";
+    try h.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "keyring/refuse-refresh", .data = "" });
+    try std.testing.expectError(error.Reported, config.save(&h.ctx, .{ .hosts = &.{account} }));
+    const saved = try config.withSecrets(&h.ctx, (try config.load(&h.ctx)).hosts[0]);
+    try std.testing.expect(std.mem.eql(u8, first.keyring_revision.?, saved.keyring_revision.?));
+    try std.testing.expect(!std.mem.eql(u8, replacement, saved.token.?));
+    try std.testing.expect(std.mem.eql(u8, "initial", saved.refresh_token.?));
+    try std.testing.expectEqual(2, try countEntries(&h));
+
+    try h.tmp.dir.deleteFile(std.testing.io, "keyring/refuse-refresh");
+    try std.testing.expectError(error.Reported, config.save(&h.ctx, .{ .hosts = &.{ account, .{ .name = "invalid", .require_keyring = true } } }));
+    try std.testing.expectEqual(2, try countEntries(&h));
+    try config.save(&h.ctx, .{ .hosts = &.{account} });
+    const updated = try config.withSecrets(&h.ctx, (try config.load(&h.ctx)).hosts[0]);
+    try std.testing.expect(!std.mem.eql(u8, first.keyring_revision.?, updated.keyring_revision.?));
+    try std.testing.expect(std.mem.eql(u8, replacement, updated.token.?));
+    try std.testing.expect(std.mem.eql(u8, "next", updated.refresh_token.?));
+    try std.testing.expectEqual(2, try countEntries(&h));
+}
+
+test "keyring readers retry the same account after a concurrent revision change" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try useFakeKeyring(&h);
+    var account = (try config.load(&h.ctx)).hosts[0];
+    account.keyring = true;
+    account.require_keyring = true;
+    account.oauth_client_id = "client";
+    account.refresh_token = "initial";
+    try config.save(&h.ctx, .{ .hosts = &.{account} });
+    const first = (try config.load(&h.ctx)).hosts[0];
+    account.token = "renewed";
+    account.refresh_token = "updated";
+    try config.save(&h.ctx, .{ .hosts = &.{account} });
+    const latest = (try config.load(&h.ctx)).hosts[0];
+    for ([_]bool{ false, true }) |retained_access| {
+        if (retained_access) {
+            const keyring = @import("../keyring.zig");
+            try std.testing.expect(try keyring.store(&h.ctx, try config.keyringName(&h.ctx, first), first.user, .token, "previous"));
+        }
+        const read = try config.withSecrets(&h.ctx, first);
+        try std.testing.expect(std.mem.eql(u8, latest.keyring_revision.?, read.keyring_revision.?));
+        try std.testing.expect(std.mem.eql(u8, account.token.?, read.token.?));
+        try std.testing.expect(std.mem.eql(u8, account.refresh_token.?, read.refresh_token.?));
+    }
+    try std.testing.expectEqual(0, h.stderr().len);
 }

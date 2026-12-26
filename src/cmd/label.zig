@@ -1,3 +1,4 @@
+const shared = @import("shared.zig");
 const std = @import("std");
 const cli = @import("../cli.zig");
 const Ctx = @import("../Ctx.zig");
@@ -50,6 +51,8 @@ pub const command: cli.Command = .{
             .flags = &.{ .{ .long = "force", .short = 'f', .help = "Update labels that already exist" }, cli.repo_flag },
             .run = clone,
         },
+        shared.command("label export", "", "Export label definitions."),
+        shared.command("label import", "<file>", "Import label definitions."),
     },
 };
 
@@ -107,7 +110,7 @@ fn create(ctx: *Ctx, args: *const cli.Args) !u8 {
     return 0;
 }
 
-fn randomColor(ctx: *Ctx) []const u8 {
+pub fn randomColor(ctx: *Ctx) []const u8 {
     var b: [3]u8 = undefined;
     ctx.io.random(&b);
     return std.fmt.allocPrint(ctx.alloc, "{x}", .{&b}) catch "ededed";

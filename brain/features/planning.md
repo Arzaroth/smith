@@ -20,7 +20,17 @@ zone Forgejo answers in (it uses its own); the offset comes from
 `-m/--milestone`, resolved to an id through the same endpoint before
 anything is written.
 
+## Bulk operations
+
+`label export` and `label import` transfer definitions, with `--org` for
+an organization. `milestone issue list|add|remove` targets a milestone
+by number or `--by-name` and can update multiple items. Organization
+label commands are also documented under [organizations](org.md).
+
 ## Sources
+
+- `src/shim/gt_label.zig`
+- `src/shim/gt_milestone.zig`
 
 - `src/cmd/label.zig`
 - `src/cmd/milestone.zig`

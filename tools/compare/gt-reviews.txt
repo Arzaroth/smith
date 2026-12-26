@@ -1,0 +1,15 @@
+gt pr review list 2
+gt pr review view 2 1
+gt pr review comments 2
+gt pr review 2 --approve
+gt pr review 2 --approve --comment
+gt pr review 2 --comment --body thanks
+gt pr review create 5 --pending -b draft
+gt pr review submit 5 --comment
+gt pr review list 5
+gt pr review request 2 --reviewer bob --json number,reviewers
+gt pr review cancel-request 2 --reviewer bob --json number,reviewers
+gt pr review dismiss 2 1 --body stale --yes
+gt pr review undismiss 2 1
+gt pr review delete 2 1 --yes
+gt pr review list 2

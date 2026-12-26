@@ -33,7 +33,20 @@ current branch.
   dependents, even while the parent run is active. Use the job ID printed
   by `run view`. If both IDs are given, the job wins with a warning.
 
+## Jobs and artifacts
+
+`run jobs`, `run artifacts` and `run delete` use the repository's
+`/actions/runs/{id}` endpoints. Run URLs carry the repository index.
+The reader checks the resolved run number and any job attempt before
+acting. Downloaded files are checked for traversal and drive prefixes.
+See [runners](runner.md) for registration and removal.
+
 ## Sources
+
+- `src/shim/gt_run.zig`
+- `src/shim/gt_actions.zig`
+- `src/shim/gt_artifact.zig`
+- `src/unpack.zig`
 
 - `src/cmd/run.zig`
 - `src/tests/run_test.zig`

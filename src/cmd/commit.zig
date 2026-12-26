@@ -1,3 +1,4 @@
+const shared = @import("shared.zig");
 const std = @import("std");
 const cli = @import("../cli.zig");
 const Ctx = @import("../Ctx.zig");
@@ -21,6 +22,9 @@ pub const command: cli.Command = .{
         },
         .{ .name = "view", .summary = "View a commit.", .usage = "<ref>", .min_args = 1, .max_args = 1, .flags = &.{ cli.web_flag, cli.json_flag, cli.repo_flag }, .run = view },
         .{ .name = "status", .summary = "Show what CI reported for a commit; exits 1 if it failed, 8 if it is pending.", .usage = "<ref>", .min_args = 1, .max_args = 1, .flags = &.{ cli.json_flag, cli.repo_flag }, .run = status },
+        shared.command("commit compare", "<base> <head>", "Compare revisions."),
+        shared.command("commit diff", "<ref>", "Show changes in a commit."),
+        shared.command("commit pr", "<ref>", "Find a commit's pull request."),
     },
 };
 

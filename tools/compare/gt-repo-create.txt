@@ -1,0 +1,23 @@
+gt repo create
+gt repo create missing --license MIT
+gt repo create clash --auto-init --source .
+gt repo create clash --private --public
+gt repo create clash --copy-content
+gt repo create clash --remote-name remote
+gt repo create clash --dry-run --clone
+gt repo create clash --team devs
+gt repo create simple --dry-run --json name
+gt repo create simple --private
+gt repo create simple --private
+gt repo create acme/demo --auto-init --gitignores Go --default-branch trunk --license mit --description test
+gt repo view acme/demo
+gt repo create model --auto-init --as-template
+gt repo create generated --template alice/model
+gt repo view alice/generated
+gt repo migrate https://example.invalid/o/r.git --dry-run --json name
+gt repo migrate https://example.invalid/o/r.git --mirror --mirror-interval 8h --dry-run --json name
+gt repo migrate https://example.invalid/o/r.git --service gitlab --issues --dry-run --json name
+gt repo migrate https://example.invalid/o/r.git --issues
+gt repo migrate --server-path relative
+gt repo migrate https://example.invalid/o/r.git --timeout 0s
+gt repo delete alice/simple --yes

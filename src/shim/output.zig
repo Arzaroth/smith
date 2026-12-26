@@ -58,8 +58,9 @@ fn cell(ctx: *Ctx, i: usize, s: []const u8) !void {
 /// What the machine output flags ask for; null for text.
 pub fn wanted(ctx: *Ctx, inv: *const surface.Invocation) !?Output {
     const known = inv.command.?.json;
+    if (inv.native != null) return if (inv.given("json")) .{ .fields = known, .csv = false } else null;
     ctx.jq = inv.get("jq");
-    ctx.template = inv.get("template");
+    ctx.template = if (surface.contains(inv.command.?.inherits, "template")) inv.get("template") else null;
     const csv = inv.get("csv");
     if (csv != null and (inv.given("json") or ctx.jq != null or ctx.template != null)) return usage(ctx, "--csv cannot be combined with --json, --jq or --template", .{});
     if (ctx.jq != null and ctx.template != null) return usage(ctx, "--jq cannot be combined with --template", .{});

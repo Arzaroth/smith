@@ -1,3 +1,4 @@
+const shared = @import("shared.zig");
 const std = @import("std");
 const cli = @import("../cli.zig");
 const Ctx = @import("../Ctx.zig");
@@ -104,6 +105,9 @@ pub const command: cli.Command = .{
         discussion.pin,
         discussion.unpin,
         discussion.timeline,
+        shared.command("issue delete", "<number>...", "Delete issues."),
+        shared.renamed("view-comment", shared.command("issue comment view", "<id>", "Show a comment.")),
+        shared.forgejo("issue templates", "", "Show available issue templates."),
     },
 };
 

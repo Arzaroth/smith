@@ -5,8 +5,8 @@ const Ctx = @import("../Ctx.zig");
 
 pub const command: cli.Command = .{
     .name = "completion",
-    .summary = "Print a shell completion script for bash, zsh or fish.",
-    .usage = "<bash|zsh|fish>",
+    .summary = "Print a shell completion script for bash, zsh, fish or PowerShell.",
+    .usage = "<bash|zsh|fish|powershell>",
     .min_args = 1,
     .max_args = 1,
     .run = run,
@@ -22,7 +22,14 @@ fn run(ctx: *Ctx, args: *const cli.Args) !u8 {
         try bash(ctx.out, root);
     } else if (std.mem.eql(u8, shell, "fish")) {
         try fish(ctx.out, root);
-    } else return ctx.fail("unsupported shell \"{s}\"; use bash, zsh or fish", .{shell});
+    } else if (std.mem.eql(u8, shell, "powershell")) {
+        var commands: std.ArrayList(surface.Command) = .empty;
+        try collect(ctx.alloc, root, "", &commands);
+        try @import("../shim/completion.zig").nativePowerShell(ctx.out, &commands.items[0], &.{
+            .version = @import("../app.zig").version,
+            .commands = commands.items[1..],
+        });
+    } else return ctx.fail("unsupported shell \"{s}\"; use bash, zsh, fish or PowerShell", .{shell});
     return 0;
 }
 
@@ -135,4 +142,17 @@ fn fishQuoted(w: *Writer, s: []const u8) !void {
         if (c == '\'' or c == '\\') try w.writeByte('\\');
         try w.writeByte(c);
     }
+}
+
+const surface = @import("../shim/surface.zig");
+
+fn collect(alloc: std.mem.Allocator, cmd: *const cli.Command, parent: []const u8, commands: *std.ArrayList(surface.Command)) !void {
+    const path = if (parent.len == 0) cmd.name else try std.fmt.allocPrint(alloc, "{s} {s}", .{ parent, cmd.name });
+    var flags: std.ArrayList(surface.Flag) = .empty;
+    for ([_][]const cli.Flag{ cmd.flags, cli.implicitFlags(cmd) }) |group| for (group) |f| {
+        try flags.append(alloc, .{ .long = f.long, .short = f.short, .kind = if (f.value == null) .none else .value });
+    };
+    const root = commands.items.len == 0;
+    try commands.append(alloc, .{ .path = path, .flags = flags.items });
+    for (cmd.subs) |*sub| try collect(alloc, sub, if (root) "" else path, commands);
 }

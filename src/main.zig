@@ -85,6 +85,8 @@ test {
     refAll(@import("yaml.zig"));
     refAll(@import("unpack.zig"));
     refAll(@import("actions.zig"));
+    refAll(@import("tracking.zig"));
+    refAll(@import("packages.zig"));
     refAll(@import("template.zig"));
     refAll(@import("settings.zig"));
     refAll(@import("keyring.zig"));
@@ -109,8 +111,15 @@ test {
     refAll(@import("shim/gt_metadata.zig"));
     refAll(@import("shim/gt_milestone.zig"));
     refAll(@import("shim/gt_pull.zig"));
+    refAll(@import("capabilities.zig"));
+    refAll(@import("shim/gt_project.zig"));
     refAll(@import("shim/gt_review.zig"));
+    refAll(@import("shim/gt_search.zig"));
+    refAll(@import("shim/gt_checkout.zig"));
+    refAll(@import("shim/gt_backport.zig"));
     refAll(@import("shim/gt_repo.zig"));
+    refAll(@import("shim/gt_repo_git.zig"));
+    refAll(@import("shim/gt_repo_create.zig"));
     refAll(@import("shim/gt_branch.zig"));
     refAll(@import("shim/gt_commit.zig"));
     refAll(@import("shim/gt_tag.zig"));
@@ -156,6 +165,7 @@ test {
     _ = @import("tests/issue_test.zig");
     _ = @import("tests/discussion_test.zig");
     _ = @import("tests/branch_test.zig");
+    _ = @import("tests/time_test.zig");
     _ = @import("tests/tag_test.zig");
     _ = @import("tests/commit_test.zig");
     _ = @import("tests/repo_test.zig");
@@ -186,7 +196,10 @@ test {
     _ = @import("tests/shim_gt_label_test.zig");
     _ = @import("tests/shim_gt_milestone_test.zig");
     _ = @import("tests/shim_gt_pull_test.zig");
+    _ = @import("tests/shim_gt_project_test.zig");
     _ = @import("tests/shim_gt_review_test.zig");
+    _ = @import("tests/shim_gt_search_test.zig");
+    _ = @import("tests/shim_gt_checkout_test.zig");
     _ = @import("tests/shim_gt_repo_test.zig");
     _ = @import("tests/shim_gt_branch_test.zig");
     _ = @import("tests/shim_gt_commit_test.zig");
@@ -214,4 +227,5 @@ test {
     _ = @import("tests/shim_fj_org_test.zig");
     _ = @import("tests/shim_fj_user_test.zig");
     _ = @import("tests/shim_test.zig");
+    _ = @import("tests/shared_test.zig");
 }

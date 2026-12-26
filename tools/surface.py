@@ -1,11 +1,12 @@
-"""Records the command surface of gh, gt and fj from their releases' --help.
+"""Records the command surface of gh, gt and fj and the Forgejo API.
 
   surface.py pin <tool> [<version>]   rewrite the tool's recorded surface
   surface.py check [<tool>...]        compare the latest releases with it
 
 `check` exits 1 when a newer release adds, removes or changes anything. Only
-names, flags, arity and JSON field names are kept, never help text. The
-downloaded programs run in bubblewrap, without network or a real home.
+names, flags, arity and JSON field names and types are kept, never help text.
+Forgejo records endpoints and schemas from the release tag. The downloaded
+programs run in bubblewrap, without network or a real home.
 """
 
 import concurrent.futures
@@ -85,13 +86,9 @@ def run(program, *args):
 
 
 def help_of(program, path):
-    try:
-        return run(program, *path, "--help")
-    except RuntimeError:
-        # `gh extension exec` hands --help to the extension.
-        if path[-2:] == ("extension", "exec"):
-            return ""
-        raise
+    if program.name == "gh" and path == ("extension", "exec"):
+        return run(program, "help", *path)
+    return run(program, *path, "--help")
 
 
 def flag(short, name, value):
@@ -150,15 +147,23 @@ def cobra(text, path):
     for title, lines in sections.items():
         if "COMMANDS" in title and "ALIAS" not in title and "EXTENSION" not in title:
             subs += [m[1] for m in (re.match(r"^  ([a-z][\w-]*):\s", line) for line in lines) if m]
+    if not path and "HELP TOPICS" in sections and any(line.strip().startswith("gt ") for line in sections.get("USAGE", [])):
+        subs += [line.split(":")[0].strip() for line in sections.get("HELP TOPICS", []) if ":" in line]
     usage = [line.strip() for line in sections.get("USAGE", []) if line.strip()]
-    own = [u for u in usage if "<command>" not in u]
+    own = [u for u in usage if "<command>" not in words(u)]
     low, high = arity(words(own[0])[1 + len(path):]) if own else (0, 0)
+    if path in (["environment"], ["extensions"], ["exit-codes"], ["formatting"]):
+        own, low, high = ["topic"], 0, 0
     if " ".join(path) in FLAG_INSTEAD:
         low = 0
+    if tuple(path) == ("extension", "exec") or (tuple(path) == ("alias", "delete") and own and not own[0].startswith("gh ")):
+        high = None
     aliases = re.findall(r"\w+ ((?:[\w-]+ ?)+)", ", ".join(x.strip() for x in sections.get("ALIASES", []) if x.strip()))
     flags = [flag(*m.groups()) for m in map(FLAG.match, sections.get("FLAGS", [])) if m]
     inherited = [m[2] for m in map(FLAG.match, sections.get("INHERITED FLAGS", [])) if m]
     fields = re.findall(r"[\w]+", " ".join(sections.get("JSON FIELDS", [])))
+    if " ".join(path) == "alias list":
+        fields = []
     return subs, {
         "aliases": sorted({a.split()[-1] for a in aliases} - set(path[-1:])),
         "runs": bool(own) and bool(path),
@@ -224,6 +229,10 @@ def crawl(tool, program):
             following = []
             for path, text in zip(level, pool.map(lambda p: help_of(program, p), level)):
                 subs, node = parse(text, list(path))
+                if tool == "gt" and not path:
+                    subs += ["help", "man"]
+                if tool == "gt" and path == ("auth",):
+                    subs.append("git-credential")
                 nodes[path] = node
                 following += [(*path, sub) for sub in subs]
             level = following
@@ -233,9 +242,18 @@ def crawl(tool, program):
             node = nodes[tuple(path.split())]
             node |= more | {"flags": node["flags"] + more.get("flags", [])}
     if tool == "gt":
+        nodes["secret", "list"]["flags"].append({"long": "account", "kind": "none"})
+        for key in ("secret", "secret-file"):
+            nodes["webhook", "edit"]["flags"].append({"long": key, "kind": "value"})
         # Its help describes some field lists in prose.
         for command in json.loads(run(program, "schema"))["commands"]:
-            nodes[tuple(command["command"].split()[1:])]["json"] = sorted(f["name"] for f in command.get("fields") or [])
+            node = nodes[tuple(command["command"].split()[1:])]
+            fields = sorted(command.get("fields") or [], key=lambda f: f["name"])
+            node["json"] = [f["name"] for f in fields]
+            node["types"] = [{k: v for k, v in f.items() if k != "name"} for f in fields]
+    for path, node in nodes.items():
+        if not node["runs"] and not any(child[:-1] == path for child in nodes):
+            raise ValueError(f"{tool} {' '.join(path)} has neither a handler nor subcommands in its help")
     return nodes
 
 
@@ -288,7 +306,7 @@ def differences(before, after):
             for name in sorted(fields ^ fields2):
                 yield f"  {path} JSON {name}: {'removed' if name in fields else 'new field'}"
             if rest != rest2:
-                yield f"  {path}: arguments, aliases or inherited flags changed"
+                yield f"  {path}: arguments, aliases, inherited flags or field types changed"
 
 
 def surface(tool, info):
@@ -296,7 +314,80 @@ def surface(tool, info):
         return render(info["tag_name"].lstrip("v"), crawl(tool, download(tool, info, pathlib.Path(directory))))
 
 
+API_RECORD = ROOT / "tools/forgejo-api.tsv"
+FORGEJO = "https://codeberg.org/forgejo/forgejo"
+
+
+def api_version():
+    releases = json.loads(fetch("https://codeberg.org/api/v1/repos/forgejo/forgejo/releases?limit=50"))
+    versions = [r["tag_name"][1:] for r in releases if not r["prerelease"] and not r["draft"]
+                and re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", r["tag_name"])]
+    return max(versions, key=lambda version: tuple(map(int, version.split("."))))
+
+
+def api_shape(schema):
+    if "enum" in schema:
+        values = sorted(json.dumps(v, ensure_ascii=False) for v in schema["enum"])
+        return api_shape({k: v for k, v in schema.items() if k != "enum"}) + "{" + ",".join(values) + "}"
+    if "$ref" in schema:
+        return schema["$ref"].split("/")[-1]
+    if "schema" in schema:
+        return api_shape(schema["schema"])
+    if "items" in schema:
+        return "[]" + api_shape(schema["items"])
+    if "additionalProperties" in schema and isinstance(schema["additionalProperties"], dict):
+        return "map:" + api_shape(schema["additionalProperties"])
+    return schema.get("type", "any") + (":" + schema["format"] if schema.get("format") else "")
+
+
+def api_lines(doc):
+    for path, methods in sorted(doc["paths"].items()):
+        for verb, spec in sorted(methods.items()):
+            if verb not in {"get", "put", "post", "patch", "delete", "head", "options"}:
+                continue
+            params = {(p["in"], p["name"]): p for scope in (methods, spec)
+                      for p in scope.get("parameters", [])}
+            args = sorted(f"{p['in']}.{p['name']}:{api_shape(p)}" + ("!" if p.get("required") else "")
+                          for p in params.values())
+            results = sorted(f"{code}:{api_shape(response)}" for code, response in spec.get("responses", {}).items())
+            yield f"{verb.upper()} {path}\t{' '.join(args)}\t{' '.join(results)}"
+    for name, spec in sorted(doc["definitions"].items()):
+        fields = [f"{key}:{api_shape(value)}" + ("!" if key in spec.get("required", []) else "")
+                  for key, value in sorted(spec.get("properties", {}).items())]
+        yield f"model {name}\t{' '.join(fields) or api_shape(spec)}"
+    for name, spec in sorted(doc.get("responses", {}).items()):
+        yield f"response {name}\t{api_shape(spec)}"
+
+
+def api_surface(version):
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.-]+)?", version):
+        raise ValueError(f"invalid Forgejo version {version!r}")
+    doc = json.loads(fetch(f"{FORGEJO}/raw/tag/v{version}/templates/swagger/v1_json.tmpl"))
+    if not doc["paths"] or not doc["definitions"]:
+        raise ValueError("empty Forgejo API description")
+    return list(api_lines(doc))
+
+
+def api_diff(old, new):
+    before, after = set(old), set(new)
+    return [f"- {line}" for line in sorted(before - after)] + [f"+ {line}" for line in sorted(after - before)]
+
+
+def compare_api():
+    pinned, *recorded = API_RECORD.read_text().splitlines()
+    latest = api_version()
+    changes = [] if latest == pinned else api_diff(recorded, api_surface(latest))
+    label = pinned if latest == pinned else f"{pinned} -> {latest}"
+    return bool(changes), "\n  ".join([f"forgejo {label}: {len(changes)} API differences", *changes])
+
+
 def pin(tool, version=None):
+    if tool == "forgejo":
+        version = version or api_version()
+        rows = api_surface(version)
+        API_RECORD.write_text("\n".join([version, *rows, ""]))
+        print(f"forgejo {version}: {len(rows)} API entries recorded in {API_RECORD.relative_to(ROOT)}")
+        return
     text = surface(tool, release(tool, version))
     TOOLS[tool][3].write_text(text)
     subprocess.run(["zig", "fmt", str(TOOLS[tool][3])], check=True, stdout=subprocess.DEVNULL)
@@ -304,6 +395,8 @@ def pin(tool, version=None):
 
 
 def compare(tool):
+    if tool == "forgejo":
+        return compare_api()
     recorded = TOOLS[tool][3].read_text()
     pinned = re.search(r'\.version = "([^"]*)"', recorded)[1]
     info = release(tool)
@@ -317,16 +410,16 @@ def compare(tool):
 
 def check(tools):
     with concurrent.futures.ThreadPoolExecutor() as pool:
-        results = list(pool.map(compare, tools or TOOLS))
+        results = list(pool.map(compare, tools or [*TOOLS, "forgejo"]))
     print("\n".join(text for _, text in results))
     return int(any(changed for changed, _ in results))
 
 
 if __name__ == "__main__":
     match sys.argv[1:]:
-        case ["pin", tool, *version] if tool in TOOLS and len(version) < 2:
+        case ["pin", tool, *version] if (tool == "forgejo" or tool in TOOLS) and len(version) < 2:
             pin(tool, *version)
-        case ["check", *tools] if all(t in TOOLS for t in tools):
+        case ["check", *tools] if all(t == "forgejo" or t in TOOLS for t in tools):
             sys.exit(check(tools))
         case _:
             sys.exit(__doc__)

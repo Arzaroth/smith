@@ -25,7 +25,8 @@ fn currentAccount(ctx: *Ctx, cfg: config.Config, host: config.Host) !config.Host
     return stored;
 }
 
-fn sameLogin(stored: config.Host, previous: config.Host) bool {
+pub fn sameLogin(stored: config.Host, previous: config.Host) bool {
+    if (!config.sameAccount(stored, previous) or !std.mem.eql(u8, stored.scheme, previous.scheme)) return false;
     if (stored.keyring != previous.keyring or stored.expires_at != previous.expires_at or
         !std.mem.eql(u8, stored.oauth_client_id orelse "", previous.oauth_client_id orelse "")) return false;
     if (stored.keyring) return std.mem.eql(u8, stored.keyring_revision orelse "", previous.keyring_revision orelse "");
@@ -35,6 +36,10 @@ fn sameLogin(stored: config.Host, previous: config.Host) bool {
 
 pub fn refreshIfDue(ctx: *Ctx, host: config.Host) !config.Host {
     if (!due(ctx, host)) return host;
+    return renew(ctx, host, false);
+}
+
+pub fn renew(ctx: *Ctx, host: config.Host, force: bool) !config.Host {
     const refresh_lock = try config.lockRefresh(ctx, host);
     defer refresh_lock.close(ctx.io);
     const h = blk: {
@@ -42,7 +47,8 @@ pub fn refreshIfDue(ctx: *Ctx, host: config.Host) !config.Host {
         defer lock.close(ctx.io);
         break :blk try config.withSecrets(ctx, try currentAccount(ctx, try config.load(ctx), host));
     };
-    if (!due(ctx, h)) return h;
+    if (!force and !due(ctx, h)) return h;
+    if (h.refresh_token == null or h.oauth_client_id == null) return ctx.fail("this login cannot be renewed", .{});
 
     const dir = try config.dir(ctx);
     Io.Dir.cwd().access(ctx.io, dir, .{ .write = true }) catch |e| return ctx.fail("cannot save renewed login in {s}: {t}", .{ dir, e });
@@ -65,8 +71,9 @@ pub fn refreshIfDue(ctx: *Ctx, host: config.Host) !config.Host {
         return ctx.fail("login changed for {s}, retry the command", .{host.name});
     }
     if (latest.keyring) {
-        const access = try keyring.lookup(ctx, latest.name, latest.user, .token);
-        const refresh = try keyring.lookup(ctx, latest.name, latest.user, .refresh);
+        const name = try config.keyringName(ctx, latest);
+        const access = try keyring.lookup(ctx, name, latest.user, .token);
+        const refresh = try keyring.lookup(ctx, name, latest.user, .refresh);
         if ((access != null and !std.mem.eql(u8, access.?, h.token orelse "")) or
             (refresh != null and !std.mem.eql(u8, refresh.?, h.refresh_token.?)))
             return ctx.fail("keyring login changed for {s}, retry the command", .{host.name});
@@ -75,7 +82,9 @@ pub fn refreshIfDue(ctx: *Ctx, host: config.Host) !config.Host {
     latest.refresh_token = h.refresh_token;
     apply(ctx, &latest, renewed);
     try cfg.put(ctx.alloc, latest);
-    try config.save(ctx, cfg);
+    const saved = (try config.saveUpdated(ctx, cfg)).account(latest).?;
+    latest.keyring_revision = saved.keyring_revision;
+    latest.keyring = saved.keyring;
     return latest;
 }
 
@@ -87,7 +96,7 @@ fn apply(ctx: *const Ctx, h: *config.Host, t: Tokens) void {
 
 /// Opens the authorization page, waits for the browser to come back with a
 /// code, and trades it for tokens. Returns `host` logged in.
-pub fn login(ctx: *Ctx, host: config.Host, client_id: []const u8) !config.Host {
+pub fn login(ctx: *Ctx, host: config.Host, client_id: []const u8, scopes: ?[]const u8) !config.Host {
     const verifier = try randomString(ctx, 32);
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(verifier, &digest, .{});
@@ -104,13 +113,14 @@ pub fn login(ctx: *Ctx, host: config.Host, client_id: []const u8) !config.Host {
     var timer = try ctx.io.concurrent(expire, .{ ctx.io, &server, &expired, wait });
     defer timer.cancel(ctx.io);
 
-    const url = try std.fmt.allocPrint(ctx.alloc, "{s}/login/oauth/authorize?client_id={s}&redirect_uri={s}&response_type=code&code_challenge={s}&code_challenge_method=S256&state={s}", .{
+    const start = try std.fmt.allocPrint(ctx.alloc, "{s}/login/oauth/authorize?client_id={s}&redirect_uri={s}&response_type=code&code_challenge={s}&code_challenge_method=S256&state={s}", .{
         try host.webBase(ctx.alloc),
         try api.escape(ctx.alloc, client_id),
         try api.escape(ctx.alloc, redirect_uri),
         challenge,
         state,
     });
+    const url = if (scopes) |s| try std.mem.concat(ctx.alloc, u8, &.{ start, "&scope=", try api.escape(ctx.alloc, s) }) else start;
     try ctx.err.print("Opening {s} in your browser.\nIf it does not open, visit it yourself; smith waits for the sign-in to finish.\n", .{url});
     try ctx.err.flush();
     if (!try ctx.launchBrowser(url)) try ctx.err.writeAll("! could not start a browser; open the address above yourself\n");

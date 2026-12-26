@@ -310,3 +310,14 @@ A command or flag smith does not handle is refused, never ignored.
   code only the shim reaches.
 - gt's text is documented as unstable, so its JSON and exit codes are matched.
   fj has no JSON, so its piped English text is.
+
+## Shared command handlers and native parsing (2026-12-26)
+
+Native commands can bind a handler selected by command path at compile time.
+This keeps a single implementation for operations such as editing team
+permissions. The binding supplies smith's own host, repository and output
+rules so environment variables for another CLI cannot redirect a write.
+
+A gt dry run keeps the request structure but masks URL fields, even when
+the upstream tool shows them. A secret may be embedded in the path with
+no query string to identify it.

@@ -1,0 +1,17 @@
+gt repo license list
+gt repo license view mit
+gt repo gitignore list
+gt repo gitignore view go
+gt repo activity --limit 3
+gt repo activity --date invalid
+gt repo deploy-key list
+gt repo deploy-key delete 77
+gt repo deploy-key delete 77 --yes
+gt repo set-default alice/proj
+$ git clone -q $SERVER/alice/proj.git clone
+cd clone
+gt repo set-default --view
+gt repo set-default alice/proj
+gt repo set-default --view
+gt repo set-default --unset
+gt repo set-default --view

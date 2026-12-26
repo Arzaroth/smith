@@ -1,3 +1,4 @@
+const shared = @import("shared.zig");
 const std = @import("std");
 const cli = @import("../cli.zig");
 const Ctx = @import("../Ctx.zig");
@@ -37,6 +38,11 @@ pub const command: cli.Command = .{
         .{ .name = "close", .summary = "Close a milestone.", .usage = name_usage, .min_args = 1, .max_args = 1, .flags = &.{cli.repo_flag}, .run = close },
         .{ .name = "reopen", .summary = "Reopen a milestone.", .usage = name_usage, .min_args = 1, .max_args = 1, .flags = &.{cli.repo_flag}, .run = reopen },
         .{ .name = "delete", .summary = "Delete a milestone.", .usage = name_usage, .min_args = 1, .max_args = 1, .flags = &.{ cli.yes_flag, cli.repo_flag }, .run = delete },
+        shared.group("issue", "Manage the items in a milestone.", &.{
+            shared.command("milestone issue list", "<milestone>", "List issues and pull requests."),
+            shared.command("milestone issue add", "<milestone> <number>...", "Assign items to a milestone."),
+            shared.command("milestone issue remove", "<milestone> <number>...", "Remove items from a milestone."),
+        }),
     },
 };
 

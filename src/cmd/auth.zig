@@ -1,3 +1,4 @@
+const shared = @import("shared.zig");
 const std = @import("std");
 const cli = @import("../cli.zig");
 const Ctx = @import("../Ctx.zig");
@@ -76,6 +77,7 @@ pub const command: cli.Command = .{
             .max_args = 1,
             .run = gitCredential,
         },
+        shared.command("auth refresh", "", "Renew the active OAuth session."),
     },
 };
 
@@ -84,6 +86,17 @@ const user_flag: cli.Flag = .{ .long = "user", .short = 'u', .value = "login", .
 const Route = enum { web, password, token };
 
 fn login(ctx: *Ctx, args: *const cli.Args) !u8 {
+    return signIn(ctx, args, .{});
+}
+
+pub const LoginOptions = struct {
+    user: ?[]const u8 = null,
+    scopes: ?[]const u8 = null,
+    confirm_replace: bool = false,
+    require_keyring: bool = false,
+};
+
+pub fn signIn(ctx: *Ctx, args: *const cli.Args, opts: LoginOptions) !u8 {
     const cfg = try config.load(ctx);
     const name = args.get("hostname") orelse ctx.getenv("SMITH_HOST") orelse
         if (ctx.interactive()) try ctx.prompt("Forgejo hostname:") else return ctx.fail("--hostname is required when not running interactively", .{});
@@ -140,7 +153,7 @@ fn login(ctx: *Ctx, args: *const cli.Args) !u8 {
             const client_id = args.get("client-id") orelse (if (known) |k| k.oauth_client_id else null) orelse
                 (if (found.builtin_client) |b| b.id else null) orelse
                 try askForClient(ctx, host);
-            host = try oauth.login(ctx, host, client_id);
+            host = try oauth.login(ctx, host, client_id, opts.scopes);
         },
     }
 
@@ -153,13 +166,28 @@ fn login(ctx: *Ctx, args: *const cli.Args) !u8 {
         else => return client.failStatus(.GET, "/user", who),
     }
 
+    if (opts.user) |u| if (!std.ascii.eqlIgnoreCase(u, host.user orelse "")) return ctx.fail("credentials do not belong to the requested account", .{});
+    host.require_keyring = opts.require_keyring;
     if (host.ssh_host == null) host.ssh_host = try discoverSshHost(ctx, &client, host);
 
     host.keyring = !args.has("insecure-storage") and keyring.backend(ctx) != .none;
+    const previous = cfg.account(host);
+    if (opts.confirm_replace and previous != null) {
+        if (!ctx.interactive()) {
+            try ctx.err.writeAll("pass --yes to replace an existing login\n");
+            return error.Usage;
+        }
+        if (!try ctx.confirm(try std.fmt.allocPrint(ctx.alloc, "Replace the login for {s} on {s}?", .{ host.user orelse "the unnamed account", host.name }), false)) return error.Canceled;
+    }
     {
         const lock = try config.lockHosts(ctx);
         defer lock.close(ctx.io);
         var latest = try config.load(ctx);
+        if (opts.confirm_replace) {
+            const current = latest.account(host);
+            if ((current == null) != (previous == null) or (current != null and !unchanged(current.?, previous.?)))
+                return ctx.fail("login changed for {s}, retry the command", .{host.name});
+        }
         try latest.put(ctx.alloc, host);
         if (latest.default_host == null) latest.default_host = host.name;
         try config.save(ctx, latest);
@@ -376,14 +404,27 @@ fn chosenHost(ctx: *Ctx, cfg: config.Config, args: *const cli.Args) ![]const u8 
     return ctx.fail("pass --hostname; smith is logged in to several hosts ({s})", .{try std.mem.join(ctx.alloc, ", ", names.items)});
 }
 
-fn logout(ctx: *Ctx, args: *const cli.Args) !u8 {
+fn unchanged(current: config.Host, previous: config.Host) bool {
+    return current.active == previous.active and oauth.sameLogin(current, previous);
+}
+
+pub fn logout(ctx: *Ctx, args: *const cli.Args) !u8 {
+    return removeLogin(ctx, args, null);
+}
+
+pub fn logoutConfirmed(ctx: *Ctx, previous: config.Host) !u8 {
+    return removeLogin(ctx, null, previous);
+}
+
+fn removeLogin(ctx: *Ctx, args: ?*const cli.Args, previous: ?config.Host) !u8 {
     const lock = try config.lockHosts(ctx);
     defer lock.close(ctx.io);
     var cfg = try config.load(ctx);
-    const name = try chosenHost(ctx, cfg, args);
-    const user = args.get("user");
+    const name = if (previous) |h| h.name else try chosenHost(ctx, cfg, args.?);
+    const user = if (previous) |h| h.user else args.?.get("user");
     const removed = try cfg.remove(ctx.alloc, name, user) orelse
         return if (user) |u| ctx.fail("no account {s} on {s}", .{ u, name }) else ctx.fail("not logged in to {s}", .{name});
+    if (previous) |h| if (!unchanged(removed, h)) return ctx.fail("login changed for {s}, retry the command", .{name});
     try config.save(ctx, cfg);
     try config.forgetSecrets(ctx, removed);
     try ctx.err.print("✓ Logged out of {s}", .{removed.name});
@@ -476,12 +517,12 @@ fn setupGit(ctx: *Ctx, args: *const cli.Args) !u8 {
     return 0;
 }
 
-fn helperKey(ctx: *Ctx, h: config.Host) ![]const u8 {
+pub fn helperKey(ctx: *Ctx, h: config.Host) ![]const u8 {
     return std.fmt.allocPrint(ctx.alloc, "credential.{s}.helper", .{try h.webBase(ctx.alloc)});
 }
 
 /// The helper git runs.
-fn helperCommand(ctx: *Ctx) ![]const u8 {
+pub fn helperCommand(ctx: *Ctx) ![]const u8 {
     return std.fmt.allocPrint(ctx.alloc, "!{s} auth git-credential", .{try shellQuote(ctx.alloc, try ctx.ownPath())});
 }
 
@@ -492,7 +533,7 @@ fn configureGit(ctx: *Ctx, h: config.Host, helper: []const u8) !void {
 }
 
 /// Whether git already asks this very binary for the host's credentials.
-fn gitConfigured(ctx: *Ctx, h: config.Host, helper: []const u8) !bool {
+pub fn gitConfigured(ctx: *Ctx, h: config.Host, helper: []const u8) !bool {
     const helpers = try git.capture(ctx, &.{ "config", "--global", "--get-all", try helperKey(ctx, h) }) orelse return false;
     var lines = std.mem.splitScalar(u8, helpers, '\n');
     while (lines.next()) |line| if (std.mem.eql(u8, line, helper)) return true;

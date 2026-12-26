@@ -1,0 +1,19 @@
+gt repo edit
+gt repo edit --add-topic invalid!
+gt repo edit --description example --enable-issues --allow-squash=false --enable-actions --dry-run
+gt repo edit --add-topic zig --add-topic testing --remove-topic zzz --dry-run
+gt repo edit --add-topic more --description "test description"
+gt repo edit --remove-topic more
+gt repo edit --default-branch missing
+gt repo rename proj
+gt repo rename changed --dry-run
+gt repo transfer alice --yes
+gt repo transfer bob --dry-run
+gt repo delete alice/proj
+gt repo archive
+gt repo archive --dry-run
+gt repo archive alice/proj --yes
+gt repo archive alice/proj --yes
+gt repo unarchive alice/proj
+gt repo unarchive alice/proj
+gt repo view

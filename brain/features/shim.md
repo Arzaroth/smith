@@ -5,7 +5,8 @@ CLI from smith's own logins, for tools that know Forgejo only through them.
 T3 Code is one. Why it is built this way: [decisions](../decisions.md).
 
 **The name decides.** `main` asks `Tool.called(argv[0])` and hands over to
-`Tool.run`. Aliases, preferences and help are not smith's there.
+`Tool.run`. Each front end uses its own argument grammar. gt aliases are
+separate from native aliases.
 
 **One tool is three things**:
 
@@ -69,8 +70,9 @@ directory is writable, else in `~/.local/bin`. A link is smith's when it points
 at a file named `smith` or at this binary; anything else is never replaced or
 removed. Another program of that name on `PATH` needs `--force`. fj is refused,
 `--force` or not, while a `keys.json` lists hosts: installing it would bring
-those old tokens back into use. Windows is refused: links need elevation there,
-and a copy would go stale on upgrade.
+those old tokens back into use. On Windows a copy acts as a launcher.
+The matching `.shim` file identifies the installed smith to run and records the
+digest of the copy for ownership checks. Upgrades replace the target smith.
 
 `shim run <gt|fj> -- <args>` answers once, without a link.
 
@@ -102,13 +104,46 @@ compared: it shows new gh features smith may want to follow. gh and gt
 downloads are checked against their published checksums; fj publishes none. The
 check needs the network, so it is not part of the gate.
 
-What each gt and fj command still needs from smith is listed in
-`docs/shims/*.tsv`: `direct` same command and flags, `translate` other names,
-`improve-flags` smith lacks a flag, `improve` smith lacks the command, `server`
-Forgejo has no API for it, `none` not a forge command.
+The same check compares Forgejo releases against `tools/forgejo-api.tsv`.
+Use `mise run upstream-pin forgejo 17.0.5` to reproduce the baseline.
+The release tag supplies the Swagger template. The comparison includes
+paths, methods, parameters, success responses and model fields. An added
+endpoint is a cue to check refused commands and server-dependent options.
+
+## Release coverage
+
+The [inventory](../../docs/shims/README.md) includes gt 2.3.0's 345 runnable
+paths and fj 0.7.0's 173. All fj paths have handlers. gt has 302 handlers,
+30 server limitations and 13 installation or extension commands refused.
+Every runnable path needs an answer or a reason. The crawler also checks for
+leaves incorrectly classified as groups. It records hidden Git credential and
+manual commands and the types, nullability and formats used by `gt schema`.
+
+The gt `help` and `man` commands render smith's own descriptions. The
+`environment`, `extensions`, `formatting` and `exit-codes` topics also work
+as commands. Use `fj version` for identification. The pinned fj exits 2 on
+`--version`.
+
+Native smith can bind the same operation through `cmd/shared.zig`. It builds a
+`cli.Command` at compile time. Native arguments keep smith's repository and
+account resolution, native help, plain `--json` and standard output filters.
+They bypass compatibility alias expansion and the gt and fj environment
+selectors. Schema-dependent gt output and fj text stay in their handlers.
+
+## Known differences
+
+Webhook dry runs mask entire URLs, including paths. The two webhook
+comparisons that report a difference at `requests[0].body.config.url`
+exercise this boundary. Do not normalize these differences out of the
+comparison. There is a dedicated regression test for the masking.
+A passing comparison covers the particular inputs exercised. Some features
+need a server with a runner, a matching version or administrative rights.
 
 ## Sources
 
+- `src/shim/gt_credential.zig`
+- `src/cmd/shared.zig`
+- `src/shim/completion.zig`
 - `src/shim/Tool.zig`
 - `src/shim/surface.zig`
 - `src/shim/output.zig`

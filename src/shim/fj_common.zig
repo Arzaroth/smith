@@ -170,6 +170,7 @@ fn exact(ctx: *Ctx, cfg: config.Config, name: []const u8, scheme: ?[]const u8) !
 
 /// A client for a command that needs no repository.
 pub fn server(ctx: *Ctx, inv: *const Invocation) !api.Client {
+    if (inv.native != null) return api.Client.init(ctx, try repo.hostFor(ctx, try config.load(ctx), null));
     return api.Client.init(ctx, (try place(ctx, inv, null)).host);
 }
 
@@ -177,6 +178,10 @@ pub const Target = struct { client: api.Client, repo: repo.Repo };
 
 /// A client and the repository, which must be known.
 pub fn repository(ctx: *Ctx, inv: *const Invocation, arg: ?[]const u8) !Target {
+    if (inv.native != null) {
+        const t = try @import("gt_target.zig").repository(ctx, inv, arg);
+        return .{ .repo = t.repo, .client = t.client };
+    }
     const p = try place(ctx, inv, arg);
     const owner = p.owner orelse return ctx.fail("couldn't get repo name, please specify", .{});
     const client = try api.Client.init(ctx, p.host);

@@ -38,6 +38,7 @@ const Generator = struct {
     w: *Writer,
     name: []const u8,
     s: *const Surface,
+    root: ?*const Command = null,
 
     /// The name as part of a function's.
     fn identifier(g: Generator) !void {
@@ -276,7 +277,7 @@ const Generator = struct {
     fn powershell(g: Generator) !void {
         const w = g.w;
         try w.print("Register-ArgumentCompleter -Native -CommandName '{s}' -ScriptBlock {{\n    param($wordToComplete, $commandAst, $cursorPosition)\n    $table = @{{\n", .{g.name});
-        try g.powershellNode("", null);
+        try g.powershellNode("", g.root);
         for (g.s.commands) |*c| try g.powershellNode(c.path, c);
         try w.writeAll(
             \\    }
@@ -340,3 +341,8 @@ const Generator = struct {
         try w.writeAll("  ]\n");
     }
 };
+
+pub fn nativePowerShell(w: *Writer, root: *const Command, s: *const Surface) !void {
+    const g: Generator = .{ .w = w, .name = root.path, .s = s, .root = root };
+    try g.powershell();
+}

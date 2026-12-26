@@ -128,7 +128,18 @@ Each login is an account, keyed by host and user
 - `SMITH_TOKEN` replaces the token of the default host only, and
   `SMITH_TOKEN_<HOST>` that of one host; either turns refreshing off.
 
+## Renewal and compatibility
+
+`auth refresh` forces renewal of the active browser login. The gt variant
+also accepts `--host` and `--user`. gt login defaults to a required keyring.
+Explicit `--credential-store file` selects file storage. The hidden
+`gt auth git-credential` checks origin and account before answering a Git
+request. See the [shim](shim.md) for the T3 Code contract.
+
 ## Sources
+
+- `src/shim/gt_credential.zig`
+- `src/shim/gt_local.zig`
 
 - `src/cmd/auth.zig`
 - `src/caps.zig`

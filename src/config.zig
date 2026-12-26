@@ -31,6 +31,7 @@ pub const Host = struct {
     active: bool = true,
     /// The token and refresh token live in the system keyring, not here.
     keyring: bool = false,
+    require_keyring: bool = false,
     keyring_revision: ?[]const u8 = null,
 
     pub fn apiBase(h: Host, alloc: Allocator) ![]const u8 {
@@ -153,7 +154,7 @@ pub const Config = struct {
     }
 };
 
-fn sameAccount(a: Host, b: Host) bool {
+pub fn sameAccount(a: Host, b: Host) bool {
     if (!std.ascii.eqlIgnoreCase(a.name, b.name)) return false;
     if (a.user == null or b.user == null) return a.user == null and b.user == null;
     return std.ascii.eqlIgnoreCase(a.user.?, b.user.?);
@@ -190,28 +191,50 @@ pub fn withEnv(ctx: *Ctx, cfg: Config, host: Host) !Host {
     var h = host;
     if (token) |t| {
         h.token = t;
+        h.user = null;
         h.refresh_token = null;
         h.expires_at = null;
     }
     return withSecrets(ctx, h);
 }
 
+pub fn keyringName(ctx: *Ctx, host: Host) ![]const u8 {
+    const revision = host.keyring_revision orelse return host.name;
+    if (!std.mem.startsWith(u8, revision, "v2-")) return host.name;
+    return std.fmt.allocPrint(ctx.alloc, "{s}#{s}", .{ host.name, revision });
+}
+
 /// Fills in an account's token and refresh token from the keyring, when
 /// that is where they live and nothing else supplied them.
 pub fn withSecrets(ctx: *Ctx, host: Host) !Host {
     if (!host.keyring or host.token != null) return host;
-    var h = host;
-    h.token = try keyring.lookup(ctx, h.name, h.user, .token);
+    var h = try readRevision(ctx, host);
+    if (h.token == null or (h.oauth_client_id != null and h.refresh_token == null)) {
+        const latest = (try load(ctx)).account(host);
+        if (latest) |current| {
+            if (current.keyring and std.mem.eql(u8, current.scheme, host.scheme) and
+                !std.mem.eql(u8, host.keyring_revision orelse "", current.keyring_revision orelse ""))
+                h = try readRevision(ctx, current);
+        }
+    }
     if (h.token == null) try ctx.err.print("! no token for {s} in the system keyring; run `smith auth login --hostname {s}`\n", .{ h.name, h.name });
-    if (h.refresh_token == null and h.oauth_client_id != null) h.refresh_token = try keyring.lookup(ctx, h.name, h.user, .refresh);
+    return h;
+}
+
+fn readRevision(ctx: *Ctx, host: Host) !Host {
+    var h = host;
+    const name = try keyringName(ctx, h);
+    h.token = try keyring.lookup(ctx, name, h.user, .token);
+    if (h.refresh_token == null and h.oauth_client_id != null) h.refresh_token = try keyring.lookup(ctx, name, h.user, .refresh);
     return h;
 }
 
 /// Removes an account's secrets from the keyring.
 pub fn forgetSecrets(ctx: *Ctx, host: Host) !void {
     if (!host.keyring) return;
-    try keyring.remove(ctx, host.name, host.user, .token);
-    try keyring.remove(ctx, host.name, host.user, .refresh);
+    const name = try keyringName(ctx, host);
+    try keyring.remove(ctx, name, host.user, .token);
+    try keyring.remove(ctx, name, host.user, .refresh);
 }
 /// Whether `SMITH_TOKEN` is set but was kept from `host` by `withEnv`.
 pub fn tokenWithheld(ctx: *const Ctx, host: Host) bool {
@@ -270,25 +293,30 @@ pub fn load(ctx: *Ctx) !Config {
 
 /// The config as written: secrets of keyring accounts go to the keyring and
 /// out of the file. An account the keyring refuses keeps them in the file.
-fn moveSecrets(ctx: *Ctx, config: Config) !Config {
+fn moveSecrets(ctx: *Ctx, config: Config, staged: *std.ArrayList(Host)) !Config {
     const hosts = try ctx.alloc.dupe(Host, config.hosts);
     for (hosts) |*h| {
+        if (h.require_keyring and !h.keyring) return ctx.fail("system keyring required for {s}", .{h.name});
         if (!h.keyring) {
             h.keyring_revision = null;
             continue;
         }
         if (h.token == null and h.refresh_token == null) continue;
-        h.keyring_revision = try ctx.nonce();
+        h.keyring_revision = try std.fmt.allocPrint(ctx.alloc, "v2-{s}", .{try ctx.nonce()});
+        const name = try keyringName(ctx, h.*);
+        try staged.append(ctx.alloc, h.*);
         var ok = true;
-        if (h.token) |t| ok = try keyring.store(ctx, h.name, h.user, .token, t);
+        if (h.token) |t| ok = try keyring.store(ctx, name, h.user, .token, t);
         if (ok) if (h.refresh_token) |t| {
-            ok = try keyring.store(ctx, h.name, h.user, .refresh, t);
+            ok = try keyring.store(ctx, name, h.user, .refresh, t);
         };
         if (ok) {
             h.token = null;
             h.refresh_token = null;
         } else {
-            try keyring.remove(ctx, h.name, h.user, .token);
+            if (h.require_keyring) return ctx.fail("the system keyring could not store credentials for {s}", .{h.name});
+            try forgetSecrets(ctx, h.*);
+            _ = staged.pop();
             h.keyring = false;
             h.keyring_revision = null;
             try ctx.err.print("! the system keyring did not take the token for {s}; it is kept in hosts.zon\n", .{h.name});
@@ -299,7 +327,14 @@ fn moveSecrets(ctx: *Ctx, config: Config) !Config {
     return out;
 }
 pub fn save(ctx: *Ctx, config_in: Config) !void {
-    const config = try moveSecrets(ctx, config_in);
+    _ = try saveUpdated(ctx, config_in);
+}
+
+pub fn saveUpdated(ctx: *Ctx, config_in: Config) !Config {
+    const previous = try load(ctx);
+    var staged: std.ArrayList(Host) = .empty;
+    errdefer for (staged.items) |h| forgetSecrets(ctx, h) catch {};
+    const config = try moveSecrets(ctx, config_in, &staged);
     const d = try dir(ctx);
     const cwd = Io.Dir.cwd();
     cwd.createDirPath(ctx.io, d) catch |e| return ctx.fail("cannot create {s}: {t}", .{ d, e });
@@ -312,7 +347,15 @@ pub fn save(ctx: *Ctx, config_in: Config) !void {
     const tmp = try std.fmt.allocPrint(ctx.alloc, "{s}.{s}.tmp", .{ path, try ctx.nonce() });
     cwd.writeFile(ctx.io, .{ .sub_path = tmp, .data = aw.written(), .flags = .{ .permissions = platform.private_file, .exclusive = true } }) catch |e|
         return ctx.fail("cannot write {s}: {t}", .{ tmp, e });
+    errdefer cwd.deleteFile(ctx.io, tmp) catch {};
     cwd.rename(tmp, cwd, path, ctx.io) catch |e| return ctx.fail("cannot write {s}: {t}", .{ path, e });
+    for (previous.hosts) |old| {
+        if (!old.keyring) continue;
+        const current = config.account(old) orelse continue;
+        if (!current.keyring or !std.mem.eql(u8, old.keyring_revision orelse "", current.keyring_revision orelse ""))
+            forgetSecrets(ctx, old) catch {};
+    }
+    return config;
 }
 
 const testing = std.testing;

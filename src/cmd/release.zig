@@ -1,3 +1,4 @@
+const shared = @import("shared.zig");
 const std = @import("std");
 const Io = std.Io;
 const cli = @import("../cli.zig");
@@ -117,6 +118,7 @@ pub const command: cli.Command = .{
             .flags = &.{cli.repo_flag},
             .run = renameAsset,
         },
+        shared.renamed("list-assets", shared.command("release asset list", "<tag>", "List release assets.")),
     },
 };
 

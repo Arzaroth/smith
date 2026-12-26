@@ -1,6 +1,7 @@
 //! What issues and pull requests share beyond the everyday commands:
 //! comments by ID, attachments, dependencies, locking, pinning and the
 //! timeline. Forgejo serves both through its issue endpoints.
+const shared = @import("shared.zig");
 const std = @import("std");
 const Io = std.Io;
 const json = std.json;
@@ -36,6 +37,7 @@ const of_comment: cli.Flag = .{ .long = "comment", .help = "The number is the ID
 
 /// The commands, for `issue` or for `pr`.
 pub fn For(comptime kind: Kind) type {
+    const prefix = if (kind == .pull) "pr " else "issue ";
     const usage = if (kind == .pull) "[<number> | <url> | <branch>]" else "<number>";
     const min = if (kind == .pull) 0 else 1;
     const what = comptime kind.a();
@@ -70,6 +72,10 @@ pub fn For(comptime kind: Kind) type {
                     .run = with(downloadAttachments),
                 },
                 .{ .name = "delete", .summary = "Delete an attached file.", .usage = "<number> <name | id>", .min_args = 2, .max_args = 2, .flags = &.{ of_comment, cli.yes_flag, cli.repo_flag }, .run = with(deleteAttachment) },
+                shared.command(prefix ++ "attachment view", "<number> <id>", "Inspect an attachment."),
+                shared.command(prefix ++ "attachment edit", "<number> <id>", "Change an attachment's name."),
+                shared.renamed("view-comment", shared.command(prefix ++ "comment attachment view", "<comment> <id>", "Inspect a comment attachment.")),
+                shared.renamed("edit-comment", shared.command(prefix ++ "comment attachment edit", "<comment> <id>", "Rename a comment attachment.")),
             },
         };
         pub const dependency: cli.Command = .{

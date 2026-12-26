@@ -1,4 +1,5 @@
 //! `wiki`: the pages of a repository's wiki.
+const shared = @import("shared.zig");
 const std = @import("std");
 const cli = @import("../cli.zig");
 const Ctx = @import("../Ctx.zig");
@@ -20,6 +21,7 @@ pub const command: cli.Command = .{
         .{ .name = "edit", .summary = "Change a page, in the editor unless a flag says how.", .usage = "<title>", .min_args = 1, .max_args = 1, .flags = &.{ .{ .long = "title", .short = 't', .value = "string", .help = "Rename it" }, common.body_flag, common.body_file_flag, message_flag, cli.repo_flag }, .run = edit },
         .{ .name = "delete", .summary = "Delete a page.", .usage = "<title>", .min_args = 1, .max_args = 1, .flags = &.{ cli.yes_flag, cli.repo_flag }, .run = delete },
         .{ .name = "history", .pages = true, .summary = "List the changes to a page, newest first.", .usage = "<title>", .min_args = 1, .max_args = 1, .flags = &.{ cli.limit_flag, cli.json_flag, cli.repo_flag }, .run = history },
+        shared.forgejo("wiki clone", "", "Clone the wiki repository."),
     },
 };
 

@@ -144,6 +144,14 @@ test "fj has an explicit answer for every recorded command" {
     try std.testing.expectEqual(0, tool.pending());
 }
 
+test "fj takes version as a command only" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{ .config = false });
+    defer h.deinit();
+    try run(&h, 2, &.{"--version"});
+    try run(&h, 0, &.{"version"});
+}
+
 test "fj rejects repository paths that change the request target" {
     var h: Harness = undefined;
     try h.init(&.{}, .{});
