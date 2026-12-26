@@ -72,7 +72,9 @@ const Boards = struct {
     fn all(b: *Boards) ![]Value {
         if (!try capabilities.available(&b.client, b.schema, "get"))
             return b.client.ctx.fail("project boards require Forgejo 18 or later", .{});
-        const items = try b.client.listValues(b.path, std.math.maxInt(u32), null);
+        const max_boards = 10000;
+        const items = try b.client.listValues(b.path, max_boards + 1, null);
+        if (items.len > max_boards) return b.client.ctx.fail("too many projects to identify a board safely", .{});
         for (items) |*v| try b.decorate(v, null);
         return items;
     }
@@ -114,7 +116,7 @@ fn list(ctx: *Ctx, inv: *const Invocation) !u8 {
 }
 
 fn find(ctx: *Ctx, inv: *const Invocation, all: []const Value, raw: []const u8) !Value {
-    return meta.find(ctx, all, "project", "title", raw, inv.on("by-name"));
+    return meta.find(ctx, all, "project", "title", raw, inv.on("by-name") or std.mem.indexOfScalar(u8, raw, '_') != null);
 }
 
 fn view(ctx: *Ctx, inv: *const Invocation) !u8 {

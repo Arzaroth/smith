@@ -57,7 +57,9 @@ comptime {
 }
 
 fn positive(ctx: *Ctx, s: []const u8) !i64 {
-    const n = std.fmt.parseInt(i64, s, 10) catch 0;
+    const raw = if (std.mem.startsWith(u8, s, "#")) s[1..] else s;
+    if (std.mem.indexOfScalar(u8, raw, '_') != null) return common.usage(ctx, "expected a positive ID", .{});
+    const n = std.fmt.parseInt(i64, raw, 10) catch 0;
     if (n <= 0) return common.usage(ctx, "expected a positive ID", .{});
     return n;
 }
@@ -107,14 +109,20 @@ const Reviews = struct {
         return eql(u8, shape.text(v, "state"), "PENDING") and std.ascii.eqlIgnoreCase(shape.text(v, "user.login"), login);
     }
 
+    fn entries(r: *Reviews, id: i64) ![]const json.Value {
+        const value = try r.t.client.getValue(try r.path(id, "/comments"));
+        if (value == .null) return &.{};
+        if (value != .array) return r.ctx.fail("expected an array of review comments", .{});
+        return value.array.items;
+    }
+
     fn inlineComments(r: *Reviews, only: ?i64) ![]json.Value {
         var items: std.ArrayList(json.Value) = .empty;
         if (only) |id| {
-            try items.appendSlice(r.ctx.alloc, try r.t.client.listValues(try r.path(id, "/comments"), pulls.everything, null));
+            try items.appendSlice(r.ctx.alloc, try r.entries(id));
         } else for (try r.all()) |item| {
             if (shape.int(item, "comments_count") == 0 or eql(u8, shape.text(item, "state"), "PENDING")) continue;
-            const location = try r.path(shape.int(item, "id"), "/comments");
-            try items.appendSlice(r.ctx.alloc, try r.t.client.listValues(location, pulls.everything, null));
+            try items.appendSlice(r.ctx.alloc, try r.entries(shape.int(item, "id")));
         }
         std.mem.sort(json.Value, items.items, {}, before);
         return items.items;

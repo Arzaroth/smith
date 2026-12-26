@@ -4,8 +4,9 @@
   surface.py check [<tool>...]        compare the latest releases with it
 
 `check` exits 1 when a newer release adds, removes or changes anything. Only
-names, flags, arity and JSON field names and types are kept, never help text. Forgejo records endpoints and schemas from the release tag. The
-downloaded programs run in bubblewrap, without network or a real home.
+names, flags, arity and JSON field names and types are kept, never help text.
+Forgejo records endpoints and schemas from the release tag. The downloaded
+programs run in bubblewrap, without network or a real home.
 """
 
 import concurrent.futures
@@ -318,11 +319,16 @@ FORGEJO = "https://codeberg.org/forgejo/forgejo"
 
 
 def api_version():
-    info = json.loads(fetch("https://codeberg.org/api/v1/repos/forgejo/forgejo/releases/latest"))
-    return info["tag_name"].removeprefix("v")
+    releases = json.loads(fetch("https://codeberg.org/api/v1/repos/forgejo/forgejo/releases?limit=50"))
+    versions = [r["tag_name"][1:] for r in releases if not r["prerelease"] and not r["draft"]
+                and re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", r["tag_name"])]
+    return max(versions, key=lambda version: tuple(map(int, version.split("."))))
 
 
 def api_shape(schema):
+    if "enum" in schema:
+        values = sorted(json.dumps(v, ensure_ascii=False) for v in schema["enum"])
+        return api_shape({k: v for k, v in schema.items() if k != "enum"}) + "{" + ",".join(values) + "}"
     if "$ref" in schema:
         return schema["$ref"].split("/")[-1]
     if "schema" in schema:
@@ -341,7 +347,7 @@ def api_lines(doc):
                 continue
             args = sorted(f"{p['in']}.{p['name']}:{api_shape(p)}" + ("!" if p.get("required") else "")
                           for p in spec.get("parameters", []))
-            results = sorted(f"{code}:{api_shape(response)}" for code, response in spec.get("responses", {}).items() if code.startswith("2"))
+            results = sorted(f"{code}:{api_shape(response)}" for code, response in spec.get("responses", {}).items())
             yield f"{verb.upper()} {path}\t{' '.join(args)}\t{' '.join(results)}"
     for name, spec in sorted(doc["definitions"].items()):
         fields = [f"{key}:{api_shape(value)}" + ("!" if key in spec.get("required", []) else "")
