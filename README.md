@@ -139,29 +139,49 @@ remote work without logging in.
 ## Commands
 
 ```sh
-smith pr list | view | diff | create | checkout | merge | checks | review
-smith pr status | update-branch | ready | comment | close | reopen | edit
-smith issue list | view | create | close | reopen | comment | edit
-smith repo clone | view | list | create | fork | edit | sync | archive | delete | set-default
-smith run list | view | watch | cancel | rerun | download
-smith workflow list | run
+smith pr list | view | diff | create | checkout | merge | checks | review | reviews
+smith pr status | update-branch | ready | comment | close | reopen | edit | delete
+smith pr backport | clean | commits
+smith issue list | view | create | close | reopen | comment | edit | delete | templates
+smith issue lock | unlock | pin | unpin | attachment | dependency | timeline  # also pr
+smith issue list-comments | view-comment | edit-comment | delete-comment    # also pr
+smith repo clone | view | list | create | fork | edit | sync | archive | unarchive | delete
+smith repo set-default | rename | transfer | migrate | activity | deploy-key | readme
+smith repo star | unstar | star-status | watch | unwatch | watch-status | license | gitignore
+smith branch list | view | create | rename | delete | protection
+smith tag list | view | create | delete | protect | unprotect | protection
+smith commit list | view | status | compare | diff | pr
+smith run list | view | watch | cancel | rerun | download | jobs | artifacts | delete
+smith workflow list | view | run
+smith runner list | view | delete | token
+smith webhook list | view | create | edit | delete | test
 smith release list | view | create | edit | upload | download | delete
-smith label list | create | edit | delete | clone
+smith release list-assets | rename-asset | delete-asset
+smith package list | versions | view | upload | delete | link | unlink
+smith wiki list | view | create | edit | delete | history | clone
+smith label list | create | edit | delete | clone | import | export
 smith time list | create | delete | reset | start | stop | cancel | status
-smith milestone list | view | create | edit | close | reopen | delete
+smith milestone list | view | create | edit | close | reopen | delete | issue
 smith secret list | set | delete          # --org ORG or --user for other scopes
 smith variable list | get | set | delete
 smith search repos | issues | prs
 smith status                              # what needs you across the host
-smith notification list | read
-smith ssh-key | gpg-key list | add | delete
-smith org list
-smith auth login | status | switch | logout | token | setup-git
+smith notification list | view | read | mark-unread | pin | unpin | watch
+smith ssh-key list | view | add | delete
+smith gpg-key list | view | add | delete | token | verify
+smith user view | search | edit | activity | starred | followers | following | follow | unfollow
+smith user blocked | block | unblock
+smith org list | view | create | edit | delete | member | activity | visibility | label
+smith team list | view | create | edit | delete | member | repo
+smith admin user | org | email | cron
+smith activity [<user>]
+smith auth login | status | switch | refresh | logout | token | setup-git
 smith alias set | list | delete | import
-smith config get | set | unset | list
+smith config get | set | unset | list | path
 smith api <endpoint> [-X METHOD] [-f key=value] [-F key=typed] [--paginate]
+smith doctor [-R OWNER/REPO]
 smith browse [<n> | <path>[:<line>]] [--settings] [--actions]
-smith completion bash | zsh | fish
+smith completion bash | zsh | fish | powershell
 smith shim install | uninstall | run <gt|fj>
 smith help [<command>] | reference | skill
 ```
@@ -278,12 +298,13 @@ This links `gt` to smith, next to smith itself or in `~/.local/bin` (`--dir`
 picks another place). The tool must have that directory on its `PATH`; restart
 it afterwards. `smith shim run gt -- auth status` tries it without installing.
 
-The stand-ins use smith's logins. The fj command tree follows forgejo-cli
-0.7.0. The gt tree follows Gitea CLI 2.3.0 and includes issue and pull
-request changes, releases, branches, tags, commits, labels, milestones,
-time tracking, accounts, Actions, webhooks and wikis. Some gt commands
-and flags remain unavailable. Unsupported operations return an error.
-See [the inventories](docs/shims/) for the upstream commands and flags.
+The stand-ins use smith's logins. They cover all 173 runnable paths in
+forgejo-cli 0.7.0 and implement 293 of 345 paths in Gitea CLI 2.3.0. The
+remaining 52 gt paths return an error. These include operations Forgejo
+doesn't expose and managing gt's own extensions, skills and updates.
+The [compatibility tables](docs/shims/README.md) list each command, flag,
+smith counterpart and known differences. Use `gt schema` to see the JSON
+fields and types that scripts can request.
 
 smith never copies credentials into either CLI's files. For T3 Code, install
 gt. T3 Code reads fj credentials directly from `keys.json` and falls back

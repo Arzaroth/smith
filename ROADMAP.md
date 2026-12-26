@@ -150,20 +150,18 @@ API reference: `https://<host>/swagger.v1.json`. Developed against Forgejo
 
 ## Full stand-ins for gt and fj
 
-Each step adds the public smith commands it needs. The command-by-command list
-is in `docs/shims/`.
+The [compatibility tables](docs/shims/README.md) track commands and flags
+against the pinned releases, including explicit refusals.
 
-- [x] The recorded grammars, the layer that answers or refuses, exit codes, and
-      `mise run upstream` to follow gh, gt and fj releases.
-- [x] gt's lists and views of what smith covers, with gt's exact JSON.
-- [ ] The other gt commands smith covers: creating, editing, closing, merging,
-      `pr checks|status|diff|checkout`, runs, searches of issues.
-- [x] Route the fj command tree and install launchers on Windows.
-- [ ] Branches, tags, commits, wiki, deploy keys, attachments.
-- [ ] Comments, reviews, dependencies, timelines, locking and pinning.
-- [ ] Organizations, teams, users.
-- [x] Webhooks, runners and tracked time.
-- [ ] Packages and administration.
+- [x] Record grammars and compare gh, gt and fj with `mise run upstream`.
+- [x] Parse both command trees and check each path for a handler or refusal.
+- [x] Support gt JSON fields, schema queries, exit codes and dry runs.
+- [x] Compare fj's piped English output on disposable Forgejo instances.
+- [x] Install both launchers on Windows and both symbolic links on Unix.
+- [x] Add branches, tags, commits, wiki pages, deploy keys and attachments.
+- [x] Add comments, reviews, dependencies, timelines, locking and pinning.
+- [x] Add organizations, teams, user profiles and administration.
+- [x] Add webhooks, runners, tracked time and packages.
 
 ## Not planned
 
