@@ -22,6 +22,9 @@ test "fj issue close validates each explicit server and the repository root befo
     try fj.run(&h, 2, &.{ "issue", "close", "7", "--remote", "nested" });
     try fj.run(&h, 2, &.{ "issue", "close", "git@other.invalid:prefix/o/r.git#7" });
     try fj.run(&h, 2, &.{ "issue", "close", "o/r?x#7" });
+    try fj.run(&h, 2, &.{ "issue", "close", "other.invalid:123/r#7" });
+    try fj.run(&h, 2, &.{ "issue", "close", "other.invalid:98765/o/r#7" });
+    try fj.run(&h, 2, &.{ "issue", "close", "https://a%40b@other.invalid/o%2Fr/r#7" });
     try fj.run(&h, 2, &.{ "--host", "other.invalid", "issue", "close", qualified, "-w", "stop" });
     try fj.run(&h, 2, &.{ "issue", "close", qualified, "--remote", "different" });
     try fj.run(&h, 2, &.{ "--host", secure, "issue", "close", "o/r#7" });
@@ -31,6 +34,10 @@ test "fj issue close validates each explicit server and the repository root befo
 
     try fj.run(&h, 0, &.{ "--host", base, "issue", "close", qualified, "--remote", "origin" });
     try std.testing.expectEqual(1, h.mock.count(.PATCH, endpoint));
+    const escaped = try std.fmt.allocPrint(a, "http://alice%40example.org@{s}/o/r.git", .{authority});
+    try h.git(&.{ "-C", "clone", "remote", "add", "escaped", escaped });
+    try fj.run(&h, 0, &.{ "issue", "close", "7", "--remote", "escaped" });
+    try std.testing.expectEqual(2, h.mock.count(.PATCH, endpoint));
 }
 
 test "fj issue close comments first and prints what it closed" {

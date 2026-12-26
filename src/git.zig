@@ -184,6 +184,10 @@ fn expectUrl(url: []const u8, host: []const u8, owner: []const u8, repo: []const
 }
 
 test parseRemoteUrl {
+    try testing.expectEqual(@as(?u16, 2222), parseRemoteUrl("ssh://git@host:2222/o/r").?.ssh_port);
+    try testing.expectEqual(null, parseRemoteUrl("git@host:o/r").?.ssh_port);
+    try testing.expect(parseRemoteUrl("ssh://git@host:65536/o/r") == null);
+    try testing.expect(parseRemoteUrl("ssh://git@host:0/o/r") == null);
     try expectUrl("git@box.example.com:Arzaroth/smith.git", "box.example.com", "Arzaroth", "smith");
     try expectUrl("ssh://git@box.example.com/Arzaroth/smith.git", "box.example.com", "Arzaroth", "smith");
     try expectUrl("ssh://git@box.example.com:2222/Arzaroth/smith", "box.example.com", "Arzaroth", "smith");

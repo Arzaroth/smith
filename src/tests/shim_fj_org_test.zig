@@ -150,6 +150,7 @@ test "fj org teams sort by permission and list what they reach" {
     try h.init(&.{
         .{ .path = teams, .body = teams_body },
         .{ .method = .POST, .path = teams, .status = 201, .body = "{\"name\":\"ops\",\"organization\":{\"name\":\"acme\"}}" },
+        .{ .path = api ++ "/teams/4", .body = "{\"id\":4,\"permission\":\"admin\"}" },
         .{ .method = .PATCH, .path = api ++ "/teams/4", .body = "{}" },
         .{ .path = api ++ "/teams/3", .body = "{\"permission\":\"write\",\"units_map\":{\"repo.code\":\"write\",\"repo.issues\":\"read\"}}" },
         .{ .method = .PATCH, .path = api ++ "/teams/3", .body = "{}" },
@@ -166,6 +167,9 @@ test "fj org teams sort by permission and list what they reach" {
     try expectSent(&h, .POST, teams, "{\"name\":\"ops\",\"can_create_org_repo\":false,\"includes_all_repositories\":false,\"permission\":\"admin\",\"units_map\":{\"repo.code\":\"write\",\"repo.issues\":\"read\"}}");
     try fj.run(&h, 0, &.{ "org", "team", "edit", "acme", "devs", "--include-all-repos", "true" });
     try expectSent(&h, .PATCH, api ++ "/teams/3", "{\"name\":\"devs\",\"includes_all_repositories\":true,\"permission\":\"write\",\"units_map\":{\"repo.code\":\"write\",\"repo.issues\":\"read\"}}");
+    try fj.run(&h, 2, &.{ "org", "team", "edit", "acme", "boss", "--include-all-repos", "true", "--read-permissions", "code" });
+    try h.expectErr("--admin false");
+    try std.testing.expectEqual(0, h.mock.count(.PATCH, api ++ "/teams/4"));
     try fj.run(&h, 0, &.{ "org", "team", "edit", "acme", "boss", "-A", "false", "-w", "code" });
     try expectSent(&h, .PATCH, api ++ "/teams/4", "{\"name\":\"boss\",\"permission\":\"write\",\"units_map\":{\"repo.code\":\"write\"}}");
 

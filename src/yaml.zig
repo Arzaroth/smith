@@ -489,6 +489,10 @@ test parse {
         try std.testing.expectError(error.InvalidYaml, parse(arena.allocator(), bad));
 }
 
+test "yaml plain scalars can contain a colon followed by an apostrophe" {
+    try expectYaml("{\"args\":[\"filter:'open\"]}", "args: [filter:'open]");
+}
+
 test "yaml flow aliases, duplicate keys and first line folding" {
     try expectYaml("{\"options\":[\"dev\",\"dev\"]}", "options: [&primary dev, *primary]");
     try expectYaml("{\"name\":\"A build job\"}", "name: >-\n  A build\n  job\n");

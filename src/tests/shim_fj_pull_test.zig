@@ -36,6 +36,16 @@ test "fj pr create opens a pull request from the pushed branch" {
     try h.git(&.{ "-C", "clone", "config", "remote.origin.pushurl", "https://other.invalid/o/r" });
     try fj.run(&h, 1, &.{ "pr", "create", "--agit", "Three", "--body", "text" });
     try h.expectErr("Git destination does not match");
+    try h.git(&.{ "-C", "clone", "config", "remote.origin.pushurl", "ssh://git@127.0.0.1:2223/o/r.git" });
+    try fj.run(&h, 1, &.{ "pr", "create", "--agit", "Three", "--body", "text" });
+    try h.expectErr("Git destination does not match");
+
+    const base = try h.base();
+    const qualified = try std.fmt.allocPrint(h.arena.allocator(), "{s}/o/r", .{base});
+    try @import("../git.zig").checkLiteral(&h.ctx, qualified);
+    try h.git(&.{ "-C", "clone", "config", "url.https://elsewhere.invalid/.pushInsteadOf", base });
+    try fj.run(&h, 1, &.{ "pr", "create", "--agit", "-r", qualified, "Three", "--body", "text" });
+    try h.expectErr("Git would rewrite");
 }
 
 test "fj pr create --base ^ targets the parent of a fork" {
@@ -115,6 +125,14 @@ test "fj pr checkout takes the pull request's head to a branch of its own" {
     try fj.run(&served, 0, &.{ "pr", "checkout", "3", "--ssh=false", "--branch-name", "mine" });
     try served.expectOut("Updated branch to latest commit\n");
 
+    try h.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "forge/generated", .data = "upstream" });
+    try h.git(&.{ "-C", forge, "add", "generated" });
+    try h.git(&.{ "-C", forge, "commit", "-q", "-m", "track generated" });
+    try h.git(&.{ "-C", forge, "update-ref", "refs/pull/3/head", "HEAD" });
+    try served.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "clone/.git/info/exclude", .data = "generated\n" });
+    try served.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "clone/generated", .data = "private" });
+    try fj.run(&served, 1, &.{ "pr", "checkout", "3", "--ssh=false", "--branch-name", "mine" });
+    try std.testing.expectEqualStrings("private", try served.tmp.dir.readFileAlloc(std.testing.io, "clone/generated", served.arena.allocator(), .limited(100)));
     try served.git(&.{ "-C", "clone", "commit", "-q", "--allow-empty", "-m", "unpublished" });
     try fj.run(&served, 1, &.{ "pr", "checkout", "3", "--ssh=false", "--branch-name", "mine" });
     try served.expectErr("has commits outside the pull request");
