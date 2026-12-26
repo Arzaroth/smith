@@ -86,6 +86,7 @@ test "gt project state transitions and confirmed deletion preflight the whole se
     try std.testing.expectEqual(0, h.mock.count(.PATCH, base ++ "/2"));
     try gt.run(&h, 0, &.{ "project", "reopen", "2" });
     try std.testing.expectEqualStrings("{\"status\":\"open\"}", h.mock.lastBody(.PATCH, base ++ "/2").?);
+    try gt.run(&h, 1, &.{ "project", "delete", "0_1", "-y" });
     try gt.run(&h, 2, &.{ "project", "delete", "1" });
     try gt.run(&h, 2, &.{ "project", "delete", "1", "One", "-y" });
     try gt.run(&h, 1, &.{ "project", "delete", "1", "missing", "-y" });

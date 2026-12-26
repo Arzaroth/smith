@@ -132,7 +132,8 @@ test "gt pr review uses threaded replies and resolves only comments belonging to
     try gt.run(&h, 0, &.{ "pr", "review", "resolve", "3", "34", "--dry-run" });
     try std.testing.expectEqual(0, h.mock.count(.POST, conversation ++ "resolve"));
     try gt.run(&h, 0, &.{ "pr", "review", "resolve", "3", "34" });
-    try gt.run(&h, 0, &.{ "pr", "review", "unresolve", "34" });
+    try gt.run(&h, 2, &.{ "pr", "review", "unresolve", "3_4" });
+    try gt.run(&h, 0, &.{ "pr", "review", "unresolve", "#34" });
     try std.testing.expectEqual(1, h.mock.count(.POST, conversation ++ "resolve"));
     try std.testing.expectEqual(1, h.mock.count(.POST, conversation ++ "unresolve"));
 }

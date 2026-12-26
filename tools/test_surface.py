@@ -19,6 +19,22 @@ class ForgejoAPI(unittest.TestCase):
         with patch.object(surface, "api_version", return_value=surface.API_RECORD.read_text().splitlines()[0]):
             self.assertFalse(surface.compare("forgejo")[0])
 
+    def test_lts_release_on_top(self):
+        releases = b'[{"tag_name":"v15.1.1","prerelease":false,"draft":false},{"tag_name":"v17.0.5","prerelease":false,"draft":false}]'
+        with patch.object(surface, "fetch", return_value=releases):
+            self.assertEqual(surface.api_version(), "17.0.5")
+
+    def test_array_enum_and_status_changes(self):
+        path = {"parameters": [{"name": "subject", "in": "query", "items": {"enum": ["issue"], "type": "string"}}],
+                "responses": {"304": {}}}
+        doc = {"paths": {"/notifications": {"get": path}}, "definitions": {}}
+        before = list(surface.api_lines(doc))
+        path["parameters"][0]["items"]["enum"].append("release")
+        path["responses"] = {"403": {}}
+        added = surface.api_diff(before, surface.api_lines(doc))[1]
+        self.assertIn('"release"', added)
+        self.assertIn("403:", added)
+
     def test_unknown_release(self):
         with self.assertRaises(ValueError):
             surface.api_surface("17.0.5/../../branch")
