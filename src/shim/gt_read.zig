@@ -22,7 +22,7 @@ const Field = shape.Field;
 pub const answers = [_]Tool.Answer{
     .{ .path = "issue list", .takes = &(common.in_repo ++ [_][]const u8{ "assignee", "author", "kind", "label", "mention", "mentions", "milestone", "no-assignee", "search", "select", "since", "state", "until", "web" }), .run = issueList },
     .{ .path = "issue view", .takes = &(common.view_flags ++ [_][]const u8{"comments"}), .run = issueView },
-    .{ .path = "pr list", .takes = &(common.in_repo ++ [_][]const u8{ "assignee", "author", "base", "draft", "head", "label", "milestone", "no-assignee", "search", "select", "sort", "state", "web" }), .run = pullList },
+    .{ .path = "pr list", .takes = &(common.in_repo ++ [_][]const u8{ "assignee", "author", "base", "draft", "head", "local", "label", "milestone", "no-assignee", "search", "select", "sort", "state", "web" }), .run = pullList },
     .{ .path = "pr view", .takes = &(common.view_flags ++ [_][]const u8{"comments"}), .run = pullView },
     .{ .path = "release list", .takes = &(common.in_repo ++ [_][]const u8{ "exclude-drafts", "exclude-pre-releases", "order", "select" }), .run = releaseList },
     .{ .path = "release view", .takes = &common.view_flags, .run = releaseView },
@@ -155,6 +155,7 @@ const PullFilter = struct {
 };
 
 fn pullList(ctx: *Ctx, inv: *const Invocation) !u8 {
+    if (inv.on("local")) return @import("gt_checkout.zig").localPulls(ctx, inv);
     const p = try common.Printer.init(ctx, inv);
     const state = try common.choice(ctx, inv, "state", &.{ "open", "closed", "merged", "all" });
     const sorts = [_][]const u8{ "", "oldest", "recentupdate", "recentclose", "leastupdate", "mostcomment", "leastcomment", "priority" };

@@ -247,3 +247,91 @@ fn clean(ctx: *Ctx, inv: *const Invocation) !u8 {
     try obj.put(ctx.alloc, "remote_skipped", .{ .bool = !push });
     return p.one(.{ .object = obj }, clean_fields);
 }
+
+const local_fields = shape.sorted(&.{
+    .{ .name = "branch" }, .{ .name = "commit" }, .{ .name = "current", .as = .boolean }, .{ .name = "head_sha", .from = "head.sha" }, .{ .name = "number", .as = .int_or_null }, .{ .name = "state", .as = .{ .with = shapes.pullState } }, .{ .name = "title" }, .{ .name = "url", .from = "html_url" },
+});
+
+const Local = struct {
+    branch: []const u8,
+    sha: []const u8,
+    current: bool,
+    since: i64,
+    number: ?u64,
+    push: Clone.Destination,
+    pushed_to: []const u8,
+
+    fn best(b: Local, full: []const u8, items: []const json.Value, closed: bool) ?json.Value {
+        var result: ?json.Value = null;
+        var top: u8 = 0;
+        for (items) |pr| {
+            if (b.number != null and b.number.? == pulls.numberOf(pr)) return pr;
+            const head = shapes.headName(pr);
+            const repo = shapes.headRepository(pr);
+            const recent = !closed or (@import("../term.zig").parseTime(shape.text(pr, "updated_at")) orelse 0) >= b.since;
+            const rank: u8 = if (recent and b.push.branch.len > 0 and eql(u8, head, b.push.branch) and repo.len > 0 and same(b.pushed_to, repo)) 3 else if (recent and eql(u8, head, b.branch) and same(full, repo)) 2 else blk: {
+                if (!eql(u8, shape.text(pr, "head.sha"), b.sha)) continue;
+                if (head.len == 0) break :blk 1;
+                const slash = std.mem.indexOfScalar(u8, b.branch, '/') orelse continue;
+                if (!eql(u8, b.branch[0..slash], repo[0 .. std.mem.indexOfScalar(u8, repo, '/') orelse repo.len]) or !eql(u8, b.branch[slash + 1 ..], head)) continue;
+                break :blk 1;
+            };
+            if (rank > top) {
+                top = rank;
+                result = pr;
+            }
+        }
+        return result;
+    }
+};
+
+pub fn localPulls(ctx: *Ctx, inv: *const Invocation) !u8 {
+    var command = inv.command.?.*;
+    for (command.flags) |f| if (!eql(u8, f.long, "local") and inv.given(f.long)) return common.usage(ctx, "--local conflicts with --{s}", .{f.long});
+    if (inv.given("repo")) return common.usage(ctx, "--local uses the clone's repository", .{});
+    command.json = &.{ "branch", "commit", "current", "head_sha", "number", "state", "title", "url" };
+    var copy = inv.*;
+    copy.command = &command;
+    const p = try common.Printer.init(ctx, &copy);
+    const listing = try git.capture(ctx, &.{ "for-each-ref", "--format=%(objectname)%09%(HEAD)%09%(committerdate:unix)%09%(refname:lstrip=2)", "refs/heads/" }) orelse return common.usage(ctx, "--local requires a clone", .{});
+    var t = try target.repository(ctx, inv, null);
+    const c = Clone{ .ctx = ctx, .place = &t };
+    const full = try c.baseName();
+    const open = try t.client.listValues(try t.repo.path(ctx.alloc, "/pulls?state=open", .{}), pulls.everything, null);
+    var closed: ?[]json.Value = null;
+    var rows: std.ArrayList(json.Value) = .empty;
+    var lines = std.mem.tokenizeScalar(u8, listing, '\n');
+    while (lines.next()) |line| {
+        var parts = std.mem.splitScalar(u8, line, '\t');
+        const sha = parts.next() orelse continue;
+        const current = eql(u8, parts.next() orelse continue, "*");
+        var time = std.fmt.parseInt(i64, parts.next() orelse continue, 10) catch 0;
+        const branch = parts.next() orelse continue;
+        const cfg = try c.branchConfig(branch);
+        const push = try c.pushTarget(cfg);
+        const push_repo = try c.pushRepository(push.remote) orelse "";
+        if (push_repo.len > 0 and code.validRef(push.branch)) {
+            const ref = try std.fmt.allocPrint(ctx.alloc, "refs/remotes/{s}/{s}", .{ push.remote, push.branch });
+            if (try c.read(&.{ "log", "-1", "--format=%ct", ref, "--" })) |stamp| time = @min(time, std.fmt.parseInt(i64, stamp, 10) catch time);
+        }
+        var n = cfg.number;
+        if (n != null and cfg.base_remote.len > 0 and !try c.owns(cfg.base_remote)) n = null;
+        if (cfg.number == null and std.mem.startsWith(u8, branch, "pr/")) n = std.fmt.parseInt(u64, branch[3..], 10) catch null;
+        const b = Local{ .branch = branch, .sha = sha, .current = current, .since = time -| 86400, .number = n, .push = push, .pushed_to = push_repo };
+        var found = b.best(full, open, false);
+        if (found == null and n != null) found = try code.find(&t, try t.repo.path(ctx.alloc, "/pulls/{d}", .{n.?}));
+        if (found == null) {
+            if (closed == null) closed = try t.client.listValues(try t.repo.path(ctx.alloc, "/pulls?state=closed&sort=recentupdate", .{}), pulls.everything, null);
+            found = b.best(full, closed.?, true);
+        }
+        var obj: json.ObjectMap = .empty;
+        if (found) |pr| if (pr == .object) {
+            for (pr.object.keys(), pr.object.values()) |k, v| try obj.put(ctx.alloc, k, v);
+        };
+        try obj.put(ctx.alloc, "branch", shapes.string(branch));
+        try obj.put(ctx.alloc, "commit", shapes.string(sha));
+        try obj.put(ctx.alloc, "current", .{ .bool = current });
+        try rows.append(ctx.alloc, .{ .object = obj });
+    }
+    return p.list(rows.items, local_fields, &.{ "current", "branch", "number", "state", "title" });
+}
