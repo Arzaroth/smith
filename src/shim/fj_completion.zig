@@ -52,6 +52,7 @@ const Generator = struct {
     }
 
     fn offers(g: Generator, c: ?*const Command, flag: Flag) bool {
+        if (std.mem.eql(u8, g.name, "fj") and std.mem.eql(u8, flag.long, "style")) return c == null;
         return c != null or g.everywhere(flag);
     }
 

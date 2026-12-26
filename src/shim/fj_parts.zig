@@ -69,7 +69,7 @@ pub fn count(head: []const u8) ?u64 {
 }
 
 pub fn pages(total: u64, size: u64) u64 {
-    return (total + size - 1) / size;
+    return total / size + @as(u64, @intFromBool(total % size != 0));
 }
 
 /// fj's yes or no: the question goes to standard output with nothing after
@@ -149,8 +149,10 @@ pub fn repositories(ctx: *Ctx, items: []const json.Value) !void {
 }
 
 /// The last lines of a list cut into pages of twenty by fj itself.
-pub fn footer(ctx: *Ctx, first: u32, results: usize, at: u32, of: u64) !void {
-    try ctx.out.print("Showing {d}\u{2014}{d} of {d} results ({d}/{d})\n{s}\n", .{ first +% 1, @min(first +% 20, results), results, at, of, if (results > 20) "View more with the --page flag" else "" });
+pub fn footer(ctx: *Ctx, first: u64, returned: usize, total: u64, page_number: u32, size: u64) !void {
+    const end = first + returned;
+    const results = @max(total, end);
+    try ctx.out.print("Showing {d}\u{2014}{d} of {d} results ({d}/{d})\n{s}\n", .{ first + 1, end, results, page_number, pages(results, size), if (results > size) "View more with the --page flag" else "" });
 }
 
 /// What someone did, one line each; what fj has no words for is left out.

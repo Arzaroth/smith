@@ -298,7 +298,7 @@ const Reader = struct {
             if (bare.len >= fence and std.mem.trimStart(u8, bare, "~").len == 0) break;
             try out.print(r.ctx.alloc, "{s}\n", .{line});
         }
-        if (item.required and out.items.len == 0) return r.wrong("missing required field");
+        if (item.required and std.mem.trim(u8, out.items, " \t\r\n").len == 0) return r.wrong("missing required field");
         return out.items;
     }
 
