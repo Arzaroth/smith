@@ -14,14 +14,16 @@ pub const answers = [_]Tool.Answer{
     .{ .path = "mr note draft list", .takes = &(common.read_flags ++ [_]Str{"file"}), .run = run },
     .{ .path = "mr note draft update", .takes = &.{ "repo", "message" }, .run = run },
     .{ .path = "mr note draft delete", .takes = &.{ "repo", "yes" }, .run = run },
-    .{ .path = "mr note draft publish", .takes = &.{ "repo", "message", "yes" }, .run = run },
+    .{ .path = "mr note draft publish", .takes = &.{ "repo", "message", "yes", "reviewer-state" }, .run = run },
 };
 fn run(ctx: *Ctx, inv: *const Tool.Invocation) !u8 {
     const op = inv.path()["mr note draft ".len..];
     const by_id = common.eql(op, "delete") or common.eql(op, "update");
     const id = if (by_id) try common.id(ctx, inv.positionals[inv.positionals.len - 1], "draft id") else 0;
     const m = try mr.find(ctx, inv, if (by_id and inv.positionals.len == 1) null else inv.arg(0));
-    const key = try std.fmt.allocPrint(ctx.alloc, "{s}\x00{s}\x00{d}\x00{d}", .{ try m.at.spec(), try common.me(ctx, &m.at.client), m.number, shape.int(m.value, "id") });
+    const account = shape.text(try m.at.client.getValue("/user"), "login");
+    if (account.len == 0) return ctx.fail("cannot identify the draft owner", .{});
+    const key = try std.fmt.allocPrint(ctx.alloc, "{s}\x00{s}\x00{d}\x00{d}", .{ try m.at.spec(), account, m.number, shape.int(m.value, "id") });
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(key, &digest, .{});
     const file = try File.open(ctx, try config.dir(ctx), try std.fmt.allocPrint(ctx.alloc, "drafts-{x}.json", .{digest}));
@@ -68,6 +70,8 @@ fn run(ctx: *Ctx, inv: *const Tool.Invocation) !u8 {
         return ctx.fail("no draft {d} for !{d}", .{ id, m.number });
     }
     if (pending.notes.len == 0) return ctx.fail("no drafts for !{d}", .{m.number});
+    const reviewer_state = try common.choice(ctx, inv, "reviewer-state", &.{ "reviewed", "requested_changes" });
+    const event: Str = if (common.eql(reviewer_state, "requested_changes")) "REQUEST_CHANGES" else "COMMENT";
     const Comment = struct { path: Str, body: Str, new_position: i64, old_position: i64 };
     var comments: std.ArrayList(Comment) = .empty;
     var parts: std.ArrayList(Str) = .empty;
@@ -79,7 +83,7 @@ fn run(ctx: *Ctx, inv: *const Tool.Invocation) !u8 {
         }
     }
     if (!try ctx.confirm(try std.fmt.allocPrint(ctx.alloc, "Publish {d} drafts on !{d}?", .{ pending.notes.len, m.number }), inv.on("yes"))) return error.Canceled;
-    const made = try m.at.send(.POST, "/pulls/{d}/reviews", .{m.number}, .{ .event = "COMMENT", .commit_id = m.head(), .body = try std.mem.join(ctx.alloc, "\n\n", parts.items), .comments = comments.items });
+    const made = try m.at.send(.POST, "/pulls/{d}/reviews", .{m.number}, .{ .event = event, .commit_id = m.head(), .body = try std.mem.join(ctx.alloc, "\n\n", parts.items), .comments = comments.items });
     pending.notes = &.{};
     try file.write(pending);
     try ctx.out.print("Published review {d} on !{d}\n", .{ shape.int(made, "id"), m.number });

@@ -24,6 +24,9 @@ fn tokens(ctx: *Ctx, inv: *const Invocation) !u8 {
     const json = try common.wantsJson(ctx, inv);
     const user = inv.get("user") orelse return common.usage(ctx, "use --user @me for personal tokens, Forgejo has no project tokens", .{});
     var client = try common.hostClient(ctx, null);
+    const cfg = try config.load(ctx);
+    const stored = cfg.find(client.host.name) orelse return ctx.fail("sign in to this host before managing personal tokens", .{});
+    if (!std.ascii.eqlIgnoreCase(stored.name, client.host.name) or client.host.token == null) return ctx.fail("personal tokens require an exact configured host", .{});
     const login = shape.text(try client.getValue("/user"), "login");
     if (login.len == 0 or (!eq(user, "@me") and !std.ascii.eqlIgnoreCase(user, login))) return ctx.fail("only the signed-in user's tokens are available", .{});
     const path = try fmt(ctx.alloc, "/users/{s}/tokens", .{try api.escape(ctx.alloc, login)});
@@ -106,9 +109,13 @@ fn install(ctx: *Ctx, home: Str) !Str {
 fn configure(ctx: *Ctx, _: *const Invocation) !u8 {
     const home = platform.home(ctx.env) orelse return ctx.fail("cannot find the home directory", .{});
     const client = try common.hostClient(ctx, null);
-    if (client.host.token == null) return ctx.fail("sign in before configuring Docker", .{});
+    const cfg = try config.load(ctx);
+    const stored = cfg.find(client.host.name) orelse return ctx.fail("Docker requires a configured registry host", .{});
+    if (!std.ascii.eqlIgnoreCase(stored.name, client.host.name)) return ctx.fail("Docker requires an exact registry host", .{});
+    if (client.host.token == null or client.host.token.?.len == 0) return ctx.fail("sign in before configuring Docker", .{});
     const name = client.host.name;
     const dir = ctx.getenv("DOCKER_CONFIG") orelse try std.fs.path.join(ctx.alloc, &.{ home, ".docker" });
+    if (!std.fs.path.isAbsolute(dir)) return ctx.fail("DOCKER_CONFIG must be an absolute path", .{});
     const file = try File.open(ctx, dir, "config.json");
     defer file.close();
     var root = try file.read(Value, .{ .object = .empty });

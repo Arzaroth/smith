@@ -139,7 +139,7 @@ mr note delete	translate	--repo --yes
 mr note draft create	translate	--file --line --message --old-line --repo
 mr note draft delete	translate	--repo --yes
 mr note draft list	translate	--file --jq --output --repo
-mr note draft publish	translate	--message --repo --yes
+mr note draft publish	translate	--message --repo --reviewer-state --yes
 mr note draft update	translate	--message --repo
 mr note list	translate	--file --jq --output --repo --state --type
 mr note reopen	translate	--repo

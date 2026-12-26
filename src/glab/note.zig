@@ -4,6 +4,7 @@ const Ctx = @import("../Ctx.zig");
 const api = @import("../api.zig");
 const common = @import("common.zig");
 const mr = @import("mr.zig");
+const available = @import("../capabilities.zig").available;
 const shape = @import("../shim/shape.zig");
 const shapes = @import("shapes.zig");
 const smith_common = @import("../cmd/common.zig");
@@ -171,6 +172,7 @@ fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
         try common.exclusive(ctx, inv, &.{ "reply", "file", "line", "old-line", "attach", "unique" });
         const id = try common.id(ctx, raw, "review comment id");
         const m = try mr.find(ctx, inv, inv.arg(0));
+        if (!try available(&m.at.client, "/repos/{owner}/{repo}/pulls/{index}/comments/{id}/replies", "post")) return ctx.fail("threaded replies require Forgejo 18 or later", .{});
         const path = try m.at.path("/pulls/{d}/comments/{d}/replies", .{ m.number, id });
         const made = try discussion(ctx, m, path, try common.message(ctx, inv, ""));
         try ctx.out.print("{s}\n", .{shape.text(made, "html_url")});
@@ -317,6 +319,8 @@ fn resolve(ctx: *Ctx, inv: *const Invocation) !u8 {
     const c = try chosen(ctx, inv);
     if (shape.text(c.note, "path").len == 0) return ctx.fail("only inline review threads can be resolved", .{});
     const action = if (common.eql(inv.path(), "mr note resolve")) @as([]const u8, "resolve") else "unresolve";
+    const route = try std.mem.concat(ctx.alloc, u8, &.{ "/repos/{owner}/{repo}/pulls/comments/{id}/", action });
+    if (!try available(&c.m.at.client, route, "post")) return ctx.fail("review thread resolution requires Forgejo 18 or later", .{});
     _ = try discussion(ctx, c.m, try c.m.at.path("/pulls/comments/{d}/{s}", .{ c.id, action }), null);
     try ctx.out.print("Updated thread {d} on !{d}\n", .{ c.id, c.m.number });
     return 0;
