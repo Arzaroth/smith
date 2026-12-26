@@ -19,6 +19,17 @@ pub const in_repo = page_flags ++ repo_flags;
 pub const write_flags = output.flags ++ repo_flags ++ [_][]const u8{ "host", "user" };
 pub const view_flags = output.flags ++ repo_flags ++ [_][]const u8{ "host", "user", "web" };
 
+pub fn waitForPoll(io: std.Io, start: std.Io.Timestamp, interval_ns: i96, timeout_ns: i96) std.Io.Cancelable!bool {
+    if (timeout_ns == 0) {
+        try io.sleep(.fromNanoseconds(interval_ns), .awake);
+        return true;
+    }
+    const remaining = timeout_ns - start.durationTo(std.Io.Clock.awake.now(io)).nanoseconds;
+    if (remaining <= 0) return false;
+    try io.sleep(.fromNanoseconds(@min(remaining, interval_ns)), .awake);
+    return remaining > interval_ns and start.durationTo(std.Io.Clock.awake.now(io)).nanoseconds < timeout_ns;
+}
+
 pub fn usage(ctx: *Ctx, comptime fmt: []const u8, args: anytype) error{Usage} {
     ctx.err.print(fmt ++ "\n", args) catch {};
     return error.Usage;

@@ -433,14 +433,7 @@ fn watch(ctx: *Ctx, inv: *const Invocation) !u8 {
             try ctx.err.writeAll(said.written());
             return e;
         }
-        var pause = interval;
-        if (timeout.nanoseconds > 0) {
-            const left = timeout.nanoseconds - start.durationTo(now).nanoseconds;
-            if (left <= 0) return 0;
-            pause = .fromNanoseconds(@min(pause.nanoseconds, left));
-        }
-        try ctx.io.sleep(pause, clock);
-        if (timeout.nanoseconds > 0 and start.durationTo(clock.now(ctx.io)).nanoseconds >= timeout.nanoseconds) return 0;
+        if (!try common.waitForPoll(ctx.io, start, interval.nanoseconds, timeout.nanoseconds)) return 0;
         _ = arenas[turn].reset(.retain_capacity);
     }
 }
