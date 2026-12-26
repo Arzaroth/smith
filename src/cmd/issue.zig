@@ -6,6 +6,7 @@ const repo = @import("../repo.zig");
 const term = @import("../term.zig");
 const types = @import("../types.zig");
 const common = @import("common.zig");
+const discussion = @import("discussion.zig").For(.issue);
 
 const number_usage = "<number>";
 
@@ -93,6 +94,16 @@ pub const command: cli.Command = .{
             .flags = &(common.edit_flags ++ [_]cli.Flag{ common.milestone_flag, cli.repo_flag }),
             .run = edit,
         },
+        discussion.list_comments,
+        discussion.edit_comment,
+        discussion.delete_comment,
+        discussion.attachment,
+        discussion.dependency,
+        discussion.lock,
+        discussion.unlock,
+        discussion.pin,
+        discussion.unpin,
+        discussion.timeline,
     },
 };
 

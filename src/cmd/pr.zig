@@ -7,6 +7,7 @@ const repo = @import("../repo.zig");
 const term = @import("../term.zig");
 const types = @import("../types.zig");
 const common = @import("common.zig");
+const discussion = @import("discussion.zig").For(.pull);
 const issue = @import("issue.zig");
 
 const selector_usage = "[<number> | <url> | <branch>]";
@@ -200,6 +201,16 @@ pub const command: cli.Command = .{
             },
             .run = checks,
         },
+        discussion.list_comments,
+        discussion.edit_comment,
+        discussion.delete_comment,
+        discussion.attachment,
+        discussion.dependency,
+        discussion.lock,
+        discussion.unlock,
+        discussion.pin,
+        discussion.unpin,
+        discussion.timeline,
     },
 };
 
@@ -212,7 +223,7 @@ const Found = struct {
 /// `owner:branch` in a fork), or, without a selector, the current branch's
 /// as pushed: the owner and branch of its upstream. An open one first, else
 /// the most recently updated closed or merged one.
-fn find(ctx: *Ctx, client: *api.Client, r: repo.Repo, sel: ?[]const u8) !Found {
+pub fn find(ctx: *Ctx, client: *api.Client, r: repo.Repo, sel: ?[]const u8) !Found {
     if (sel) |s| if (common.parseNumber(s)) |n| {
         const v = try client.getValue(try r.path(ctx.alloc, "/pulls/{d}", .{n}));
         return .{ .pr = try api.decode(types.PullRequest, ctx, v), .value = v };

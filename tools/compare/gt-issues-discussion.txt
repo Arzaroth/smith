@@ -1,0 +1,97 @@
+# Comments, attachments, locking, pinning and the timeline.
+gt issue comment 1 --body one
+gt issue comment 1 -F - << two\nlines
+~gt issue comment 1 --body 'plain output'
+gt issue comment alice/proj#3 --body ' x '
+gt issue comment $SERVER/alice/proj/issues/3 --body url
+gt issue comment $SERVER/alice/proj/pulls/2 --body url
+gt issue comment 1 --edit-last --body edited
+~gt issue comment 1 --edit-last --body quiet
+@bob gt issue comment 1 --edit-last --body none
+@bob gt issue comment 1 --edit-last --create-if-none --body first
+@bob gt issue comment 1 --edit-last --create-if-none --body second
+~@bob gt issue comment 1 --delete-last --yes
+~@bob gt issue comment 1 --delete-last --yes
+~gt issue comment 1 --delete-last
+gt issue comment 1 --delete-last --yes
+gt issue comment 1
+gt issue comment 1 --body ' '
+gt issue comment 1 --body a --body-file b
+gt issue comment 1 --body a --editor
+gt issue comment 1 --body-file ''
+gt issue comment 1 --body-file missing
+gt issue comment 1 --create-if-none --body a
+gt issue comment 1 --edit-last --delete-last
+~gt issue comment 1 --delete-last --body a
+gt issue comment 1 --edit-last --attachment a --body a
+gt issue comment 99 --body a
+gt issue comment nope --body a
+gt issue comment 0 --body a
+gt issue comment 1 2 --body a
+gt issue comment list 1
+gt issue comment list 1 --limit 1
+gt issue comment list 1 --limit 1 --page 2
+gt issue comment list 99
+gt issue comment list 2
+gt issue comment view 1
+gt issue comment view '#1'
+gt issue comment view 0
+gt issue comment view 999
+gt issue comment view nope
+$ printf 'attached text' > note.txt; printf '\001\000' > blob.bin; mkdir -p folder
+gt issue comment create 1 --body with --attachment note.txt --attachment blob.bin
+gt issue comment add 1 --body x --attachment missing
+gt issue comment add 1 --body x --attachment folder
+gt issue comment edit 1 --body changed
+gt issue comment edit 1 -F note.txt
+gt issue comment edit 1
+gt issue comment edit 999 --body x
+gt issue comment edit 0 --body x
+~gt issue comment delete 1
+~gt issue comment delete 1 --yes
+~gt issue comment delete 1 --yes
+GET /repos/alice/proj/issues/1/comments
+GET /repos/alice/proj/issues/3/comments
+
+# The same on pull requests, by number, branch and current branch.
+gt pr comment 2 --body one
+gt pr comment feat --body branch
+gt pr comment alice:feat --body owner
+gt pr comment nobody:feat --body owner
+gt pr comment nope --body x
+gt pr comment 1 --body x
+gt pr comment '' --body x
+gt pr comment '#x' --body x
+gt pr comment --body x
+gt pr comment -R alice/proj --body x
+~gt pr comment
+gt pr comment 2 --edit-last --body again
+gt pr comment list 2
+gt pr comment list feat
+gt pr comment list 1
+gt pr comment list done
+gt pr comment create 2 --body more
+gt pr comment view 2
+gt pr comment edit 2 --body x
+~gt pr comment delete 2 --yes
+$ git clone -q $SERVER/alice/proj clone
+cd clone
+$ git checkout -q feat
+gt pr comment --body here
+gt pr comment list
+$ git checkout -q wip
+gt pr comment list
+$ git checkout -q main
+gt pr comment list
+$ git checkout -q -b pr/6
+gt pr comment list
+$ git checkout -q -b done
+gt pr comment list
+$ git checkout -q -b other && git config branch.other.gitea-cli-pr 6
+gt pr comment list
+$ git config branch.other.gitea-cli-base-remote nope
+gt pr comment list
+$ git checkout -q --detach
+gt pr comment list
+cd ..
+GET /repos/alice/proj/issues/2/comments
