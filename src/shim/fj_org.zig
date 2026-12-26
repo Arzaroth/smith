@@ -159,7 +159,14 @@ fn activity(ctx: *Ctx, inv: *const Invocation) !u8 {
 }
 
 fn isMember(ctx: *Ctx, client: *api.Client, org: []const u8, user: []const u8) !bool {
-    return (try client.raw(.GET, try parts.path(ctx, "/orgs/{s}/members/{s}", .{ org, user }), .{})).ok();
+    return membership(client, try parts.path(ctx, "/orgs/{s}/members/{s}", .{ org, user }));
+}
+
+fn membership(client: *api.Client, path: []const u8) !bool {
+    const response = try client.raw(.GET, path, .{});
+    if (response.status == 404) return false;
+    if (!response.ok()) return client.failStatus(.GET, path, response);
+    return true;
 }
 
 fn members(ctx: *Ctx, inv: *const Invocation) !u8 {
@@ -194,7 +201,7 @@ fn visibility(ctx: *Ctx, inv: *const Invocation) !u8 {
         try ctx.out.print("You are now a {t} member of {s}\n", .{ w, org });
         return 0;
     }
-    const is = if ((try client.raw(.GET, public, .{})).ok()) "public" else "private";
+    const is = if (try membership(&client, public)) "public" else "private";
     try ctx.out.print("You are a {s} member of {s}\n", .{ is, org });
     return 0;
 }
@@ -244,7 +251,7 @@ fn labelEdit(ctx: *Ctx, inv: *const Invocation) !u8 {
         .name = inv.get("new-name"),
         .color = if (inv.get("color")) |c| withoutHash(c) else null,
         .description = inv.get("description"),
-        .exclusive = inv.on("exclusive"),
+        .exclusive = if (inv.given("exclusive")) inv.on("exclusive") else if (inv.get("new-name") != null and std.mem.indexOfScalar(u8, inv.get("new-name").?, '/') == null) @as(?bool, false) else null,
         .is_archived = archived,
     });
     try ctx.out.print("Changed label {s} to {s}\n", .{ try parts.label(ctx, old), try parts.label(ctx, new) });
@@ -426,14 +433,27 @@ fn teamEdit(ctx: *Ctx, inv: *const Invocation) !u8 {
     const map = try unitMap(ctx, inv);
     var client = try common.server(ctx, inv);
     const team = try teamNamed(ctx, &client, inv.arg(0).?, inv.arg(1).?);
-    const level: ?[]const u8 = if (admin orelse false) "admin" else if (admin != null and permission(team) == .admin) "write" else null;
+    var level: ?[]const u8 = if (admin orelse false) "admin" else if (admin != null and permission(team) == .admin) "write" else null;
+    var policy = map;
+    if (everything != null and level == null) {
+        const current = try client.getValue(try teamPath(ctx, team, "", .{}));
+        const access = shape.text(current, "permission");
+        if (!surface.contains(&.{ "read", "write", "admin", "none" }, access)) return ctx.fail("cannot preserve the team's permission", .{});
+        level = access;
+        if (map.object.count() == 0 and !std.mem.eql(u8, access, "admin")) {
+            policy = shape.at(current, "units_map");
+            if (policy != .object) return ctx.fail("cannot preserve team unit permissions", .{});
+        }
+    }
+    if (map.object.count() != 0 and (if (level) |access| std.mem.eql(u8, access, "admin") else permission(team) == .admin))
+        return common.usage(ctx, "unit permissions cannot restrict an admin team; specify --admin false to demote it", .{});
     _ = try client.sendValue(.PATCH, try teamPath(ctx, team, "", .{}), .{
         .name = inv.get("new-name") orelse inv.arg(1).?,
         .description = inv.get("description"),
         .can_create_org_repo = creates,
         .includes_all_repositories = everything,
         .permission = level,
-        .units_map = map,
+        .units_map = policy,
     });
     return 0;
 }

@@ -43,7 +43,8 @@ fn find(ctx: *Ctx, t: *common.Target, name: []const u8) !json.Value {
             return std.mem.eql(u8, shape.text(release, "name"), n.name);
         }
     };
-    const matches = try t.client.listMatching(try t.repo.path(ctx.alloc, "/releases", .{}), 1, null, Named{ .name = name });
+    const matches = try t.client.listMatching(try t.repo.path(ctx.alloc, "/releases", .{}), 2, null, Named{ .name = name });
+    if (matches.len > 1) return ctx.fail("several releases share that name; select by tag where available", .{});
     return if (matches.len > 0) matches[0] else ctx.fail("could not find release {s}", .{name});
 }
 
@@ -51,21 +52,24 @@ fn tagged(ctx: *Ctx, t: *common.Target, tag: []const u8) ![]const u8 {
     return t.repo.path(ctx.alloc, "/releases/tags/{s}", .{try api.escape(ctx.alloc, tag)});
 }
 
-const Attachment = struct { file: []const u8, name: []const u8 };
+const Attachment = struct { file: std.Io.File, name: []const u8, size: u64 };
 
 fn attachment(ctx: *Ctx, file: []const u8, name: ?[]const u8) !Attachment {
     const chosen_name = name orelse std.fs.path.basename(file);
     if (chosen_name.len == 0) return ctx.fail("{s} does not have a file name", .{file});
-    std.Io.Dir.cwd().access(ctx.io, try input.path(ctx, file), .{}) catch |e| return ctx.fail("cannot read {s}: {t}", .{ file, e });
-    return .{ .file = file, .name = chosen_name };
+    const path = try input.path(ctx, file);
+    const info = std.Io.Dir.cwd().statFile(ctx.io, path, .{}) catch |e| return ctx.fail("cannot read {s}: {t}", .{ file, e });
+    if (info.kind != .file) return ctx.fail("{s} is not a regular file", .{file});
+    const handle = std.Io.Dir.cwd().openFile(ctx.io, path, .{}) catch |e| return ctx.fail("cannot read {s}: {t}", .{ file, e });
+    errdefer handle.close(ctx.io);
+    const actual = handle.stat(ctx.io) catch |e| return ctx.fail("cannot read {s}: {t}", .{ file, e });
+    if (actual.kind != .file) return ctx.fail("{s} is not a regular file", .{file});
+    return .{ .file = handle, .name = chosen_name, .size = actual.size };
 }
 
 fn upload(ctx: *Ctx, t: *common.Target, release: json.Value, a: Attachment) !void {
-    var file = std.Io.Dir.cwd().openFile(ctx.io, try input.path(ctx, a.file), .{}) catch |e| return ctx.fail("cannot read {s}: {t}", .{ a.file, e });
-    defer file.close(ctx.io);
-    const size = (file.stat(ctx.io) catch |e| return ctx.fail("cannot read {s}: {t}", .{ a.file, e })).size;
     const path = try t.repo.path(ctx.alloc, "/releases/{d}/assets?name={s}", .{ shape.int(release, "id"), try api.escape(ctx.alloc, a.name) });
-    _ = try t.client.uploadFile(path, a.name, file, size);
+    _ = try t.client.uploadFile(path, a.name, a.file, a.size);
 }
 
 const Tag = struct { message: ?[]const u8, tag_name: []const u8, target: ?[]const u8 };
@@ -76,17 +80,22 @@ fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
     const tag = inv.get("tag") orelse (if (inv.bare("create-tag")) name else inv.get("create-tag")) orelse
         return ctx.fail("must select tag with `--tag` or `--create-tag`", .{});
     var attachments: std.ArrayList(Attachment) = .empty;
+    defer for (attachments.items) |a| a.file.close(ctx.io);
     for (try input.every(ctx, inv, "attach")) |given| {
         const colon = std.mem.indexOfScalar(u8, given, ':');
-        try attachments.append(ctx.alloc, try attachment(ctx, given[0 .. colon orelse given.len], if (colon) |c| given[c + 1 ..] else null));
+        const a = try attachment(ctx, given[0 .. colon orelse given.len], if (colon) |c| given[c + 1 ..] else null);
+        errdefer a.file.close(ctx.io);
+        for (attachments.items) |other| if (std.mem.eql(u8, a.name, other.name)) return ctx.fail("duplicate attachment name", .{});
+        try attachments.append(ctx.alloc, a);
     }
     var t = try chosen(ctx, inv);
+    const body = try render.typed(ctx, inv, "body", "");
     if (inv.given("create-tag")) {
         _ = try t.client.sendValue(.POST, try t.repo.path(ctx.alloc, "/tags", .{}), Tag{ .message = null, .tag_name = tag, .target = inv.get("branch") });
     } else if (inv.given("branch")) try ctx.err.writeAll("! --branch only says where --create-tag puts the tag; it does nothing with --tag\n");
     const Release = struct { body: ?[]const u8, draft: bool, name: []const u8, prerelease: bool, tag_name: []const u8 };
     const release = try t.client.sendValue(.POST, try t.repo.path(ctx.alloc, "/releases", .{}), Release{
-        .body = try render.typed(ctx, inv, "body", ""),
+        .body = body,
         .draft = inv.on("draft"),
         .name = name,
         .prerelease = inv.on("prerelease"),
@@ -176,6 +185,7 @@ fn browse(ctx: *Ctx, inv: *const Invocation) !u8 {
 
 fn createAsset(ctx: *Ctx, inv: *const Invocation) !u8 {
     const a = try attachment(ctx, inv.arg(1).?, inv.arg(2));
+    defer a.file.close(ctx.io);
     var t = try chosen(ctx, inv);
     try upload(ctx, &t, try find(ctx, &t, inv.arg(0).?), a);
     try ctx.out.print("Added attachment `{s}` to {s}\n", .{ a.name, inv.arg(0).? });
@@ -183,8 +193,12 @@ fn createAsset(ctx: *Ctx, inv: *const Invocation) !u8 {
 }
 
 fn assetNamed(ctx: *Ctx, release: json.Value, name: []const u8) !json.Value {
-    for (shape.elements(release, "assets")) |a| if (std.mem.eql(u8, shape.text(a, "name"), name)) return a;
-    return ctx.fail("asset not found", .{});
+    var item: ?json.Value = null;
+    for (shape.elements(release, "assets")) |a| if (std.mem.eql(u8, shape.text(a, "name"), name)) {
+        if (item != null) return ctx.fail("several assets share that name", .{});
+        item = a;
+    };
+    return item orelse ctx.fail("asset not found", .{});
 }
 
 fn deleteAsset(ctx: *Ctx, inv: *const Invocation) !u8 {

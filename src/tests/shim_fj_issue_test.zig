@@ -2,6 +2,44 @@ const std = @import("std");
 const Harness = @import("../testing/Harness.zig");
 const fj = @import("shim_fj.zig");
 
+test "fj issue close validates each explicit server and the repository root before writing" {
+    var h: Harness = undefined;
+    const endpoint = "/api/v1/repos/o/r/issues/7";
+    try h.init(&.{.{ .method = .PATCH, .path = endpoint, .body = "{\"number\":7,\"title\":\"One\",\"state\":\"closed\"}" }}, .{});
+    defer h.deinit();
+    try fj.setUp(&h);
+    try h.clone("clone", "o", "r");
+    const a = h.arena.allocator();
+    const base = try h.base();
+    const authority = base["http://".len..];
+    const qualified = try std.fmt.allocPrint(a, "{s}/o/r#7", .{authority});
+    const secure = try std.fmt.allocPrint(a, "https://{s}", .{authority});
+    const secure_repo = try std.fmt.allocPrint(a, "{s}/o/r#7", .{secure});
+
+    try h.git(&.{ "-C", "clone", "remote", "add", "different", "https://other.invalid/o/r" });
+    try h.git(&.{ "-C", "clone", "remote", "add", "nested", "git@other.invalid:prefix/o/r.git" });
+    try h.git(&.{ "-C", "clone", "remote", "add", "secure", try std.fmt.allocPrint(a, "{s}/o/r", .{secure}) });
+    try fj.run(&h, 2, &.{ "issue", "close", "7", "--remote", "nested" });
+    try fj.run(&h, 2, &.{ "issue", "close", "git@other.invalid:prefix/o/r.git#7" });
+    try fj.run(&h, 2, &.{ "issue", "close", "o/r?x#7" });
+    try fj.run(&h, 2, &.{ "issue", "close", "other.invalid:123/r#7" });
+    try fj.run(&h, 2, &.{ "issue", "close", "other.invalid:98765/o/r#7" });
+    try fj.run(&h, 2, &.{ "issue", "close", "https://a%40b@other.invalid/o%2Fr/r#7" });
+    try fj.run(&h, 2, &.{ "--host", "other.invalid", "issue", "close", qualified, "-w", "stop" });
+    try fj.run(&h, 2, &.{ "issue", "close", qualified, "--remote", "different" });
+    try fj.run(&h, 2, &.{ "--host", secure, "issue", "close", "o/r#7" });
+    try fj.run(&h, 2, &.{ "issue", "close", secure_repo });
+    try fj.run(&h, 2, &.{ "issue", "close", "7", "--remote", "secure" });
+    try std.testing.expectEqual(0, h.mock.requests.items.len);
+
+    try fj.run(&h, 0, &.{ "--host", base, "issue", "close", qualified, "--remote", "origin" });
+    try std.testing.expectEqual(1, h.mock.count(.PATCH, endpoint));
+    const escaped = try std.fmt.allocPrint(a, "http://alice%40example.org@{s}/o/r.git", .{authority});
+    try h.git(&.{ "-C", "clone", "remote", "add", "escaped", escaped });
+    try fj.run(&h, 0, &.{ "issue", "close", "7", "--remote", "escaped" });
+    try std.testing.expectEqual(2, h.mock.count(.PATCH, endpoint));
+}
+
 test "fj issue close comments first and prints what it closed" {
     var h: Harness = undefined;
     const issue = "/api/v1/repos/o/r/issues/7";
@@ -203,4 +241,14 @@ test "fj issue editor preserves a quoted argument and appends the path separatel
     try std.testing.expectError(error.Reported, h.ctx.editText("draft.md", ""));
     try h.env.put("SMITH_EDITOR", "cat '");
     try std.testing.expectError(error.Reported, h.ctx.editText("draft.md", ""));
+}
+
+test "fj issue forms reject an untouched required textarea" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try editor(&h, "#!/bin/sh\ntrue\n");
+    const text = "body: [{type: textarea, attributes: {label: Details}, validations: {required: true}}]";
+    try std.testing.expectError(error.Reported, @import("../shim/fj_form.zig").fill(&h.ctx, .{ .form = true, .text = text }, null));
+    try h.expectErr("missing required field");
 }

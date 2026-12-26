@@ -66,7 +66,7 @@ const Fields = struct {
 };
 
 fn tagged(ctx: *Ctx, t: *target.Place, tag: []const u8) !json.Value {
-    return t.client.getValue(try t.repo.path(ctx.alloc, "/releases/tags/{s}", .{try api.escape(ctx.alloc, tag)}));
+    return t.client.getValue(try t.repo.path(ctx.alloc, "/releases/tags/{s}", .{try api.refPath(ctx, tag)}));
 }
 
 fn releasePath(ctx: *Ctx, t: *const target.Place, release: json.Value) ![]const u8 {
@@ -74,7 +74,7 @@ fn releasePath(ctx: *Ctx, t: *const target.Place, release: json.Value) ![]const 
 }
 
 fn tagAt(ctx: *Ctx, t: *target.Place, tag: []const u8) !?json.Value {
-    return code.find(t, try t.repo.path(ctx.alloc, "/tags/{s}", .{try api.escape(ctx.alloc, tag)}));
+    return code.find(t, try t.repo.path(ctx.alloc, "/tags/{s}", .{try api.refPath(ctx, tag)}));
 }
 
 /// A file to upload, opened before anything is sent.
@@ -126,7 +126,7 @@ fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
     if (inv.on("verify-tag") or from_tag or (remote != null and fields.target_commitish == null)) {
         if (try tagAt(ctx, &t, tag)) |found| {
             message = unsigned(shape.text(found, "message"));
-        } else try explainMissing(ctx, inv, &t, tag, remote);
+        } else fields.target_commitish = try explainMissing(ctx, inv, &t, tag, remote);
     }
     if (inv.on("editor")) fields.body = try ctx.editText("notes.md", "");
     if (from_tag) fields.body = if (fields.body) |b| if (b.len > 0) try std.fmt.allocPrint(ctx.alloc, "{s}\n{s}", .{ b, message }) else message else message;
@@ -171,19 +171,19 @@ fn unsigned(message: []const u8) []const u8 {
 
 /// Refuses to let the server make a missing tag where the user would not
 /// expect it; returns when it would be the commit checked out here.
-fn explainMissing(ctx: *Ctx, inv: *const Invocation, t: *target.Place, tag: []const u8, remote: ?[]const u8) !void {
+fn explainMissing(ctx: *Ctx, inv: *const Invocation, t: *target.Place, tag: []const u8, remote: ?[]const u8) !?[]const u8 {
     const info = try t.client.getValue(try t.repo.path(ctx.alloc, "", .{}));
     const full = try t.repo.fullName(ctx.alloc);
     if (remote) |name| if (try code.localRef(ctx, try std.fmt.allocPrint(ctx.alloc, "refs/tags/{s}", .{tag})))
         return ctx.fail("tag {s} is not in {s} yet; push it first: git push {s} {s}{s}", .{ tag, full, name, tag, if (inv.on("verify-tag") or inv.on("notes-from-tag")) "" else ", or pass --target to create it on the server" });
     if (inv.on("notes-from-tag")) return ctx.fail("--notes-from-tag requires an existing tag, and {s} has no tag {s}", .{ full, tag });
     if (inv.on("verify-tag")) return ctx.fail("{s} has no tag {s}; create it first or drop --verify-tag", .{ full, tag });
-    const head = try code.localCommit(ctx, "HEAD") orelse return;
+    const head = try code.localCommit(ctx, "HEAD") orelse return ctx.fail("cannot verify HEAD; pass --target", .{});
     const branch = shape.text(info, "default_branch");
-    if (branch.len == 0) return;
-    const there = try code.find(t, try t.repo.path(ctx.alloc, "/branches/{s}", .{try api.escape(ctx.alloc, branch)})) orelse return;
+    if (branch.len == 0) return ctx.fail("cannot verify the default branch; pass --target", .{});
+    const there = try t.client.getValue(try t.repo.path(ctx.alloc, "/branches/{s}", .{try api.refPath(ctx, branch)}));
     const sha = shape.text(there, "commit.id");
-    if (std.mem.eql(u8, sha, head)) return;
+    if (std.mem.eql(u8, sha, head)) return head;
     return ctx.fail("{s} has no tag {s}, and Forgejo would create it at {s} ({s}), not at HEAD ({s}); push HEAD and pass --target HEAD, or --target {s}", .{ full, tag, branch, code.shortSha(sha), code.shortSha(head), branch });
 }
 
@@ -287,7 +287,7 @@ fn deleteOne(ctx: *Ctx, inv: *const Invocation, t: *target.Place, tag: []const u
     const release = try tagged(ctx, t, tag);
     _ = try t.client.call(.DELETE, try releasePath(ctx, t, release), .{});
     if (with_tag) {
-        const path = try t.repo.path(ctx.alloc, "/tags/{s}", .{try api.escape(ctx.alloc, shape.text(release, "tag_name"))});
+        const path = try t.repo.path(ctx.alloc, "/tags/{s}", .{try api.refPath(ctx, shape.text(release, "tag_name"))});
         const r = try t.client.raw(.DELETE, path, .{});
         if (!r.ok()) {
             try ctx.err.print("release {s} was deleted, but its tag was not\n", .{tag});
@@ -317,8 +317,8 @@ fn assetName(ctx: *Ctx, inv: *const Invocation) !?[]const u8 {
 /// The asset an ID or an exact name picks.
 fn findAsset(ctx: *Ctx, release: json.Value, raw: []const u8, by_name: bool) !json.Value {
     const all = shape.elements(release, "assets");
-    const wanted = std.mem.trim(u8, raw, " \t\r\n");
-    if (!by_name) if (std.fmt.parseInt(i64, wanted, 10)) |id| {
+    const wanted = raw;
+    if (!by_name) if (std.fmt.parseInt(i64, std.mem.trim(u8, raw, " \t\r\n"), 10)) |id| {
         for (all) |a| if (shape.int(a, "id") == id) return a;
     } else |_| {};
     var found: ?json.Value = null;

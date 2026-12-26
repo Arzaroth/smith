@@ -11,7 +11,7 @@ test "gt webhook view redacts the URL unless told not to" {
     defer h.deinit();
     try gt.setUp(&h);
     try gt.run(&h, 0, &.{ "webhook", "view", "3", "--json", "url,events,name,content_type,active,created_at,updated_at" });
-    try std.testing.expectEqualStrings("{\"active\":true,\"content_type\":\"json\",\"created_at\":\"2026-01-02T03:04:05Z\",\"events\":[\"issues\",\"push\"],\"name\":null,\"updated_at\":null,\"url\":\"https://h/x?…\"}\n", h.stdout());
+    try std.testing.expectEqualStrings("{\"active\":true,\"content_type\":\"json\",\"created_at\":\"2026-01-02T03:04:05Z\",\"events\":[\"issues\",\"push\"],\"name\":null,\"updated_at\":null,\"url\":\"https://h/…?…\"}\n", h.stdout());
     try gt.run(&h, 0, &.{ "webhook", "view", "3", "--reveal-url", "--jq", ".url" });
     try std.testing.expectEqualStrings("https://h/x?token=1\n", h.stdout());
 }
@@ -60,6 +60,18 @@ test "gt webhook checks its flags before any request, and says what Forgejo lack
     try h.expectErr("no workflow_run event");
     try gt.run(&h, 1, &.{ "webhook", "create", "https://h", "--name", "CI" });
     try h.expectErr("have no names");
+    try std.testing.expectEqual(0, h.mock.requests.items.len);
+}
+
+test "gt webhook edit requires an explicit authorization decision even on a terminal" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    h.ctx.stdin_tty = true;
+    h.ctx.stdout_tty = true;
+    try gt.run(&h, 2, &.{ "webhook", "edit", "3", "--url", "https://new.test/hook" });
+    try h.expectErr("--authorization-header-file");
     try std.testing.expectEqual(0, h.mock.requests.items.len);
 }
 

@@ -61,3 +61,17 @@ test "gt runner refuses mixed scopes and filters before any request" {
     try gt.run(&h, 1, &.{ "runner", "list", "--group", "1", "--org", "a" });
     try std.testing.expectEqual(0, h.mock.requests.items.len);
 }
+
+test "runner deletion labels keep the server supplied name on one line" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = runners ++ "/3", .body = "{\"id\":3,\"name\":\"box\\n\\u001b[0m\"}" },
+        .{ .method = .DELETE, .path = runners ++ "/3", .status = 204 },
+    }, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 2, &.{ "runner", "delete", "3" });
+    try h.expectErr("runner 3 (box ?[0m)");
+    try h.expectRun(0, &.{ "runner", "delete", "3", "-R", "o/r", "--yes" });
+    try h.expectErr("runner 3 (box ?[0m)");
+}

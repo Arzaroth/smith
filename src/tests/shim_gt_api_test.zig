@@ -100,3 +100,35 @@ test "gt api redacts debug, dry-run and included headers without losing paginati
     try h.expectOut("api_key=REDACTED");
     try std.testing.expect(std.mem.indexOf(u8, h.stdout(), "private") == null);
 }
+
+test "gt api refuses pagination cycles and page number overflow" {
+    const back = "HTTP/1.1 200 OK\r\nLink: <http://root.test" ++ issues ++ "?page=1>; rel=\"next\"\r\nConnection: close\r\nContent-Length: 2\r\n\r\n[]";
+    const count = "HTTP/1.1 200 OK\r\nX-Total-Count: 2\r\nConnection: close\r\nContent-Length: 3\r\n\r\n[1]";
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = issues, .raw = first, .times = 1 },
+        .{ .path = issues, .raw = back, .times = 1 },
+        .{ .path = issues, .raw = count },
+    }, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 1, &.{ "api", "repos/o/r/issues?page=1", "--paginate" });
+    try h.expectErr("repeats");
+    try std.testing.expectEqual(2, h.mock.requests.items.len);
+    try gt.run(&h, 1, &.{ "api", "repos/o/r/issues?page=18446744073709551615", "--paginate" });
+    try h.expectErr("overflow");
+}
+
+test "gt api redacts header references and filters the dry run once" {
+    var h: Harness = undefined;
+    try h.init(&.{.{ .path = "/api/v1/x", .raw = "HTTP/1.1 200 OK\r\nLink: <//name:private@host/path?page=1#private>; rel=\"next\"\r\nLocation: /ok#private\r\nConnection: close\r\nContent-Length: 2\r\n\r\n{}" }}, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 0, &.{ "api", "x", "--include" });
+    try std.testing.expect(std.mem.indexOf(u8, h.stderr(), "private") == null);
+    try h.expectErr("//host/path?page=1");
+    try gt.run(&h, 0, &.{ "api", "x", "-X", "POST", "--dry-run", "--jq", ".requests[].method" });
+    try h.expectOut("POST");
+    try gt.run(&h, 2, &.{ "api", "x", "-X", "POST", "--sudo=" });
+    try std.testing.expectEqual(0, h.mock.count(.POST, "/api/v1/x"));
+}

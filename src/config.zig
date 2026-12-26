@@ -208,10 +208,23 @@ pub fn keyringName(ctx: *Ctx, host: Host) ![]const u8 {
 /// that is where they live and nothing else supplied them.
 pub fn withSecrets(ctx: *Ctx, host: Host) !Host {
     if (!host.keyring or host.token != null) return host;
+    var h = try readRevision(ctx, host);
+    if (h.token == null or (h.oauth_client_id != null and h.refresh_token == null)) {
+        const latest = (try load(ctx)).account(host);
+        if (latest) |current| {
+            if (current.keyring and std.mem.eql(u8, current.scheme, host.scheme) and
+                !std.mem.eql(u8, host.keyring_revision orelse "", current.keyring_revision orelse ""))
+                h = try readRevision(ctx, current);
+        }
+    }
+    if (h.token == null) try ctx.err.print("! no token for {s} in the system keyring; run `smith auth login --hostname {s}`\n", .{ h.name, h.name });
+    return h;
+}
+
+fn readRevision(ctx: *Ctx, host: Host) !Host {
     var h = host;
     const name = try keyringName(ctx, h);
     h.token = try keyring.lookup(ctx, name, h.user, .token);
-    if (h.token == null) try ctx.err.print("! no token for {s} in the system keyring; run `smith auth login --hostname {s}`\n", .{ h.name, h.name });
     if (h.refresh_token == null and h.oauth_client_id != null) h.refresh_token = try keyring.lookup(ctx, name, h.user, .refresh);
     return h;
 }

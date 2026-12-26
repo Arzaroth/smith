@@ -76,6 +76,7 @@ test "shim install fj waits until fj's own logins are out of the way" {
     try setUp(&h);
     defer h.deinit();
     try h.env.put("XDG_DATA_HOME", try h.path("data"));
+    _ = h.env.swapRemove("HOME");
     try h.tmp.dir.createDirPath(io, "data/forgejo-cli");
     for ([_][]const u8{ "{\"hosts\":{\"x.test\":{\"type\":\"Application\"}}}", "not json" }) |keys| {
         try h.tmp.dir.writeFile(io, .{ .sub_path = "data/forgejo-cli/keys.json", .data = keys });
@@ -175,4 +176,16 @@ test "a copied stand-in starts smith with its arguments and passes the exit code
         try h.tmp.dir.writeFile(io, .{ .sub_path = "bin/GT.shim", .data = try (launcher.Sidecar{ .smith = target, .copy = &@as([64]u8, @splat('0')) }).text(h.arena.allocator()) });
         try std.testing.expectError(error.Reported, launcher.start(&h.ctx, exe, &.{}, .ignore));
     }
+}
+
+test "shim leaves a live link to a different smith executable alone" {
+    var h: Harness = undefined;
+    try setUp(&h);
+    defer h.deinit();
+    try h.tmp.dir.createDirPath(io, "other");
+    const path = try h.script("other/smith", "#!/bin/sh\n");
+    try h.tmp.dir.symLink(io, path, "bin/gt", .{});
+    try h.expectRun(1, &.{ "shim", "install", "gt", "--force" });
+    try h.expectRun(1, &.{ "shim", "uninstall", "gt", "--dir", try h.path("bin") });
+    try std.testing.expectEqualStrings(path, try linkTarget(&h, "bin/gt"));
 }

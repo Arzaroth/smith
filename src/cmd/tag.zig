@@ -52,7 +52,7 @@ const Tag = struct {
 };
 
 fn tagPath(ctx: *Ctx, r: repo.Repo, name: []const u8) ![]const u8 {
-    return r.path(ctx.alloc, "/tags/{s}", .{try api.escape(ctx.alloc, name)});
+    return r.path(ctx.alloc, "/tags/{s}", .{try api.refPath(ctx, name)});
 }
 
 fn list(ctx: *Ctx, args: *const cli.Args) !u8 {

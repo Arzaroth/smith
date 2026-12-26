@@ -45,12 +45,14 @@ test "gt org delete keeps an organization that owns repositories and asks first"
     try h.init(&.{
         .{ .path = "/api/v1/orgs/acme", .body = "{\"name\":\"acme\"}" },
         .{ .path = "/api/v1/orgs/acme/repos", .body = "[{\"id\":1}]", .times = 1 },
+        .{ .path = "/api/v1/orgs/acme/repos", .status = 500, .times = 1 },
+        .{ .path = "/api/v1/orgs/acme/repos", .body = "{}", .times = 1 },
         .{ .path = "/api/v1/orgs/acme/repos", .body = "[]" },
         .{ .method = .DELETE, .path = "/api/v1/orgs/acme", .status = 204 },
     }, .{});
     defer h.deinit();
     try gt.setUp(&h);
-    try gt.run(&h, 1, &.{ "org", "delete", "acme", "--yes" });
+    for (0..3) |_| try gt.run(&h, 1, &.{ "org", "delete", "acme", "--yes" });
     try gt.run(&h, 2, &.{ "org", "delete", "acme" });
     try std.testing.expectEqual(0, h.mock.count(.DELETE, "/api/v1/orgs/acme"));
     try gt.run(&h, 0, &.{ "org", "delete", "acme", "--yes" });
@@ -117,7 +119,7 @@ test "gt team edit merges units into the team's own" {
     try gt.run(&h, 0, &.{ "team", "edit", "acme/2", "--unit", "repo.wiki=none", "--unit-replace" });
     try std.testing.expectEqualStrings("{\"units_map\":{\"repo.wiki\":\"none\"}}", h.mock.lastBody(.PATCH, "/api/v1/teams/2").?);
     try gt.run(&h, 0, &.{ "team", "edit", "acme/devs", "--permission", "write" });
-    try std.testing.expectEqual(4, h.mock.count(.PATCH, "/api/v1/teams/2"));
+    try std.testing.expectEqual(3, h.mock.count(.PATCH, "/api/v1/teams/2"));
     try gt.run(&h, 2, &.{ "team", "edit", "acme/owners", "--permission", "read" });
     try gt.run(&h, 2, &.{ "team", "delete", "acme/owners", "--yes" });
     try gt.run(&h, 1, &.{ "team", "view", "acme/nope" });
@@ -144,4 +146,32 @@ test "gt team members and repositories go on past one that fails" {
     try std.testing.expectEqual(1, h.mock.count(.PUT, "/api/v1/teams/2/repos/acme/tools"));
     try gt.run(&h, 2, &.{ "team", "repo", "add", "acme/devs", "o/r" });
     try gt.run(&h, 2, &.{ "team", "repo", "remove", "acme/owners", "tools", "--yes" });
+}
+
+test "gt team delete resolves literal names separately from numeric IDs" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = "/api/v1/orgs/acme/teams/search", .body = "{\"data\":[{\"id\":12,\"name\":\"dev\"},{\"id\":13,\"name\":\"1_2\"},{\"id\":14,\"name\":\"12\"}]}" },
+        .{ .method = .DELETE, .path = "/api/v1/teams/13", .status = 204 },
+    }, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 2, &.{ "team", "delete", "acme/12", "--yes" });
+    try h.expectErr("ambiguous team");
+    try gt.run(&h, 0, &.{ "team", "delete", "acme/1_2", "--yes" });
+    try std.testing.expectEqual(0, h.mock.count(.DELETE, "/api/v1/teams/12"));
+    try std.testing.expectEqual(1, h.mock.count(.DELETE, "/api/v1/teams/13"));
+}
+
+test "gt team delete never uses a partial search at the page cap" {
+    const teams = "/api/v1/orgs/acme/teams/search";
+    const page = "{\"data\":[" ++ devs ++ @import("fixtures.zig").repeat(",{\"id\":9,\"name\":\"other\"}", 49) ++ "]}";
+    var h: Harness = undefined;
+    try h.init(&.{.{ .path = teams, .body = page }}, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 1, &.{ "team", "delete", "acme/2", "--yes" });
+    try h.expectErr("stopped after 100 pages");
+    try std.testing.expectEqual(100, h.mock.count(.GET, teams));
+    try std.testing.expectEqual(0, h.mock.count(.DELETE, "/api/v1/teams/2"));
 }

@@ -105,6 +105,7 @@ fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
     }
     var title = inv.arg(0) orelse inv.get("title") orelse "";
     if (title.len == 0 and std.mem.eql(u8, inv.get("body-file") orelse "", "-")) return common.usage(ctx, "--body-file - requires a title", .{});
+    if (inv.on("editor") and (inv.given("body") or inv.given("body-file"))) return common.usage(ctx, "--editor conflicts with --body and --body-file", .{});
     const given = try common.written(ctx, inv, "body", "body-file");
     if (title.len == 0) {
         if (!ctx.interactive()) return common.usage(ctx, "gt wiki create requires a title argument or --title", .{});
@@ -128,6 +129,7 @@ fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
 fn edit(ctx: *Ctx, inv: *const Invocation) !u8 {
     const p = try common.Printer.init(ctx, inv);
     const name = try named(ctx, inv);
+    if (inv.on("editor") and (inv.given("body") or inv.given("body-file"))) return common.usage(ctx, "--editor conflicts with --body and --body-file", .{});
     const given = try common.written(ctx, inv, "body", "body-file");
     if (!inv.given("title") and given == null and !inv.on("editor")) return common.usage(ctx, "nothing to edit; pass a flag such as --title or --body", .{});
     if (inv.get("title")) |title| if (blank(title)) return common.usage(ctx, "wiki title cannot be empty", .{});
@@ -141,8 +143,7 @@ fn edit(ctx: *Ctx, inv: *const Invocation) !u8 {
     if (inv.on("editor")) {
         body = try ctx.editText("wiki.md", try w.decoded(page, "content_base64"));
         if (blank(body)) return common.usage(ctx, "wiki content cannot be empty", .{});
-        const now = try w.require(name, .title);
-        if (!std.mem.eql(u8, shape.text(now, "last_commit.sha"), shape.text(page, "last_commit.sha"))) return ctx.fail("wiki page \"{s}\" changed in {s}/{s} since you opened it", .{ name, t.repo.owner, t.repo.name });
+        try w.checkRevision(name, page);
     }
     const now = try w.edit(page, .{ .title = title, .body = body, .message = inv.get("message") orelse "" });
     if (std.mem.eql(u8, title, current)) {

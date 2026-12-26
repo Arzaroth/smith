@@ -49,23 +49,20 @@ pub fn sendable(alloc: Allocator, reported: []const json.Value) ![]const []const
     return out.items;
 }
 
-/// The delivery URL without the credentials it may carry: user, query and,
-/// for chat services, the path.
-pub fn redacted(alloc: Allocator, url: []const u8, kind: []const u8) ![]const u8 {
+pub fn redacted(alloc: Allocator, url: []const u8) ![]const u8 {
     const uri = std.Uri.parse(url) catch return "";
     const host = uri.host orelse return "";
     var out: std.Io.Writer.Allocating = .init(alloc);
     const w = &out.writer;
-    write(w, uri, host, kind) catch return error.OutOfMemory;
+    write(w, uri, host) catch return error.OutOfMemory;
     return out.written();
 }
 
-fn write(w: *std.Io.Writer, uri: std.Uri, host: std.Uri.Component, kind: []const u8) !void {
+fn write(w: *std.Io.Writer, uri: std.Uri, host: std.Uri.Component) !void {
     try w.print("{s}://{s}", .{ uri.scheme, raw(host) });
     if (uri.port) |p| try w.print(":{d}", .{p});
     const path = raw(uri.path);
-    const secret = path.len > 1 and has(&.{ "slack", "discord", "telegram", "msteams", "feishu" }, kind);
-    try w.writeAll(if (secret) "/…" else path);
+    try w.writeAll(if (path.len > 1) "/…" else path);
     if (uri.query != null) try w.writeAll("?…");
 }
 
@@ -103,8 +100,8 @@ test redacted {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    try std.testing.expectEqualStrings("https://h:1/a/b?…", try redacted(a, "https://u:p@h:1/a/b?token=x", "gitea"));
-    try std.testing.expectEqualStrings("https://h/…", try redacted(a, "https://h/services/T0/x", "slack"));
-    try std.testing.expectEqualStrings("", try redacted(a, "nonsense", "gitea"));
+    try std.testing.expectEqualStrings("https://h:1/…?…", try redacted(a, "https://u:p@h:1/a/b?token=x"));
+    try std.testing.expectEqualStrings("https://h/…", try redacted(a, "https://h/services/T0/x"));
+    try std.testing.expectEqualStrings("", try redacted(a, "nonsense"));
     try std.testing.expect(deliverable("http://h/x") and !deliverable("ftp://h/x") and !deliverable("http://u@h/x") and !deliverable("http://h/#x") and !deliverable("/x"));
 }

@@ -172,7 +172,7 @@ fn sync(ctx: *Ctx, inv: *const Invocation) !u8 {
         const checked = eql(u8, b, try Clone.currentBranch(ctx) orelse "");
         if ((checked and try c.dirty()) or (!checked and try c.worktreeOf(b) != null)) return ctx.fail("branch has local work or is checked out elsewhere", .{});
         const old = try c.commitOf("{s}", .{ref}) orelse "";
-        var tip = try c.fetchCommit(r, ref);
+        var tip = try c.fetchCommit(r, .tracking, ref);
         if (old.len > 0 and !try c.isAncestor(old, tip)) {
             if (!try c.isAncestor(tip, old)) return ctx.fail("branch has diverged", .{});
             tip = old;

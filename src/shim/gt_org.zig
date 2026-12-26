@@ -154,11 +154,10 @@ fn orgDelete(ctx: *Ctx, inv: *const Invocation) !u8 {
     const path = try orgPath(ctx, std.mem.trim(u8, inv.arg(0).?, " \t\r\n"), "", .{});
     const built = try shape.build(ctx.alloc, shapes.organization_fields, try client.getValue(path), &.{"name"});
     const name = built.get("name").?.string;
-    const repos = try client.raw(.GET, try orgPath(ctx, name, "/repos?limit=1", .{}), .{});
-    if (repos.ok()) {
-        const list = try client.parseValue(repos.body);
-        if (list == .array and list.array.items.len > 0) return ctx.fail("organization {s} still owns repositories; transfer or delete them first", .{name});
-    }
+    if (!std.ascii.eqlIgnoreCase(name, std.mem.trim(u8, inv.arg(0).?, " \t\r\n"))) return ctx.fail("unexpected organization name", .{});
+    const list = try client.getValue(try orgPath(ctx, name, "/repos?limit=1", .{}));
+    if (list != .array) return ctx.fail("cannot verify the repositories of {s}", .{name});
+    if (list.array.items.len > 0) return ctx.fail("organization {s} still owns repositories; transfer or delete them first", .{name});
     try accounts.confirmTyped(ctx, inv, name, "Delete organization {s} and its teams?", .{name});
     _ = try client.call(.DELETE, path, .{});
     try common.done(ctx, inv, "Deleted organization {s}", .{name});
@@ -345,15 +344,19 @@ const Ref = struct {
     name: []const u8 = "",
     id: i64 = 0,
 
+    fn number(raw: []const u8) ?i64 {
+        for (raw) |c| if (!std.ascii.isDigit(c)) return null;
+        const id = std.fmt.parseInt(i64, raw, 10) catch return null;
+        return if (id > 0) id else null;
+    }
+
     /// `ORG/TEAM`, the team by name or ID, or a team's ID alone.
     fn parse(ctx: *Ctx, given: []const u8) !Ref {
         const raw = std.mem.trim(u8, given, " \t\r\n");
         if (std.mem.indexOfScalar(u8, raw, '/')) |i| {
             const name = raw[i + 1 ..];
             if (i > 0 and name.len > 0 and std.mem.indexOfScalar(u8, name, '/') == null) return .{ .org = raw[0..i], .name = name };
-        } else if (std.fmt.parseInt(i64, if (std.mem.startsWith(u8, raw, "#")) raw[1..] else raw, 10)) |id| {
-            if (id > 0) return .{ .id = id };
-        } else |_| {}
+        } else if (number(if (std.mem.startsWith(u8, raw, "#")) raw[1..] else raw)) |id| return .{ .id = id };
         return common.usage(ctx, "invalid team \"{s}\": use ORG/TEAM or a team ID", .{raw});
     }
 
@@ -363,9 +366,13 @@ const Ref = struct {
             const org = shape.at(team, "organization");
             return within(ctx, team, if (org == .object) (try shapes.organizationName(ctx.alloc, org)).string else "");
         }
-        const id = std.fmt.parseInt(i64, ref.name, 10) catch null;
+        const id = number(ref.name);
         const all = try client.listValues(try orgPath(ctx, ref.org, "/teams/search{s}{s}", .{ if (id == null) "?q=" else "", if (id == null) try api.escape(ctx.alloc, ref.name) else "" }), std.math.maxInt(u32), "data");
-        if (id) |n| for (all) |t| if (shape.int(t, "id") == n) return within(ctx, t, ref.org);
+        if (id) |n| for (all) |t| if (shape.int(t, "id") == n) {
+            for (all) |other| if (shape.int(other, "id") != n and std.mem.eql(u8, shape.text(other, "name"), ref.name))
+                return common.usage(ctx, "ambiguous team {s}/{s}: use a team ID alone", .{ ref.org, ref.name });
+            return within(ctx, t, ref.org);
+        };
         for (all) |t| if (std.mem.eql(u8, shape.text(t, "name"), ref.name)) return within(ctx, t, ref.org);
         for (all) |t| if (std.ascii.eqlIgnoreCase(shape.text(t, "name"), ref.name)) return within(ctx, t, ref.org);
         return ctx.fail("{s} has no team \"{s}\"", .{ ref.org, ref.name });
@@ -526,7 +533,6 @@ fn teamEdit(ctx: *Ctx, inv: *const Invocation) !u8 {
             edit.units_map = .{ .object = merged };
         }
     }
-    if (wanted.len > 0 and edit.units_map != null) _ = try f.client.sendValue(.PATCH, path, TeamEdit{ .name = edit.name, .permission = wanted });
     const team = try within(ctx, try f.client.sendValue(.PATCH, path, edit), shape.text(f.team, "gt_org"));
     const got = shape.text(team, "permission");
     if (wanted.len > 0 and got.len > 0 and std.mem.eql(u8, got, "admin") != std.mem.eql(u8, wanted, "admin")) {

@@ -72,7 +72,7 @@ fn search(ctx: *Ctx, inv: *const Invocation) !u8 {
     }
     const first = (page - 1) * 20;
     for (users[first..@min(first + 20, users.len)]) |u| try w.print("- {s}\n", .{try render.line(ctx, u, "login")});
-    try parts.footer(ctx, first, users.len, page, total);
+    try parts.footer(ctx, first, @min(users.len - first, 20), users.len, page, 20);
     return 0;
 }
 
@@ -144,7 +144,7 @@ fn following(ctx: *Ctx, inv: *const Invocation) !u8 {
 
 fn followers(ctx: *Ctx, inv: *const Invocation) !u8 {
     var client = try common.server(ctx, inv);
-    const users = (try parts.list(&client, if (inv.arg(0)) |name| try parts.path(ctx, "/users/{s}/followers", .{name}) else "/user/followers")).items;
+    const users = try client.listValues(if (inv.arg(0)) |name| try parts.path(ctx, "/users/{s}/followers", .{name}) else "/user/followers", std.math.maxInt(u32), null);
     if (inv.arg(0)) |name| {
         try ctx.out.print("{s} {s}\n", .{ name, if (users.len == 0) "has no followers" else "is followed by:" });
     } else try ctx.out.writeAll(if (users.len == 0) "You have no followers :(\n" else "You are followed by:\n");
@@ -170,6 +170,7 @@ fn seconds(item: json.Value, key: []const u8) i64 {
 
 fn repos(ctx: *Ctx, inv: *const Invocation) !u8 {
     const page = try parts.page(ctx, inv);
+    if (page == 0) return common.usage(ctx, "--page must be positive", .{});
     const sort = try parts.choice(ctx, inv, Sort, "sort") orelse .name;
     const starred = inv.on("starred");
     var client = try common.server(ctx, inv);
@@ -184,13 +185,13 @@ fn repos(ctx: *Ctx, inv: *const Invocation) !u8 {
     const items = try ctx.alloc.dupe(json.Value, found.items);
     std.mem.sort(json.Value, items, sort, before);
     try parts.repositories(ctx, items);
-    try parts.footer(ctx, (page -% 1) *% 50, items.len, page, parts.pages(found.total, 50));
+    try parts.footer(ctx, @as(u64, page - 1) * 50, items.len, found.total, page, 50);
     return 0;
 }
 
 fn orgs(ctx: *Ctx, inv: *const Invocation) !u8 {
     var client = try common.server(ctx, inv);
-    const found = (try parts.list(&client, if (inv.arg(0)) |name| try parts.path(ctx, "/users/{s}/orgs", .{name}) else "/user/orgs")).items;
+    const found = try client.listValues(if (inv.arg(0)) |name| try parts.path(ctx, "/users/{s}/orgs", .{name}) else "/user/orgs", std.math.maxInt(u32), null);
     if (found.len == 0) {
         // fj 0.7.0 prints the name of its message instead of the message.
         if (inv.arg(0)) |name| try ctx.out.print("{s} is not a member of any organizations\n", .{name}) else try ctx.out.writeAll("msg-user-orgs-none-self\n");
@@ -466,8 +467,10 @@ fn gpg(ctx: *Ctx, args: []const []const u8, input: ?[]const u8) ![]const u8 {
 fn signedToken(ctx: *Ctx, client: *api.Client, key: []const u8) ![]const u8 {
     try ctx.out.writeAll("Fetching verification token...\n");
     const token = (try client.call(.GET, "/user/gpg_key_token", .{ .accept = "text/plain" })).body;
+    if (token.len != 64) return ctx.fail("invalid Forgejo verification challenge", .{});
+    for (token) |c| if (!std.ascii.isHex(c) or std.ascii.isUpper(c)) return ctx.fail("invalid Forgejo verification challenge", .{});
     try ctx.out.print("Signing verification token with key '{s}'...\n", .{key});
-    return gpg(ctx, &.{ "--armor", "--default-key", key, "--detach-sig" }, token);
+    return gpg(ctx, &.{ "--armor", "--local-user", key, "--detach-sig" }, token);
 }
 
 fn gpgUpload(ctx: *Ctx, inv: *const Invocation) !u8 {
@@ -491,7 +494,8 @@ fn gpgVerify(ctx: *Ctx, inv: *const Invocation) !u8 {
     var client = try common.server(ctx, inv);
     const key = try client.getValue(try numbered(ctx, "/user/gpg_keys", id));
     const key_id = shape.text(key, "key_id");
-    if (key_id.len == 0 or key_id[0] == '-') return ctx.fail("the server did not say which key {d} is", .{id});
+    if (shape.int(key, "id") != id or (key_id.len != 16 and key_id.len != 40 and key_id.len != 64)) return ctx.fail("unexpected identifier for key {d}", .{id});
+    for (key_id) |ch| if (!std.ascii.isHex(ch)) return ctx.fail("invalid identifier for key {d}", .{id});
     try ctx.out.writeAll("Verifying this key:\n");
     try showGpg(ctx, key, 0);
     const signature = try signedToken(ctx, &client, key_id);

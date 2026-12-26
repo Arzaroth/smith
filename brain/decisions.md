@@ -168,7 +168,7 @@ half-written.
 coming back short in busy repositories. They now read whole pages until `-L`
 items pass or the list ends, which can mean many requests for a rare match;
 a correct answer was preferred over a small bound. The max review added
-a ceiling of 100 pages (with a warning) so a hostile or enormous server
+a ceiling of 100 pages (failing on incomplete results) so a hostile or enormous server
 cannot keep smith paging forever.
 
 ## Opt-in paging (2026-09-29)

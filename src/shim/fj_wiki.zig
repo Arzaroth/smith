@@ -2,7 +2,7 @@
 const std = @import("std");
 const json = std.json;
 const Ctx = @import("../Ctx.zig");
-const api = @import("../api.zig");
+const Wiki = @import("../wiki.zig");
 const common = @import("fj_common.zig");
 const fj_git = @import("fj_git.zig");
 const render = @import("fj_render.zig");
@@ -23,14 +23,16 @@ pub const refusals = [_]Tool.Refusal{};
 
 fn contents(ctx: *Ctx, inv: *const Invocation) !u8 {
     var t = try common.repository(ctx, inv, inv.get("repo"));
-    for (try t.client.listValues(try t.repo.path(ctx.alloc, "/wiki/pages", .{}), std.math.maxInt(u32), null)) |page|
+    const wiki: Wiki = .{ .client = &t.client, .repo = t.repo };
+    for (try wiki.list(std.math.maxInt(u32))) |page|
         try ctx.out.print("- {s}\n", .{try render.line(ctx, page, "title")});
     return 0;
 }
 
 fn fetch(ctx: *Ctx, inv: *const Invocation) !json.Value {
     var t = try common.repository(ctx, inv, inv.get("repo"));
-    return t.client.getValue(try t.repo.path(ctx.alloc, "/wiki/page/{s}", .{try api.escape(ctx.alloc, inv.arg(0).?)}));
+    const wiki: Wiki = .{ .client = &t.client, .repo = t.repo };
+    return wiki.require(inv.arg(0).?, .title_or_url);
 }
 
 fn view(ctx: *Ctx, inv: *const Invocation) !u8 {

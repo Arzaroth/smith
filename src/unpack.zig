@@ -24,18 +24,16 @@ pub fn unpackListing(ctx: *Ctx, archive: []const u8, dir: []const u8, existing: 
         error.OutOfMemory, error.Reported => |x| return x,
         else => return ctx.fail("invalid ZIP archive: {t}", .{e}),
     };
-    var seen: std.StringHashMapUnmanaged([]const u8) = .empty;
+    var seen: std.StringHashMapUnmanaged(bool) = .empty;
     for (entries.items) |e| {
         if (e.mode & 0o170000 != 0 and e.mode & 0o170000 != 0o100000 and e.mode & 0o170000 != 0o040000) return ctx.fail("refusing to extract \"{s}\": not a regular file", .{e.name});
-        if (e.directory()) continue;
-        const slot = try seen.getOrPut(ctx.alloc, try std.ascii.allocLowerString(ctx.alloc, e.name));
-        if (slot.found_existing) return ctx.fail("the archive's \"{s}\" and \"{s}\" would overwrite each other", .{ slot.value_ptr.*, e.name });
-        slot.value_ptr.* = e.name;
-        if (existing != .refuse) continue;
+        const key = try std.ascii.allocLowerString(ctx.alloc, e.name);
         const target = try std.fs.path.join(ctx.alloc, &.{ dir, e.name });
-        _ = cwd.statFile(io, target, .{ .follow_symlinks = false }) catch continue;
-        ctx.err.print("{s} already exists; pass --clobber to replace it or --skip-existing to keep it\n", .{target}) catch {};
-        return error.Usage;
+        const prefix = target.len - e.name.len;
+        for (e.name, 0..) |c, i| {
+            if (c == '/') try checkPath(ctx, &seen, key[0..i], target[0 .. prefix + i], true, existing);
+        }
+        if (!e.directory()) try checkPath(ctx, &seen, key, target, false, existing);
     }
 
     cwd.createDirPath(io, dir) catch |e| return ctx.fail("cannot create {s}: {t}", .{ dir, e });
@@ -47,6 +45,25 @@ pub fn unpackListing(ctx: *Ctx, archive: []const u8, dir: []const u8, existing: 
     };
     if (paths) |out| {
         for (entries.items) |e| if (!e.directory()) try out.append(ctx.alloc, e.name);
+    }
+}
+
+fn checkPath(ctx: *Ctx, seen: *std.StringHashMapUnmanaged(bool), key: []const u8, target: []const u8, directory: bool, existing: Existing) !void {
+    const slot = try seen.getOrPut(ctx.alloc, key);
+    if (slot.found_existing and (!directory or !slot.value_ptr.*)) return ctx.fail("conflicting archive entries for \"{s}\"", .{target});
+    slot.value_ptr.* = directory;
+    const stat = std.Io.Dir.cwd().statFile(ctx.io, target, .{ .follow_symlinks = false }) catch |err| switch (err) {
+        error.FileNotFound => return,
+        else => return ctx.fail("cannot inspect {s}: {t}", .{ target, err }),
+    };
+    if (directory) {
+        if (stat.kind != .directory) return ctx.fail("{s} is not a directory", .{target});
+        return;
+    }
+    if (stat.kind == .directory) return ctx.fail("{s} is a directory", .{target});
+    if (existing == .refuse) {
+        try ctx.err.print("{s} already exists; pass --clobber to replace it or --skip-existing to keep it\n", .{target});
+        return error.Usage;
     }
 }
 
@@ -84,22 +101,26 @@ fn write(ctx: *Ctx, reader: *std.Io.File.Reader, dest: std.Io.Dir, e: Entry, exi
     const io = ctx.io;
     for (e.name, 0..) |c, i| {
         if (c != '/') continue;
-        const stat = dest.statFile(io, e.name[0..i], .{ .follow_symlinks = false }) catch break;
+        const stat = dest.statFile(io, e.name[0..i], .{ .follow_symlinks = false }) catch |err| switch (err) {
+            error.FileNotFound => break,
+            else => return err,
+        };
         if (stat.kind != .directory) return ctx.fail("refusing to extract \"{s}\" through {s}, which is not a directory", .{ e.name, e.name[0..i] });
     }
     if (e.directory()) return dest.createDirPath(io, e.name[0 .. e.name.len - 1]);
     if (std.fs.path.dirname(e.name)) |parent| try dest.createDirPath(io, parent);
-    if (existing == .replace) dest.deleteFile(io, e.name) catch |why| switch (why) {
-        error.FileNotFound => {},
-        else => return why,
-    };
-    var out = dest.createFile(io, e.name, .{
-        .exclusive = true,
+    if (existing == .keep) {
+        if (dest.statFile(io, e.name, .{ .follow_symlinks = false })) |_| return else |err| if (err != error.FileNotFound) return err;
+    }
+    var out = try dest.createFileAtomic(io, e.name, .{
+        .replace = existing == .replace,
         .permissions = if (@import("builtin").os.tag != .windows and e.mode & 0o777 != 0) .fromMode(@intCast(e.mode & 0o777)) else .default_file,
-    }) catch |why| return if (why == error.PathAlreadyExists and existing == .keep) {} else why;
-    defer out.close(io);
+    });
+    defer out.deinit(io);
     var buf: [16 * 1024]u8 = undefined;
-    var writer = out.writer(io, &buf);
+    var writer = out.file.writer(io, &buf);
     try e.entry.extractTo(reader, &writer.interface);
     try writer.end();
+    if (existing == .replace) return out.replace(io);
+    out.link(io) catch |err| if (err != error.PathAlreadyExists or existing != .keep) return err;
 }

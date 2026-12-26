@@ -75,12 +75,14 @@ fn follow(ctx: *Ctx, kind: Kind, item: json.Value, at: []const u8) ![]const Acti
         },
         .release => {
             const tag = shape.text(item, "tag_name");
+            if (tag.len == 0 or tag[0] == '-') return ctx.fail("invalid release tag for selection", .{});
             try add(ctx, &all, "View", &.{ "release", "view", tag, "-R", at });
             try add(ctx, &all, "Download its assets", &.{ "release", "download", tag, "-R", at });
             try add(ctx, &all, "Open in the browser", &.{ "release", "view", tag, "--web", "-R", at });
         },
         .repository => {
             const name = shape.text(item, "full_name");
+            if (name.len == 0 or name[0] == '-') return ctx.fail("invalid repository name for selection", .{});
             try add(ctx, &all, "View", &.{ "repo", "view", name });
             try add(ctx, &all, "Clone", &.{ "repo", "clone", name });
             try add(ctx, &all, "Open in the browser", &.{ "repo", "view", name, "--web" });
@@ -115,7 +117,7 @@ pub fn choose(ctx: *Ctx, question: []const u8, all: []const []const u8) !?usize 
             filter = said;
             continue;
         };
-        if (n >= 1 and n <= all.len) return n - 1;
+        if (n >= 1 and n <= all.len and (filter.len == 0 or std.ascii.findIgnoreCase(all[n - 1], filter) != null)) return n - 1;
         try ctx.err.print("there is no {d}\n", .{n});
     }
 }

@@ -87,7 +87,7 @@ fn withObject(ctx: *Ctx, t: *target.Place, tag: json.Value) !json.Value {
 }
 
 fn tagPath(ctx: *Ctx, t: *const target.Place, name: []const u8) ![]const u8 {
-    return t.repo.path(ctx.alloc, "/tags/{s}", .{try api.escape(ctx.alloc, name)});
+    return t.repo.path(ctx.alloc, "/tags/{s}", .{try api.refPath(ctx, name)});
 }
 
 fn list(ctx: *Ctx, inv: *const Invocation) !u8 {

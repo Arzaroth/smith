@@ -59,7 +59,7 @@ fn shown(ctx: *Ctx, hook: json.Value, reveal: bool) !json.Value {
     if (hook != .object) return hook;
     var o = try hook.object.clone(ctx.alloc);
     const url = shape.text(hook, "config.url");
-    try o.put(ctx.alloc, "gt_url", .{ .string = if (reveal) url else try webhook.redacted(ctx.alloc, url, shape.text(hook, "type")) });
+    try o.put(ctx.alloc, "gt_url", .{ .string = if (reveal) url else try webhook.redacted(ctx.alloc, url) });
     return .{ .object = o };
 }
 
@@ -196,7 +196,7 @@ fn edit(ctx: *Ctx, inv: *const Invocation) !u8 {
     } else return common.usage(ctx, "nothing to edit; pass a flag such as --events or --active", .{});
     if (inv.given("url") and inv.get("url").?.len == 0) return common.usage(ctx, "--url cannot be empty", .{});
     var c = try change(ctx, inv, false);
-    if (c.authorization_header == null and !ctx.interactive()) return common.usage(ctx, "gt edits a webhook only when told about its authorization header: pass --authorization-header-file, --authorization-header, or --clear-authorization for a webhook without one", .{});
+    if (c.authorization_header == null) return common.usage(ctx, "gt edits a webhook only when told about its authorization header: pass --authorization-header-file, --authorization-header, or --clear-authorization for a webhook without one", .{});
     try scopes.validate(ctx, inv);
     try refuseUnsupported(ctx, inv, c);
     var s = try scopes.resolve(ctx, inv);

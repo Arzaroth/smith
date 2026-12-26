@@ -3,6 +3,7 @@
 //! is null. Anchors, aliases, tags and explicit keys are errors, not guesses.
 const std = @import("std");
 const json = std.json;
+const FlowEnd = @import("../yaml.zig").FlowEnd;
 const Allocator = std.mem.Allocator;
 
 pub const Error = error{ InvalidYaml, OutOfMemory };
@@ -155,9 +156,12 @@ const Parser = struct {
             '"', '\'', '[', '{' => {
                 var text: std.ArrayList(u8) = .empty;
                 try text.appendSlice(p.alloc, first);
+                var scan: FlowEnd = .{};
+                var start: usize = 0;
                 while (true) {
                     p.i += 1;
-                    if (closing(text.items)) |end| {
+                    if (scan.scan(text.items[start..])) |last| {
+                        const end = start + last;
                         const tail = std.mem.trim(u8, text.items[end + 1 ..], " \t");
                         if (tail.len > 0 and tail[0] != '#') return error.InvalidYaml;
                         const whole = text.items[0 .. end + 1];
@@ -167,6 +171,7 @@ const Parser = struct {
                     }
                     if (p.i >= p.lines.len) return error.InvalidYaml;
                     try text.append(p.alloc, '\n');
+                    start = text.items.len;
                     try text.appendSlice(p.alloc, p.lines[p.i]);
                 }
             },
@@ -313,30 +318,8 @@ fn plainValue(text: []const u8) json.Value {
 
 /// Where the quote or bracket that opens `text` is closed.
 fn closing(text: []const u8) ?usize {
-    var depth: usize = 0;
-    var i: usize = 0;
-    while (i < text.len) : (i += 1) switch (text[i]) {
-        '"', '\'' => |q| {
-            if (depth > 0 and std.mem.indexOfScalar(u8, "[{,: \n", text[i - 1]) == null) continue;
-            i += 1;
-            while (i < text.len) : (i += 1) {
-                if (q == '"' and text[i] == '\\') {
-                    i += 1;
-                } else if (text[i] == q) {
-                    if (q == '\'' and i + 1 < text.len and text[i + 1] == '\'') i += 1 else break;
-                }
-            }
-            if (i >= text.len) return null;
-            if (depth == 0) return i;
-        },
-        '[', '{' => depth += 1,
-        ']', '}' => {
-            depth -= 1;
-            if (depth == 0) return i;
-        },
-        else => {},
-    };
-    return null;
+    var scan: FlowEnd = .{};
+    return scan.scan(text);
 }
 
 const Flow = struct {
@@ -346,7 +329,13 @@ const Flow = struct {
     i: usize = 0,
 
     fn space(f: *Flow) void {
-        while (f.i < f.text.len and std.ascii.isWhitespace(f.text[f.i])) f.i += 1;
+        while (f.i < f.text.len) {
+            if (std.ascii.isWhitespace(f.text[f.i])) {
+                f.i += 1;
+            } else if (f.text[f.i] == '#' and f.i > 0 and std.ascii.isWhitespace(f.text[f.i - 1])) {
+                f.i = std.mem.indexOfScalarPos(u8, f.text, f.i, '\n') orelse f.text.len;
+            } else break;
+        }
     }
 
     fn eat(f: *Flow, c: u8) bool {
@@ -376,7 +365,7 @@ const Flow = struct {
             var out: json.ObjectMap = .empty;
             while (!f.eat('}')) {
                 const k = try f.value();
-                if (k != .string) return error.InvalidYaml;
+                if (k != .string or out.contains(k.string)) return error.InvalidYaml;
                 try out.put(f.p.alloc, k.string, if (f.eat(':')) try f.value() else .null);
                 if (!f.eat(',')) {
                     if (f.eat('}')) break;
@@ -396,6 +385,7 @@ const Flow = struct {
         var n: usize = 0;
         while (n < rest.len) : (n += 1) {
             if (std.mem.indexOfScalar(u8, ",[]{}", rest[n]) != null) break;
+            if (rest[n] == '#' and n > 0 and std.ascii.isWhitespace(rest[n - 1])) break;
             if (rest[n] == ':' and (n + 1 == rest.len or std.mem.indexOfScalar(u8, " \n,]}", rest[n + 1]) != null)) break;
         }
         f.i += n;
@@ -452,4 +442,10 @@ test "what it does not read is an error on its line" {
     try expectBadLine(2, "a: 1\n  b: 2\n");
     try expectBadLine(3, "a: 1\nb: 2\na: 3\n");
     try expectBadLine(2, "a: 1\n\tb");
+}
+
+test "yaml template flow comments and ambiguous mappings" {
+    try expectJson("{\"labels\":[\"bug\",\"ui\"]}", "labels: [bug, # triage ]\n  ui # review ]\n]");
+    try expectJson("[\"# one\",\"tag#2\"]", "['# one', tag#2]");
+    try expectBadLine(1, "{ref: main, ref: release}");
 }

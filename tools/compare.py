@@ -74,13 +74,13 @@ def rehearsal(text):
 
 
 class Server:
-    def __init__(self, port, directory):
-        self.port, self.name, self.dir = port, f"smith-compare-{port}", directory
+    def __init__(self, port, directory, created):
+        self.port, self.dir = port, directory
         self.url, self.tokens = f"http://127.0.0.1:{port}", {}
-        subprocess.run(["podman", "rm", "-f", self.name], capture_output=True)
         settings = {"security__INSTALL_LOCK": "true", "server__ROOT_URL": self.url + "/", "server__OFFLINE_MODE": "true", "database__DB_TYPE": "sqlite3", "webhook__ALLOWED_HOST_LIST": "*"}
         env = [x for k, v in settings.items() for x in ("-e", f"FORGEJO__{k}={v}")]
-        subprocess.run(["podman", "run", "-d", "--rm", "--name", self.name, "-p", f"127.0.0.1:{port}:3000", *env, IMAGE], check=True, capture_output=True)
+        self.name = subprocess.run(["podman", "run", "-d", "--rm", "-p", f"127.0.0.1:{port}:3000", *env, IMAGE], check=True, capture_output=True, text=True).stdout.strip()
+        created.append(self)
         for _ in range(120):
             try:
                 urllib.request.urlopen(self.url + "/api/v1/version").read()
@@ -235,12 +235,12 @@ def words(line):
 def run(sequence, port, smith, tools, schema, verbose):
     out, wrong, total = [], 0, 0
     with tempfile.TemporaryDirectory(prefix="smith-compare-") as directory:
-        sides = []
+        created = []
         try:
             with concurrent.futures.ThreadPoolExecutor(2) as pool:
                 for i in (0, 1):
                     (pathlib.Path(directory) / str(i)).mkdir()
-                sides = list(pool.map(lambda i: Server(port + i, pathlib.Path(directory) / str(i)), (0, 1)))
+                sides = list(pool.map(lambda i: Server(port + i, pathlib.Path(directory) / str(i), created), (0, 1)))
                 cwd = "/w"
                 for line in sequence.read_text().splitlines():
                     if not line.strip() or line.startswith("#"):
@@ -270,7 +270,7 @@ def run(sequence, port, smith, tools, schema, verbose):
                         ran = list(pool.map(lambda i: sides[i].run([a.replace("$SERVER", sides[i].url) for a in argv[i]], cwd, user, stdin, {**tools, "smith": smith}), (0, 1)))
                         got = [(r.returncode, r.stdout, r.stderr) for r in ran]
                     text = [(code, rehearsal(s.alike(o)), s.alike(e)) for s, (code, o, e) in zip(sides, got)]
-                    same = text[0][0] == text[1][0] and (loose or text[0][1] == text[1][1])
+                    same = text[0][0] == text[1][0] if loose else text[0] == text[1]
                     if same and not verbose:
                         continue
                     wrong += not same
@@ -282,11 +282,8 @@ def run(sequence, port, smith, tools, schema, verbose):
                     for who, (code, o, e) in zip(("real ", "smith"), text):
                         out.append(f"  {who} exit {code}  {o.strip()[:1500]}" + (f"\n        stderr: {e.strip()[:400]}" if e.strip() and (not same or verbose) else ""))
         finally:
-            for side in sides:
+            for side in created:
                 side.stop()
-            if len(sides) < 2:
-                for p in (port, port + 1):
-                    subprocess.run(["podman", "rm", "-f", "-t", "0", f"smith-compare-{p}"], capture_output=True)
     return wrong, "\n".join([*out, f"{sequence.stem}: {total - wrong} of {total} alike"])
 
 

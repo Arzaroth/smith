@@ -233,3 +233,52 @@ test "gt auth login refuses an account added between discovery and the save lock
     try h.expectErr("login changed");
     try std.testing.expect(@import("../oauth.zig").sameLogin((try config.load(&h.ctx)).hosts[0], raced));
 }
+
+test "gt Git helper verifies environment credentials even when Git supplies no username" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = "/api/v1/user", .body = "{\"login\":\"bob\"}", .times = 2 },
+        .{ .path = "/api/v1/user", .status = 403, .body = "{}" },
+    }, .{});
+    defer h.deinit();
+    const tool = @import("../shim/gt.zig").tool;
+    const query = try std.fmt.allocPrint(h.ctx.alloc, "url={s}/o/r.git\n\n", .{try h.base()});
+    const host = (try config.load(&h.ctx)).hosts[0];
+    try h.env.put("SMITH_TOKEN", "generic");
+    try h.env.put(try config.tokenVariable(h.ctx.alloc, host.name), "specific");
+    h.ctx.stdin_data = try std.mem.concat(h.ctx.alloc, u8, &.{ "username=me\n", query });
+    try std.testing.expectEqual(0, tool.run(&h.ctx, &.{ "auth", "git-credential", "get" }));
+    try std.testing.expectEqual(0, h.stdout().len);
+    h.ctx.stdin_data = query;
+    try std.testing.expectEqual(0, tool.run(&h.ctx, &.{ "auth", "git-credential", "get" }));
+    try std.testing.expect(std.mem.eql(u8, h.stdout(), "username=bob\npassword=specific\n\n"));
+    h.out.clearRetainingCapacity();
+    h.ctx.stdin_data = query;
+    try std.testing.expectEqual(1, tool.run(&h.ctx, &.{ "auth", "git-credential", "get" }));
+    try std.testing.expectEqual(0, h.stdout().len);
+    try std.testing.expectEqual(3, h.mock.count(.GET, "/api/v1/user"));
+}
+
+test "gt verifies an overridden identity before resolving a named account's repository" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = "/api/v1/user", .body = "{\"login\":\"bob\"}", .times = 2 },
+        .{ .path = "/api/v1/user", .body = "{\"login\":\"me\"}" },
+        .{ .path = "/api/v1/repos/me/project/issues", .body = "[]" },
+    }, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 0, &.{ "issue", "list", "--user", "me", "--repo", "project" });
+    try std.testing.expectEqual(0, h.mock.count(.GET, "/api/v1/user"));
+    try h.env.put("SMITH_TOKEN", "override");
+    try gt.run(&h, 1, &.{ "issue", "list", "--user", "me", "--repo", "project" });
+    try h.expectErr("requested account");
+    try h.env.put("GITEA_CLI_USER", "me");
+    try gt.run(&h, 1, &.{ "issue", "list", "--repo", "project", "--sudo", "me" });
+    try h.expectErr("requested account");
+    try std.testing.expectEqual(0, h.mock.count(.GET, "/api/v1/repos/bob/project/issues"));
+    try std.testing.expectEqual(1, h.mock.count(.GET, "/api/v1/repos/me/project/issues"));
+    try gt.run(&h, 0, &.{ "issue", "list", "--repo", "project" });
+    try std.testing.expectEqual(2, h.mock.count(.GET, "/api/v1/repos/me/project/issues"));
+    try std.testing.expectEqual(3, h.mock.count(.GET, "/api/v1/user"));
+}

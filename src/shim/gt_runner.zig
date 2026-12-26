@@ -83,7 +83,7 @@ fn delete(ctx: *Ctx, inv: *const Invocation) !u8 {
     const id = try scopes.number(ctx, inv.arg(0).?);
     var s = try scopes.resolve(ctx, inv);
     const runner = try read(ctx, &s, id);
-    const label = try std.fmt.allocPrint(ctx.alloc, "runner {d} ({s}) from {s}", .{ id, shape.text(runner, "name"), s.label });
+    const label = try std.fmt.allocPrint(ctx.alloc, "runner {d} ({s}) from {s}", .{ id, try @import("../term.zig").clean(ctx.alloc, shape.text(runner, "name"), false), s.label });
     try common.confirm(ctx, inv, "Delete {s}?", .{label});
     _ = try s.client.call(.DELETE, try s.path(ctx.alloc, "/actions/runners/{d}", .{id}), .{});
     try common.done(ctx, inv, "Deleted {s}", .{label});

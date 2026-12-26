@@ -54,3 +54,17 @@ test "gt wiki checks its arguments before any request" {
     }) |argv| try gt.run(&h, 2, argv);
     try std.testing.expectEqual(0, h.mock.requests.items.len);
 }
+
+test "gt wiki rejects editor and supplied body before reading input" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    h.ctx.stdin_data = "body";
+    for ([_][]const u8{ "create", "edit" }) |action| {
+        try gt.run(&h, 2, &.{ "wiki", action, "How", "--editor", "--body-file", "-" });
+        try gt.run(&h, 2, &.{ "wiki", action, "How", "--editor", "--body", "body" });
+    }
+    try std.testing.expectEqualStrings("body", h.ctx.stdin_data.?);
+    try std.testing.expectEqual(0, h.mock.requests.items.len);
+}

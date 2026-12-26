@@ -180,3 +180,54 @@ test "gt issue deadlines accept Unix timestamps up to nanoseconds" {
     const inv = try @import("../shim/surface.zig").parse(h.ctx.alloc, tool.grammar, &.{ "issue", "create", "--deadline", "999999999999" }, h.ctx.err);
     try std.testing.expectError(error.Usage, common.deadline(&h.ctx, &inv));
 }
+
+test "gt issue and pr edit refuse conflicting names after resolving the account and label scope" {
+    var h: Harness = undefined;
+    try h.init(&label_routes, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    for ([_][]const u8{ "issue", "pr" }) |kind| {
+        try gt.run(&h, 2, &.{ kind, "edit", "1", "--add-assignee", "@me", "--remove-assignee", "ME" });
+        try gt.run(&h, 2, &.{ kind, "edit", "1", "--add-label", "repo:bug", "--remove-label", "bug" });
+    }
+    try gt.run(&h, 2, &.{ "pr", "edit", "1", "--add-reviewer", "@me", "--remove-reviewer", "me" });
+    try gt.run(&h, 2, &.{ "pr", "edit", "1", "--add-reviewer", "@me,me" });
+    for (h.mock.requests.items) |req| try std.testing.expect(req.method == .GET);
+}
+
+test "gt issue and pr edits abort when shared labels cannot be checked" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = repository ++ "/labels", .body = labels },
+        .{ .path = "/api/v1/orgs/o/labels", .status = 500, .body = "{\"message\":\"shared labels unavailable\"}" },
+    }, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    for ([_][]const u8{ "issue", "pr" }) |kind| {
+        try gt.run(&h, 1, &.{ kind, "edit", "1", "--remove-label", "bug" });
+        try h.expectErr("shared labels unavailable");
+        try gt.run(&h, 1, &.{ kind, "edit", "1", "--remove-label", "repo:absent" });
+        try h.expectErr("not found");
+    }
+    try std.testing.expectEqual(2, h.mock.count(.GET, "/api/v1/orgs/o/labels"));
+    for (h.mock.requests.items) |req| try std.testing.expect(req.method == .GET);
+}
+
+test "gt issue create requires a positive issue number before adding dependencies and checks the requested day" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = issue, .body = one },
+        .{ .method = .POST, .path = repository ++ "/issues", .status = 201, .body = "{\"number\":-1}", .times = 1 },
+        .{ .method = .POST, .path = repository ++ "/issues", .status = 201, .body = "{}", .times = 1 },
+        .{ .method = .POST, .path = repository ++ "/issues", .status = 201, .body = "{\"number\":8,\"due_date\":\"2026-04-06T23:59:59Z\"}" },
+    }, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    for (0..2) |_| {
+        try gt.run(&h, 1, &.{ "issue", "create", "-t", "New", "--blocked-by", "1" });
+        try h.expectErr("valid issue number");
+    }
+    try std.testing.expectEqual(0, h.mock.count(.POST, repository ++ "/issues/0/dependencies"));
+    try gt.run(&h, 1, &.{ "issue", "create", "-t", "New", "--deadline", "2026-04-07" });
+    try h.expectErr("saved without the due date");
+}
