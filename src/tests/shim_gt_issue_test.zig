@@ -206,7 +206,10 @@ test "gt issue and pr edits abort when shared labels cannot be checked" {
     for ([_][]const u8{ "issue", "pr" }) |kind| {
         try gt.run(&h, 1, &.{ kind, "edit", "1", "--remove-label", "bug" });
         try h.expectErr("shared labels unavailable");
+        try gt.run(&h, 1, &.{ kind, "edit", "1", "--remove-label", "repo:absent" });
+        try h.expectErr("not found");
     }
+    try std.testing.expectEqual(2, h.mock.count(.GET, "/api/v1/orgs/o/labels"));
     for (h.mock.requests.items) |req| try std.testing.expect(req.method == .GET);
 }
 

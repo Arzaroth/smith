@@ -193,3 +193,8 @@ pub fn rootRemote(url: []const u8) bool {
     const path = std.mem.trimEnd(u8, raw, "/");
     return std.mem.countScalar(u8, path, '/') == 1 and path[0] != '/' and parseRemoteUrl(url) != null;
 }
+
+test "rootRemote checks the full path before parsing the repository" {
+    for ([_][]const u8{ "git@forge:team/project.git", "ssh://git@forge:22/team/project.git", "https://forge/team/project" }) |url| try testing.expect(rootRemote(url));
+    for ([_][]const u8{ "git@forge:archive/team/project.git", "forge:archive/team/project.git", "ssh://git@forge/archive/team/project", "https://forge/archive/team/project" }) |url| try testing.expect(!rootRemote(url));
+}

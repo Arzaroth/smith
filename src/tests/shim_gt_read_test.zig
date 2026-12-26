@@ -52,6 +52,8 @@ test "gt checks values before it sends a request" {
         &.{ "issue", "view", "-R", "o/r", "3", "--comments", "--json", "number" },
         &.{ "issue", "view", "-R", "o/r", "http://x/other/repo/issues/3" },
         &.{ "issue", "list", "-R", "a/b/c/d" },
+        &.{ "issue", "list", "-R", "git@forge:prefix/o/r.git" },
+        &.{ "issue", "list", "-R", "ssh://git@forge/prefix/o/r.git" },
         &.{ "issue", "list", "-R", "o/r", "--since", "someday" },
         &.{ "search", "repo", "x", "--order", "asc" },
     }) |argv| try run(&h, 2, argv);
