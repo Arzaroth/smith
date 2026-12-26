@@ -89,7 +89,7 @@ fn issueView(ctx: *Ctx, inv: *const Invocation) !u8 {
 }
 
 /// Servers and repositories without dependencies answer 404.
-fn dependencies(p: *const common.Printer, t: *target.Place, item: *json.Value, n: u64) !void {
+pub fn dependencies(p: *const common.Printer, t: *target.Place, item: *json.Value, n: u64) !void {
     const ctx = p.ctx;
     for ([_][2][]const u8{ .{ "blocked_by", "dependencies" }, .{ "blocks", "blocks" } }) |pair| {
         if (!p.wants(pair[0])) continue;
@@ -219,7 +219,7 @@ fn pullOfBranch(ctx: *Ctx, t: *target.Place, named: ?[]const u8) !u64 {
 
 /// Fills in what gt works out from the reviews: who is still asked, which
 /// reviews were submitted, and the decision they add up to.
-fn withReviews(ctx: *Ctx, t: *target.Place, item: *json.Value, n: u64) !void {
+pub fn withReviews(ctx: *Ctx, t: *target.Place, item: *json.Value, n: u64) !void {
     const alloc = ctx.alloc;
     const all = try alloc.dupe(json.Value, try t.client.listValues(try t.repo.path(alloc, "/pulls/{d}/reviews", .{n}), std.math.maxInt(u32), null));
     var submitted: json.Array = .init(alloc);
