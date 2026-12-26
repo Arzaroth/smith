@@ -86,8 +86,8 @@ test "fj refuses what it cannot do rather than ignoring it" {
     var h: Harness = undefined;
     try h.init(&.{}, .{});
     defer h.deinit();
-    try run(&h, 2, &.{ "pr", "merge", "3" });
-    try h.expectErr("smith does not answer `fj pr merge` yet");
+    try run(&h, 2, &.{ "wiki", "clone" });
+    try h.expectErr("smith does not answer `fj wiki clone` yet");
     try run(&h, 2, &.{ "version", "--check" });
     try h.expectErr("smith does not support --check of `fj version` yet");
     try run(&h, 2, &.{ "whoami", "--nonsense" });
