@@ -1,0 +1,30 @@
+gt browse -n
+gt browse -n --actions
+gt browse -n --wiki
+gt browse -n --releases
+gt browse -n --actions --wiki
+gt browse -n 1
+gt browse -n 2
+gt browse -n 0
+gt browse -n abcdef1
+gt browse -n --branch feat "path with spaces/a:2-7"
+gt browse -n --blame README.md:2
+gt browse -n --commit=abcdef1 foo.txt
+gt browse -n --branch feat --commit=abcdef1
+gt browse -n --blame
+gt config get default_host
+gt config set editor vim
+gt config get editor
+gt config list --json browser,prompt,editor,default_host,git_protocol
+gt alias set v 'repo view'
+gt alias set show 'v'
+gt alias list --json v,show
+gt alias set v 'show' --clobber
+gt show --json name
+gt alias delete v show
+gt alias list --json v
+gt doctor --json host,repo
+~gt completion fish --no-descriptions
+~gt completion bash
+~gt completion zsh
+~gt completion powershell

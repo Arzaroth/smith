@@ -76,3 +76,30 @@ test "gt config separates instance and global preferences and validates field se
     try gt.run(&h, 2, &.{ "config", "set", "insecure", "true" });
     try std.testing.expectEqual(0, h.mock.requests.items.len);
 }
+
+test "gt command coverage includes every runnable path" {
+    try std.testing.expectEqual(0, @import("../shim/gt.zig").tool.pending());
+}
+
+test "gt browse prints escaped URLs for source ranges without opening the browser" {
+    var h: Harness = undefined;
+    try h.init(&.{.{ .path = "/api/v1/repos/o/r/issues/2", .body = "{\"pull_request\":{}}" }}, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 0, &.{ "browse", "-n", "-b", "feature/a", "my dir/a:1-3" });
+    try std.testing.expect(std.mem.endsWith(u8, h.stdout(), "/o/r/src/branch/feature/a/my%20dir/a?display=source#L1-L3\n"));
+    try gt.run(&h, 0, &.{ "browse", "-n", "2" });
+    try std.testing.expect(std.mem.endsWith(u8, h.stdout(), "/o/r/pulls/2\n"));
+    try gt.run(&h, 2, &.{ "browse", "-n", "--actions", "--releases" });
+    try gt.run(&h, 2, &.{ "browse", "-n", "--blame" });
+}
+
+test "gt doctor reports an account failure as a failed check" {
+    var h: Harness = undefined;
+    try h.init(&.{ .{ .path = "/api/v1/version", .body = "{\"version\":\"1\"}" }, .{ .path = "/api/v1/user", .status = 401, .body = "{}" } }, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 1, &.{ "doctor", "--json", "repo,checks" });
+    try std.testing.expect(std.mem.indexOf(u8, h.stdout(), "\"name\":\"Account\",\"status\":\"failed\"") != null);
+    try std.testing.expectEqual(0, h.mock.count(.GET, "/api/v1/repos/o/r"));
+}
