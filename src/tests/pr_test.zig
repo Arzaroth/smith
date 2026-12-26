@@ -541,7 +541,7 @@ test "list -s merged gives up after a hundred pages, asking for full pages" {
     h.mock.routes = &.{.{ .path = pulls, .body = page.items }};
     h.mock.used = try a.alloc(u32, 1);
     @memset(h.mock.used, 0);
-    try h.expectRun(0, &.{ "pr", "list", "-R", "owner/repo", "-s", "merged" });
+    try h.expectRun(1, &.{ "pr", "list", "-R", "owner/repo", "-s", "merged" });
     try h.expectErr("stopped after 100 pages with 0 matches");
     try std.testing.expectEqual(@as(usize, 100), h.mock.count(.GET, pulls));
     try std.testing.expect(std.mem.indexOf(u8, h.mock.requests.items[0].target, "limit=50") != null);

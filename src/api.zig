@@ -405,8 +405,7 @@ pub const Client = struct {
         var page: u32 = 1;
         while (items.items.len < limit) : (page += 1) {
             if (page > max_filtered_pages and batch == std.math.maxInt(u32)) {
-                try ctx.err.print("! stopped after {d} pages with {d} matches; narrow the search\n", .{ max_filtered_pages, items.items.len });
-                break;
+                return ctx.fail("stopped after {d} pages with {d} matches; narrow the search", .{ max_filtered_pages, items.items.len });
             }
             const p = try std.fmt.allocPrint(ctx.alloc, "{s}{c}page={d}&limit={d}", .{ path, sep, page, page_size });
             const v = try c.getValue(p);
