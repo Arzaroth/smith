@@ -269,28 +269,24 @@ fn repoList(ctx: *Ctx, inv: *const Invocation) !u8 {
     return 0;
 }
 
-/// `--remote` names the remote to add here. `fj org --remote`, the one that
-/// picks the server, has the same name and comes first when both are given;
-/// alone it is taken for the remote to add, which then exists already.
 fn repoCreate(ctx: *Ctx, inv: *const Invocation) !u8 {
     const push = inv.on("push");
     const ssh = if (inv.given("ssh")) (inv.get("ssh").?.len == 0 or (try parts.boolean(ctx, inv, "ssh")).?) else null;
-    const given = try parts.all(ctx, inv, "remote");
     var elsewhere = inv.*;
     var names: std.ArrayList([]const u8) = .empty;
     var values: std.ArrayList([]const u8) = .empty;
-    if (inv.get("host")) |h| {
-        try names.append(ctx.alloc, "host");
-        try values.append(ctx.alloc, h);
-    }
-    if (given.len > 1) {
-        try names.append(ctx.alloc, "remote");
-        try values.append(ctx.alloc, given[0]);
+    var remote: ?[]const u8 = if (push) "origin" else null;
+    for (inv.names, inv.values, 0..) |name, value, i| {
+        if (i >= inv.local_start and std.mem.eql(u8, name, "remote")) {
+            remote = value;
+            continue;
+        }
+        try names.append(ctx.alloc, name);
+        try values.append(ctx.alloc, value);
     }
     elsewhere.names = names.items;
     elsewhere.values = values.items;
     var client = try common.server(ctx, &elsewhere);
-    const remote: ?[]const u8 = inv.get("remote") orelse if (push) "origin" else null;
     if (remote) |name| {
         if (try git.capture(ctx, &.{ "rev-parse", "--git-dir" }) == null) return ctx.fail("--remote and --push work inside a git repository", .{});
         for (try git.remotes(ctx)) |r| if (std.mem.eql(u8, r.name, name)) return ctx.fail("a remote named \"{s}\" already exists", .{name});

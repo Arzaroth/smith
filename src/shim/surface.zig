@@ -94,6 +94,7 @@ pub const Invocation = struct {
     names: []const []const u8,
     values: []const []const u8,
     help: bool,
+    local_start: usize = 0,
 
     pub fn path(inv: *const Invocation) []const u8 {
         return if (inv.command) |c| c.path else "";
@@ -169,6 +170,7 @@ const Parser = struct {
     values: std.ArrayList([]const u8) = .empty,
     globals: std.ArrayList([]const u8) = .empty,
     help: bool = false,
+    local_start: usize = 0,
 
     fn path(p: *const Parser) []const u8 {
         return if (p.command) |c| c.path else "";
@@ -187,6 +189,14 @@ const Parser = struct {
     }
 
     fn record(p: *Parser, f: Found, value: []const u8) !void {
+        if (p.g.dialect == .clap) {
+            const name = f.flag.long;
+            if (std.mem.eql(u8, name, "style") and (p.command != null or !contains(&.{ "fancy", "minimal" }, value)))
+                return usage(p.err, "use --style fancy or --style minimal before the command", .{});
+            const previous = if (f.global) p.globals.items else p.names.items[p.local_start..];
+            if (contains(previous, name) and !contains(&.{ "add", "rm", "attach", "inputs", "team" }, name))
+                return usage(p.err, "--{s} cannot be used more than once", .{name});
+        }
         try p.names.append(p.alloc, f.flag.long);
         try p.values.append(p.alloc, value);
         if (f.global) try p.globals.append(p.alloc, f.flag.long);
@@ -255,6 +265,7 @@ const Parser = struct {
                 if (p.positionals.items.len > 0) p.leads = try p.positionals.toOwnedSlice(p.alloc);
                 if (p.command) |c| if (p.g.dialect == .clap and p.leads.len < c.min)
                     return usage(p.err, "{s} needs an argument before {s}", .{ c.path, a });
+                p.local_start = p.names.items.len;
                 p.command = next;
                 return;
             }
@@ -274,6 +285,7 @@ const Parser = struct {
             .names = p.names.items,
             .values = p.values.items,
             .help = p.help,
+            .local_start = p.local_start,
         };
         const c = p.command orelse return inv;
         if (p.help or !c.runs) return inv;

@@ -78,7 +78,7 @@ pub fn edit(ctx: *Ctx, name: []const u8, initial: []const u8) ![]const u8 {
 /// A flag's text, or the editor's when it is given with none.
 pub fn typed(ctx: *Ctx, inv: *const Invocation, flag: []const u8, initial: []const u8) !?[]const u8 {
     const text = inv.get(flag) orelse return null;
-    return if (text.len > 0) text else try edit(ctx, "fj.md", initial);
+    return if (inv.bare(flag)) try edit(ctx, "fj.md", initial) else text;
 }
 
 /// Every value a repeated flag was given.

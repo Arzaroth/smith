@@ -124,8 +124,8 @@ test "fj org repo create adds the remote it is told to, never over another" {
     try fj.run(&h, 1, &.{ "org", "repo", "create", "acme", "new", "-r", "up" });
     try h.clone("work", "acme", "old");
     try fj.run(&h, 1, &.{ "org", "repo", "create", "acme", "new", "--push" });
-    try fj.run(&h, 1, &.{ "org", "-R", "origin", "repo", "create", "acme", "new" });
-    try std.testing.expectEqual(1, h.mock.count(.POST, repos));
+    try fj.run(&h, 0, &.{ "org", "-R", "origin", "repo", "create", "acme", "new" });
+    try std.testing.expectEqual(2, h.mock.count(.POST, repos));
     try fj.run(&h, 0, &.{ "org", "-R", "origin", "repo", "create", "acme", "new", "-r", "up" });
     try fj.run(&h, 0, &.{ "org", "repo", "create", "acme", "new", "-r", "over-ssh", "-S" });
     try h.git(&.{ "-C", "work", "config", "--get", "remote.up.url", "^http://x/acme/new.git$" });

@@ -31,14 +31,16 @@ pub const Place = struct {
 /// otherwise the only one, the one the branch tracks, or one on `--host`.
 pub fn place(ctx: *Ctx, inv: *const Invocation, arg: ?[]const u8) !Place {
     const cfg = try config.load(ctx);
+    if (arg) |raw| try checkPath(ctx, raw);
     const spec: ?repo.Spec = if (arg) |a| repo.parseSpec(a) orelse return usage(ctx, "invalid repository \"{s}\": use [HOST/]OWNER/NAME", .{a}) else null;
-    if (spec) |s| if (s.host) |h| return .{ .host = try known(ctx, cfg, h, if (std.mem.startsWith(u8, arg.?, "http://")) "http" else "https"), .owner = s.owner, .name = s.name };
+    if (spec) |s| if (s.host) |h| return .{ .host = try exact(ctx, cfg, h, if (std.mem.startsWith(u8, arg.?, "http://")) "http" else "https"), .owner = s.owner, .name = s.name };
     const host: ?config.Host = if (inv.get("host")) |url| try fromUrl(ctx, cfg, url) else null;
     const wanted = inv.get("remote");
     const remote = try chooseRemote(ctx, cfg, wanted, host);
     if (wanted != null and remote == null) return ctx.fail("no remote named {s} points at a repository", .{wanted.?});
     const url: ?git.RemoteUrl = if (remote) |r| r.parse() else null;
-    const remote_host: ?config.Host = if (url) |u| try known(ctx, cfg, u.host, u.scheme) else null;
+    if (remote) |r| try checkPath(ctx, if (git.parseRemoteUrl(r.url) != null) r.url else r.configured orelse r.url);
+    const remote_host: ?config.Host = if (url) |u| (if (u.ssh) try known(ctx, cfg, u.host, "https") else try exact(ctx, cfg, u.host, u.scheme)) else null;
     const remote_name: ?[]const u8 = if (remote) |r| r.name else null;
     if (spec) |s| {
         const at = host orelse remote_host orelse try fallback(ctx, cfg) orelse return ctx.fail("could not find host, try specifying with --host", .{});
@@ -82,8 +84,25 @@ fn fallback(ctx: *Ctx, cfg: config.Config) !?config.Host {
 
 fn fromUrl(ctx: *Ctx, cfg: config.Config, url: []const u8) !config.Host {
     const bare = std.mem.trimEnd(u8, url, "/");
-    const at = std.mem.indexOf(u8, bare, "://") orelse return known(ctx, cfg, bare, "https");
-    return known(ctx, cfg, bare[at + 3 ..], bare[0..at]);
+    const at = std.mem.indexOf(u8, bare, "://") orelse return exact(ctx, cfg, bare, "https");
+    return exact(ctx, cfg, bare[at + 3 ..], bare[0..at]);
+}
+
+fn checkPath(ctx: *Ctx, raw: []const u8) !void {
+    const start = std.mem.indexOf(u8, raw, "://") orelse return;
+    const rest = std.mem.trimEnd(u8, raw[start + 3 ..], "/");
+    if (std.mem.countScalar(u8, rest, '/') != 2 or std.mem.indexOfAny(u8, rest, "?#") != null)
+        return usage(ctx, "expected a repository URL ending in /OWNER/NAME at the server root", .{});
+}
+
+fn exact(ctx: *Ctx, cfg: config.Config, name: []const u8, scheme: []const u8) !config.Host {
+    var first: ?config.Host = null;
+    for (cfg.hosts) |host| {
+        if (!std.ascii.eqlIgnoreCase(host.name, name)) continue;
+        if (first == null or host.active) first = host;
+        if (host.active) break;
+    }
+    return config.withEnv(ctx, cfg, first orelse .{ .name = name, .scheme = scheme });
 }
 
 fn known(ctx: *Ctx, cfg: config.Config, name: []const u8, scheme: []const u8) !config.Host {
