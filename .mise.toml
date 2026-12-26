@@ -37,6 +37,7 @@ description = "The gate: formatting, shellcheck, the installer and packaging che
 run = [
   "zig fmt --check build.zig build.zig.zon src tools",
   "shellcheck mise-tasks/*",
+  "python3 -IB -m unittest discover -s tools",
   "mise-tasks/installer-check",
   "mise-tasks/packaging-check",
   "zig build test --summary all",
