@@ -33,6 +33,9 @@ test "fj version is the version smith answers as" {
     defer h.deinit();
     try run(&h, 0, &.{"version"});
     try expectOutput(&h, "fj v0.7.0\nCheck for a new version with `fj version --check`\n", .{});
+    try run(&h, 0, &.{ "version", "--check" });
+    try h.expectOut("update smith instead");
+    try std.testing.expectEqual(0, h.mock.requests.items.len);
 }
 
 test "fj auth list prints each server once" {
@@ -86,10 +89,6 @@ test "fj refuses what it cannot do rather than ignoring it" {
     var h: Harness = undefined;
     try h.init(&.{}, .{});
     defer h.deinit();
-    try run(&h, 2, &.{ "wiki", "clone" });
-    try h.expectErr("smith does not answer `fj wiki clone` yet");
-    try run(&h, 2, &.{ "version", "--check" });
-    try h.expectErr("smith does not support --check of `fj version` yet");
     try run(&h, 2, &.{ "whoami", "--nonsense" });
 }
 

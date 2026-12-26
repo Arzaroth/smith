@@ -29,7 +29,7 @@ pub const tool: Tool = Tool.validate(.{
     // fj has one code for every failure, a missing login included.
     .exit = .{ .usage = 2, .auth = 1, .no_command = 2 },
     .answers = &([_]Tool.Answer{
-        .{ .path = "version", .takes = &.{ "host", "verbose" }, .run = version },
+        .{ .path = "version", .takes = &.{ "host", "verbose", "check" }, .run = version },
         .{ .path = "whoami", .takes = &.{ "host", "remote" }, .run = whoami },
         .{ .path = "auth list", .takes = &.{"host"}, .run = authList },
     } ++ @import("fj_issue.zig").answers ++ @import("fj_pull.zig").answers ++ @import("fj_repo.zig").answers ++ @import("fj_release.zig").answers ++ @import("fj_wiki.zig").answers ++ @import("fj_actions.zig").answers ++ @import("fj_local.zig").answers ++ @import("fj_org.zig").answers ++ @import("fj_user.zig").answers),
@@ -38,8 +38,10 @@ pub const tool: Tool = Tool.validate(.{
 
 fn version(ctx: *Ctx, inv: *const Invocation) !u8 {
     try ctx.out.print("fj v{s}\n", .{recorded.version});
-    try ctx.out.writeAll("Check for a new version with `fj version --check`\n");
     if (inv.given("verbose")) try ctx.out.print("answered by smith {s}\n", .{app.version});
+    if (inv.given("check")) {
+        try ctx.out.print("This fj is smith {s}, so there is no forgejo-cli release to update to: update smith instead\n", .{app.version});
+    } else try ctx.out.writeAll("Check for a new version with `fj version --check`\n");
     return 0;
 }
 
