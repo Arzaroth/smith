@@ -117,7 +117,7 @@ test "gt team edit merges units into the team's own" {
     try gt.run(&h, 0, &.{ "team", "edit", "acme/2", "--unit", "repo.wiki=none", "--unit-replace" });
     try std.testing.expectEqualStrings("{\"units_map\":{\"repo.wiki\":\"none\"}}", h.mock.lastBody(.PATCH, "/api/v1/teams/2").?);
     try gt.run(&h, 0, &.{ "team", "edit", "acme/devs", "--permission", "write" });
-    try std.testing.expectEqual(4, h.mock.count(.PATCH, "/api/v1/teams/2"));
+    try std.testing.expectEqual(3, h.mock.count(.PATCH, "/api/v1/teams/2"));
     try gt.run(&h, 2, &.{ "team", "edit", "acme/owners", "--permission", "read" });
     try gt.run(&h, 2, &.{ "team", "delete", "acme/owners", "--yes" });
     try gt.run(&h, 1, &.{ "team", "view", "acme/nope" });

@@ -10,6 +10,7 @@ const blank = " \t\r\x0b\x0c";
 /// `problem` says what is wrong with the file on `error.InvalidDotenv`.
 pub fn parse(alloc: Allocator, text: []const u8, problem: *[]const u8) error{ InvalidDotenv, OutOfMemory }![]const Entry {
     var entries: std.ArrayList(Entry) = .empty;
+    var names: std.StringHashMapUnmanaged(void) = .empty;
     var lines = std.mem.splitScalar(u8, text, '\n');
     var number: usize = 0;
     while (lines.next()) |raw| {
@@ -20,6 +21,8 @@ pub fn parse(alloc: Allocator, text: []const u8, problem: *[]const u8) error{ In
         const eq = std.mem.indexOfScalar(u8, pair, '=') orelse 0;
         const name = std.mem.trim(u8, pair[0..eq], blank);
         if (name.len == 0) return invalid(alloc, problem, "line {d}: use NAME=value", .{number});
+        if ((try names.getOrPut(alloc, try std.ascii.allocUpperString(alloc, name))).found_existing)
+            return invalid(alloc, problem, "line {d}: {s} is given more than once", .{ number, name });
         const value = std.mem.trimStart(u8, pair[eq + 1 ..], blank);
         if (value.len > 0 and (value[0] == '"' or value[0] == '\'')) {
             const start = number;
@@ -40,7 +43,7 @@ pub fn parse(alloc: Allocator, text: []const u8, problem: *[]const u8) error{ In
             }
             if (number != start) return invalid(alloc, problem, "line {d}: unexpected text after quoted value", .{number});
         }
-        try entries.append(alloc, .{ .name = name, .value = std.mem.trim(u8, uncommented(value), blank) });
+        try entries.append(alloc, .{ .name = name, .value = std.mem.trim(u8, uncommented(pair[eq + 1 ..]), blank) });
     }
     if (entries.items.len == 0) return invalid(alloc, problem, "no NAME=value lines", .{});
     return entries.items;

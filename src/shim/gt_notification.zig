@@ -68,7 +68,7 @@ fn inbox(ctx: *Ctx, s: *const accounts.Scope) !common.Query {
 fn list(ctx: *Ctx, inv: *const Invocation) !u8 {
     const p = try common.Printer.init(ctx, inv);
     if (inv.on("all-accounts")) {
-        for ([_][]const u8{ "repo", "this-repo", "page" }) |f| if (inv.given(f)) return common.usage(ctx, "--all-accounts cannot be combined with --{s}", .{f});
+        for ([_][]const u8{ "repo", "remote", "this-repo", "page" }) |f| if (inv.given(f)) return common.usage(ctx, "--all-accounts cannot be combined with --{s}", .{f});
         if (ctx.getenv("GITEA_TOKEN") != null) return common.usage(ctx, "--all-accounts cannot be combined with GITEA_TOKEN", .{});
     }
     const filter: Filter = try .init(ctx, inv);
@@ -340,7 +340,7 @@ const Watch = struct {
                 latest = @max(latest, updated(item));
                 if (changed and (before != null or !older)) try changes.append(alloc, item) else all_new = false;
             }
-            if (items.len < w.page_size) break;
+            if (items.len < w.page_size or (@as(usize, page) * w.page_size >= end and (w.newest == null or !all_new))) break;
         }
         w.seen = next;
         w.newest = latest;
