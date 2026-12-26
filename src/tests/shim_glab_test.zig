@@ -166,6 +166,9 @@ test "glab accounts for every runnable command and offers only supported flags" 
     try h.expectOut("glab mr create [flags]");
     try h.expectOut("--target-branch");
     try expect(std.mem.indexOf(u8, h.stdout(), "--create-source-branch") == null);
+    try expect(std.mem.indexOf(u8, h.stdout(), "--squash-before-merge") == null);
+    try h.expectRun(1, &.{ "glab", "mr", "create", "--squash-before-merge" });
+    try h.expectErr("--squash to `glab mr merge`");
     try h.expectRun(0, &.{ "glab", "completion", "-s", "bash" });
     try h.expectOut("--target-branch");
     try h.expectRun(0, &.{ "completion", "fish" });
