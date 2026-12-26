@@ -195,6 +195,14 @@ def clap(text, path):
     }
 
 
+# What fj takes but its help leaves out or gets wrong.
+UNTOLD = {
+    "issue create": {"min": 0},
+    "pr create": {"flags": [flag(None, "fill", None)]},
+    "pr review request": {"max": None},
+}
+
+
 def crawl(tool, program):
     parse = clap if tool == "fj" else cobra
     nodes, level = {}, [()]
@@ -207,6 +215,10 @@ def crawl(tool, program):
                 following += [(*path, sub) for sub in subs]
             level = following
     del nodes[()]
+    if tool == "fj":
+        for path, more in UNTOLD.items():
+            node = nodes[tuple(path.split())]
+            node |= more | {"flags": node["flags"] + more.get("flags", [])}
     if tool == "gt":
         # Its help describes some field lists in prose.
         for command in json.loads(run(program, "schema"))["commands"]:
