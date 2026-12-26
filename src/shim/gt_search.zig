@@ -193,19 +193,22 @@ fn recent(_: void, a: json.Value, b: json.Value) bool {
     return std.mem.lessThan(u8, shape.text(b, "updated_at"), shape.text(a, "updated_at"));
 }
 
-fn branch(ctx: *Ctx, inv: *const Invocation) !json.Value {
+fn branch(ctx: *Ctx, inv: *const Invocation, client: *const api.Client) !json.Value {
     if (inv.given("repo") or try @import("../git.zig").currentBranch(ctx) == null) return .null;
     var quiet: std.Io.Writer.Discarding = .init(&.{});
     const saved = ctx.err;
     ctx.err = &quiet.writer;
     defer ctx.err = saved;
+    const place = target.repository(ctx, inv, null) catch return .null;
+    if (!same(place.client.host.name, client.host.name) or !same(place.client.host.scheme, client.host.scheme)) return .null;
     var s = pulls.select(ctx, inv, null, true) catch return .null;
+    if (!same(s.place.client.host.name, client.host.name) or !same(s.place.client.host.scheme, client.host.scheme)) return .null;
     var item = pulls.view(ctx, &s.place, s.number) catch return .null;
     pulls.withReviews(ctx, &s.place, &item, s.number) catch {};
     return item;
 }
 
-fn failures(ctx: *Ctx, inv: *const Invocation, s: *Source, f: Filter, limit: u32, result: *json.ObjectMap) !void {
+fn failures(ctx: *Ctx, inv: *const Invocation, s: *Source, f: Filter, p: *const common.Printer, result: *json.ObjectMap) !void {
     if (inv.given("runs") and !inv.on("runs")) return;
     var t = if (s.selected) |r| target.Place{ .client = s.client, .repo = r } else blk: {
         const spec = try target.current(ctx, inv) orelse return;
@@ -223,9 +226,12 @@ fn failures(ctx: *Ctx, inv: *const Invocation, s: *Source, f: Filter, limit: u32
     }
     const info = try t.client.parseValue(response.body);
     if (!shape.on(info, "has_actions")) return;
+    try result.put(ctx.alloc, "runs_repository", shapes.string(name));
+    try result.put(ctx.alloc, "runs_included", .{ .bool = true });
+    if (!p.wants("failing_runs")) return;
     var reader = act.Reader.init(ctx, &t);
     var a: json.Array = .init(ctx.alloc);
-    const runs = try t.client.listValues(try reader.path("/runs?status=failure", .{}), limit, "workflow_runs");
+    const runs = try t.client.listValues(try reader.path("/runs?status=failure", .{}), p.limit, "workflow_runs");
     for (runs) |item| {
         var obj = try reader.run(item);
         try obj.put(ctx.alloc, "workflow", shapes.string(try reader.workflowName(shape.text(item, "workflow_id"))));
@@ -234,8 +240,6 @@ fn failures(ctx: *Ctx, inv: *const Invocation, s: *Source, f: Filter, limit: u32
         try obj.put(ctx.alloc, "attempt", .{ .integer = act.latest(try reader.rawJobs(id)) });
         try a.append(.{ .object = obj });
     }
-    try result.put(ctx.alloc, "runs_repository", shapes.string(name));
-    try result.put(ctx.alloc, "runs_included", .{ .bool = true });
     try result.put(ctx.alloc, "failing_runs", .{ .array = a });
 }
 
@@ -257,7 +261,7 @@ fn status(ctx: *Ctx, inv: *const Invocation) !u8 {
     try prs.put(ctx.alloc, "authored", try s.section(f, user, p.limit, "pulls", "created"));
     try prs.put(ctx.alloc, "review_requested", try s.section(f, user, p.limit, "pulls", "review_requested"));
     if (only) {
-        try prs.put(ctx.alloc, "current_branch", try branch(ctx, inv));
+        try prs.put(ctx.alloc, "current_branch", try branch(ctx, inv, &s.client));
         return p.one(.{ .object = prs }, pull_fields);
     }
     var result: json.ObjectMap = .empty;
@@ -272,6 +276,7 @@ fn status(ctx: *Ctx, inv: *const Invocation) !u8 {
     std.mem.sort(json.Value, mentions.array.items, {}, recent);
     mentions.array.items.len = @min(p.limit, mentions.array.items.len);
     try result.put(ctx.alloc, "mentions", mentions);
-    try failures(ctx, inv, &s, f, p.limit, &result);
+    if (p.wants("runs_included") or p.wants("runs_repository") or p.wants("failing_runs")) try failures(ctx, inv, &s, f, &p, &result);
+    if (p.out == null) _ = try p.one(.{ .object = prs }, pull_fields);
     return p.one(.{ .object = result }, summary);
 }

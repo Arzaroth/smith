@@ -67,6 +67,7 @@ fn list(ctx: *Ctx, inv: *const Invocation) !u8 {
     const range = try common.range(ctx, inv);
     var client: api.Client = undefined;
     var repo: []const u8 = "";
+    var issue: ?u64 = null;
     var path: []const u8 = "/user/times";
     if (inv.on("mine")) {
         if (inv.given("repo") or inv.given("remote") or inv.given("issue") or inv.given("username") or ctx.getenv("GITEA_CLI_REPO") != null) return common.usage(ctx, "--mine cannot select a repository, issue or user", .{});
@@ -75,7 +76,8 @@ fn list(ctx: *Ctx, inv: *const Invocation) !u8 {
         const selected = try common.references(ctx, inv, if (inv.get("issue")) |arg| &.{arg} else &.{});
         const r = selected.place.repo;
         repo = try r.fullName(ctx.alloc);
-        path = if (selected.numbers.len == 1) try r.path(ctx.alloc, "/issues/{d}/times", .{selected.numbers[0]}) else try r.path(ctx.alloc, "/times", .{});
+        if (selected.numbers.len == 1) issue = selected.numbers[0];
+        path = if (issue) |n| try r.path(ctx.alloc, "/issues/{d}/times", .{n}) else try r.path(ctx.alloc, "/times", .{});
         client = selected.place.client;
     }
     var q = try common.Query.init(ctx, "{s}", .{path});
@@ -85,7 +87,7 @@ fn list(ctx: *Ctx, inv: *const Invocation) !u8 {
     const items = try ctx.alloc.dupe(json.Value, try p.fetch(&client, q.path.items, null));
     var total: i128 = 0;
     for (items) |*item| {
-        try enrich(ctx, item, repo, null);
+        try enrich(ctx, item, repo, issue);
         total += shape.int(item.*, "time");
     }
     _ = try p.list(items, records, &.{ "id", "repository", "issue_number", "user", "seconds", "issue_title" });
