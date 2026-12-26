@@ -279,6 +279,8 @@ def reference(text, path):
         for m in map(FLAG.match, blocks.get(title, [])):
             if m and m[2] != "help":
                 flags.setdefault(m[2], flag(*m.groups()))
+    if path == ["repo", "create"] and "readme" in flags:
+        flags["readme"]["kind"] = "none"
     for retired in RETIRED.get(tuple(path), []):
         flags.setdefault(retired[1], flag(*retired))
     return {
