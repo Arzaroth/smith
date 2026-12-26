@@ -30,7 +30,7 @@ TOOLS = {
     # fj publishes no checksums.
     "fj": (FJ, r"x86_64-linux\.tar\.gz$", None, ROOT / "src/shim/fj.zon"),
 }
-FLAG = re.compile(r"^\s+(?:-(\w), )?--([\w-]+)(?:[ ]?(\[?[^\s]+))?(?:\s{2,}.*|\s*)$")
+FLAG = re.compile(r"^\s+(?:-(\w), )?--([\w-]+)(?:[ ]?(\[?\S+(?: \S+)*))?(?:\s{2,}.*|\s*)$")
 
 # gt commands with a flag that takes the place of arguments their usage requires.
 FLAG_INSTEAD = {"branch protect"}
