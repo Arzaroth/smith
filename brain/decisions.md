@@ -339,3 +339,12 @@ rules so environment variables for another CLI cannot redirect a write.
 A gt dry run keeps the request structure but masks URL fields, even when
 the upstream tool shows them. A secret may be embedded in the path with
 no query string to identify it.
+
+## Keep stack state in the clone and private reviews in the user profile
+
+Switching command modes should preserve a stack, including its branch
+order, pull requests and recovery state. The native command tree supplies
+both parsers. Store its state beside Git's refs and check for other
+worktrees before replay. A shared clone may have several Forgejo accounts.
+Draft bodies stay in owner-only account-scoped files until publication,
+with an explicit head check for line comments.

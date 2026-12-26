@@ -319,6 +319,23 @@ With `--fill`, add `--push=false` to keep git from pushing the current branch.
 and `smith config unset mode` both restore gh syntax. See the [glab mode
 guide](docs/glab.md) for aliases, completions and command coverage.
 
+## Stacked pull requests
+
+`smith stack` works in both modes. Start on the branch that should receive
+the first pull request. Each save commits a layer on its own branch.
+
+```sh
+smith stack create navigation
+smith stack save -m 'Add the menu model' src/menu.zig
+smith stack save -m 'Render the menu' src/view.zig
+smith stack sync
+```
+
+`sync` pushes the branches and opens pull requests in order. Use
+`smith stack sync --skip-push` to replay changes locally. See
+[working with stacks](docs/stacks.md) for existing commits, reordering,
+review feedback and recovery.
+
 ## Tools that expect gt or fj
 
 Some tools, T3 Code among them, only know Forgejo through `gt` (Gitea's CLI) or
@@ -380,7 +397,7 @@ mise install          # Zig 0.17.1, shellcheck, nfpm
 mise run build        # zig-out/bin/smith
 mise run test         # unit and invocation tests (-Dtest-filter=... for a subset)
 mise run check        # the gate: zig fmt --check, shellcheck, installer and packaging checks, tests, safe build
-mise run upstream     # compare gh, gt, fj and glab releases with their recorded command sets
+mise run upstream     # compare gh, gt, fj, glab and the Forgejo API with their recorded releases
 mise run upstream --refresh glab  # recheck even when the glab version matches
 mise run glab-inventory          # verify the command inventory against the built CLI
 mise run dist         # release archives, .deb and .rpm packages and the source tarball in dist/

@@ -27,8 +27,9 @@ Use `smith --mode glab help mr create` to inspect command flags.
 Aliases are separate for each mode, so the same shortcut can expand to
 `pr view` in gh and `mr view` in glab. Generate completions with
 `smith completion bash`, `smith completion zsh` or `smith completion fish`.
-The script uses the mode in effect when generated and understands explicit
-overrides. Regenerate and reload it after changing the default.
+These scripts use the mode in effect when generated and understand explicit
+overrides. `smith completion powershell` uses the mode selected at generation
+time. Regenerate and reload completions after changing the default.
 
 ## Examples with glab mode enabled
 
@@ -58,14 +59,15 @@ smith release view v1.0 -R team/site
 ## What transfers
 
 The [command inventory](glab-1.141.0.tsv) covers all 277 runnable commands
-in the pinned glab 1.141.0 reference. The 127 translated commands list the
+in the pinned glab 1.141.0 reference. The 156 translated commands list the
 flags exposed by help. A dash means no command-specific flags. The remaining
-150 give the reason smith declines the command. Use `smith --mode glab mr create
+121 give the reason smith declines the command. Use `smith --mode glab mr create
 --help` to see short options. Flag values and combinations can have further
 restrictions.
 
 | Command family | Forgejo behavior |
 | --- | --- |
+| `stack` | All 14 [native stack commands](stacks.md) share state with gh mode. |
 | `mr` | Pull requests, reviews, general notes and inline review comments. Use `!42` or `42`, a branch, or a pull request URL. |
 | `issue` | Issues and comments. Quote `'#42'` in the shell or use `42`. Pull requests sharing the same number space are excluded. |
 | `work-items` | Create, update, list and delete issues. Lists return `data` and `pagination`. Pass the returned `next_cursor` to `--after` on the next call. |
@@ -81,6 +83,61 @@ restrictions.
 | `runner`, `user events` | List or create Actions runners, delete a runner registered to the current checkout and inspect the signed-in user's activity. |
 | `deploy-key`, `ssh-key`, `gpg-key` | Repository deploy keys and account public keys. |
 | `auth`, `config`, `alias`, `api` | smith logins and preferences, glab-specific aliases and the Forgejo REST API. |
+
+## Review drafts and conversations
+
+```sh
+smith mr note draft create 42 -m 'Please add a test.'
+smith mr note draft create 42 --file src/menu.zig --line 18 -m 'Check the empty case.'
+smith mr note draft list 42 -F json
+smith mr note draft update 42 1 -m 'Please add a regression test.'
+smith mr note draft delete 42 2 --yes
+smith mr note draft publish 42 --yes
+```
+
+Drafts are private local files in smith's configuration directory, scoped to
+the server, repository, pull request and signed-in account. Use `--old-line`
+for a line on the removed side. If the head changes, delete and recreate
+affected inline drafts. Publication combines general notes into the review
+body and sends the inline comments in the same request. A failed request
+leaves drafts available. `--reviewer-state requested_changes` requests
+changes. The default and `reviewed` submit comments without approval.
+
+On Forgejo 18, use an inline note ID from `mr note list 42` with
+`mr note create 42 --reply 6 -m 'Fixed'`, `mr note resolve 42 6` or
+`mr note reopen 42 6`. Smith checks server support before sending a write.
+The [Forgejo 18 API definition](https://codeberg.org/forgejo/forgejo/src/commit/6aced1c324561f2bfb905e6e2e7d89d505939c84/templates/swagger/v1_json.tmpl)
+also adds project boards and team invitations. The native `smith --mode gh
+project` commands manage Forgejo boards. GitLab projects correspond to
+repositories in glab mode.
+
+`mr issues 42` lists same-repository issues with active closing references
+to the selected pull request. It reads the issue timelines, which can take
+time on large repositories.
+
+## Maintenance and credentials
+
+- `repo prune --dry-run` previews local branches whose exact tips match merged
+  pull requests from this repository. `--merged` uses ancestry of the local
+  default branch. Smith preserves checked-out branches, the default branch,
+  protected branches, stack bases and layers, and `--exclude` patterns.
+  Review the preview before running `repo prune --yes`.
+- `schedule list -F json` lists each cron declaration under `on.schedule`
+  in Actions workflows on the default branch. Edit the workflow to change it.
+- `changelog generate --from v1.0.0 --to HEAD --version 1.1.0` prints
+  Markdown from local commits with a `Changelog:` trailer. The start is
+  exclusive. Use `--trailer` for another key or `--date` for an ISO timestamp.
+  GitLab changelog configuration files are unsupported.
+- `token list --user @me` lists personal token metadata. `token revoke
+  --user @me NAME` also accepts an ID. Forgejo requires the account password
+  for deletion. Smith prompts on a terminal or reads it from standard input.
+  Never put it in a command argument. Group and project tokens are unavailable.
+- `auth configure-docker` registers `docker-credential-smith` for the selected
+  Forgejo registry in Docker's configuration. Put `~/.local/bin` on PATH.
+  Docker runs `auth docker-helper get` with the registry on standard input.
+  The helper returns the login and token for an exact configured host and
+  port. Avoid logging its output. Smith preserves unrelated Docker settings
+  and refuses to replace another helper for the same host.
 
 ## Where the Forgejo model differs
 

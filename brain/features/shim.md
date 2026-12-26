@@ -107,7 +107,7 @@ the `pending` count until smith handles it or records a refusal. The gh
 inventory in `tools/gh.zon` tracks potential features for native smith.
 These checks require downloads and run separately from the local gate.
 Use `mise run upstream --refresh glab` to compare commands even when the
-version matches. Without a tool name, `--refresh` checks all four.
+version matches. Without a tool name, `--refresh` checks all four CLIs and the Forgejo API.
 
 The local gate runs `tools/glab_inventory.py` against the built smith
 binary in a temporary home. It checks every runnable command's help or

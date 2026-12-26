@@ -85,3 +85,16 @@ fj read smith settings and apply environment overrides.
 - `src/cmd/settings.zig`
 - `src/app.zig` (`dispatch`, `shellAlias`)
 - `src/tests/settings_test.zig`
+
+## Local glab operations
+
+`src/glab/draft.zig` uses the authenticated account and pull request
+identity to choose a locked private file. Only publication sends a review.
+An inline draft records its head commit. `note.zig` checks Forgejo
+capabilities for replies and thread resolution.
+
+`credentials.zig` maps Docker's get operation to an exact configured registry,
+and uses a separate password-authenticated request for personal token
+revocation. `maintenance.zig` handles schedule listing, trailer-based
+changelogs and local pruning. Pruning owns its preview because the shared
+HTTP dry run cannot suppress Git writes.
