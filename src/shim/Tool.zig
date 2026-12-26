@@ -38,7 +38,7 @@ pub const Exit = struct { usage: u8, auth: u8, no_command: u8 };
 /// Flags honoured here for every command.
 const handled = [_][]const u8{ "cwd", "no-input", "style", "sudo", "debug", "interactive", "dry-run" };
 
-pub const all = [_]*const Tool{ &@import("gt.zig").tool, &@import("fj.zig").tool };
+pub const all = [_]*const Tool{ &@import("gt.zig").tool, &@import("fj.zig").tool, &@import("glab.zig").tool };
 
 pub fn byName(name: []const u8) ?*const Tool {
     for (all) |t| if (std.mem.eql(u8, t.name, name)) return t;

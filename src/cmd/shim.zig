@@ -16,12 +16,12 @@ const dir_flag: cli.Flag = .{ .long = "dir", .value = "path", .help = "Where it 
 
 pub const command: cli.Command = .{
     .name = "shim",
-    .summary = "Stand in for gt (Gitea's CLI) or fj (forgejo-cli) with smith's logins.",
+    .summary = "Stand in for gt (Gitea's CLI), fj (forgejo-cli) or glab (GitLab's CLI) with smith's logins.",
     .subs = &.{
         .{
             .name = "install",
-            .summary = "Install gt or fj as a link to smith (on Windows, a small launcher for it).",
-            .usage = "<gt|fj>",
+            .summary = "Install gt, fj or glab as a link to smith (on Windows, a small launcher for it).",
+            .usage = "<gt|fj|glab>",
             .flags = &.{ dir_flag, .{ .long = "force", .help = "Install even when the real one is already on PATH" } },
             .min_args = 1,
             .max_args = 1,
@@ -30,7 +30,7 @@ pub const command: cli.Command = .{
         .{
             .name = "uninstall",
             .summary = "Remove it.",
-            .usage = "<gt|fj>",
+            .usage = "<gt|fj|glab>",
             .flags = &.{dir_flag},
             .min_args = 1,
             .max_args = 1,
@@ -38,8 +38,8 @@ pub const command: cli.Command = .{
         },
         .{
             .name = "run",
-            .summary = "Answer one command as gt or fj, without installing anything.",
-            .usage = "<gt|fj> -- <args>",
+            .summary = "Answer one command as gt, fj or glab, without installing anything.",
+            .usage = "<gt|fj|glab> -- <args>",
             .min_args = 1,
             .max_args = 1,
             .passthrough = true,

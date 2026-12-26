@@ -149,6 +149,12 @@ test {
     refAll(@import("shim/launcher.zig"));
     refAll(@import("shim/fj_user.zig"));
     refAll(@import("shim/fj.zig"));
+    refAll(@import("shim/glab_shapes.zig"));
+    refAll(@import("shim/glab_note.zig"));
+    refAll(@import("shim/glab_mr.zig"));
+    refAll(@import("shim/glab_issue.zig"));
+    refAll(@import("shim/glab_common.zig"));
+    refAll(@import("shim/glab.zig"));
 }
 
 test {
