@@ -69,7 +69,10 @@ fn supported(ctx: *Ctx) !surface.Surface {
         for (tool.answers) |a| {
             if (common.eql(a.path, c.path)) {
                 included = true;
-                for (c.flags) |f| if (surface.contains(a.takes, f.long) or common.eql(f.long, "dry-run")) try flags.append(ctx.alloc, f);
+                for (c.flags) |f| {
+                    if (mr.mergeOnly(c.path, f.long) != null) continue;
+                    if (surface.contains(a.takes, f.long) or common.eql(f.long, "dry-run")) try flags.append(ctx.alloc, f);
+                }
                 break;
             }
             if (a.path.len > c.path.len and a.path[c.path.len] == ' ' and std.mem.startsWith(u8, a.path, c.path)) included = true;

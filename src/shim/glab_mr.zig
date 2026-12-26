@@ -426,11 +426,18 @@ fn submitMerge(ctx: *Ctx, inv: *const Invocation, m: Mr, wait: bool) !void {
     try ctx.out.writeAll(if (result.status == 201) "✓ Will auto-merge.\n" else "✓ Merged!\n");
 }
 
-const at_merge = "Forgejo decides that at merge time; pass --{s} to `glab mr merge` instead";
+pub fn mergeOnly(path: []const u8, flag: []const u8) ?[]const u8 {
+    if (!common.eql(path, "mr create") and !common.eql(path, "mr update")) return null;
+    if (common.eql(flag, "remove-source-branch")) return flag;
+    if (common.eql(flag, "squash-before-merge")) return "squash";
+    return null;
+}
 
 fn refuseMergeOptions(ctx: *Ctx, inv: *const Invocation) !void {
-    if (inv.on("remove-source-branch")) return common.usage(ctx, at_merge, .{"remove-source-branch"});
-    if (inv.on("squash-before-merge")) return common.usage(ctx, at_merge, .{"squash"});
+    for (inv.names) |name| {
+        if (mergeOnly(inv.path(), name)) |flag| if (inv.on(name))
+            return common.usage(ctx, "pass --{s} to `glab mr merge` when merging on Forgejo", .{flag});
+    }
 }
 
 fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
