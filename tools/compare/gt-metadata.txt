@@ -10,3 +10,10 @@ gt time create 1 1h20m --json seconds,issue_number,user
 gt time list --issue 1 --json seconds,repository,issue_number,user
 gt time reset 1 --yes
 gt time list --issue 1 --json seconds
+gt label create sample --color abcdef --description example
+gt label create SAMPLE --force --description changed
+gt label edit sample --name renamed --archived
+gt label export --json name,color,exclusive,is_archived
+gt label import - << #ffee11 kind/docs ;Documentation ;exclusive\n
+gt label delete renamed kind/docs --yes
+GET /repos/alice/proj/labels
