@@ -76,6 +76,7 @@ test {
     refAll(@import("term.zig"));
     refAll(@import("git.zig"));
     refAll(@import("repo.zig"));
+    refAll(@import("state.zig"));
     refAll(@import("types.zig"));
     refAll(@import("caps.zig"));
     refAll(@import("oauth.zig"));

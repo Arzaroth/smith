@@ -44,6 +44,10 @@ RETIRED = {
 }
 # How many arguments glab takes where its usage lines say otherwise.
 ARITY = {
+    ("stack", "create"): (0, 1),
+    ("stack", "save"): (0, None),
+    ("stack", "amend"): (0, None),
+    ("auth", "docker-helper"): (0, 1),
     ("ci", "delete"): (0, 1),
     **{("mr", verb): (0, None) for verb in ("approve", "close", "delete", "reopen", "revoke", "subscribe", "unsubscribe")},
     ("mr", "checkout"): (1, 1),
