@@ -627,3 +627,18 @@ test "glab artifact checks job ownership before extracting and listing files" {
     try h.expectOut("result.txt");
     try std.testing.expectEqualStrings("ok", try h.tmp.dir.readFileAlloc(std.testing.io, "out/result.txt", h.ctx.alloc, .limited(8)));
 }
+
+test "glab config edit validates the file before replacing smith preferences" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try h.env.put("SMITH_EDITOR", try h.script("mode-editor", "#!/bin/sh\nprintf '.{ .mode = .glab }' > \"$1\"\n"));
+    try h.expectRun(0, &.{ "--mode", "glab", "config", "edit" });
+    try h.expectRun(0, &.{ "config", "get", "mode" });
+    try h.expectOut("glab");
+    try h.env.put("SMITH_EDITOR", try h.script("bad-editor", "#!/bin/sh\nprintf '.{ .mode = .invalid }' > \"$1\"\n"));
+    try h.expectRun(1, &.{ "config", "edit" });
+    try h.expectErr("no changes saved");
+    try h.expectRun(0, &.{ "config", "get", "mode" });
+    try h.expectOut("glab");
+}
