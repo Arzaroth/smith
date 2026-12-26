@@ -189,6 +189,7 @@ test {
     _ = @import("tests/core_test.zig");
     _ = @import("tests/shim_gt_test.zig");
     _ = @import("tests/shim_gt_api_test.zig");
+    _ = @import("tests/shim_glab_test.zig");
     _ = @import("tests/shim_gt_read_test.zig");
     _ = @import("tests/shim_gt_select_test.zig");
     _ = @import("tests/shim_fj_test.zig");
