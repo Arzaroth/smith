@@ -115,3 +115,29 @@ test "fj comments with an empty text rather than opening the editor on it" {
     try run(&h, 1, &.{ "issue", "close", "o/r#7", "-w" });
     try h.expectErr("editor exited with an error");
 }
+
+test "fj rejects ambiguous targets and invalid invocation settings before making a request" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try h.env.put("FJ_FALLBACK_HOST", try h.base());
+    try run(&h, 2, &.{ "release", "delete", "-r", "o/r", "--repo", "a/b", "one" });
+    try run(&h, 2, &.{ "release", "delete", "-r", "https://example.invalid/sub/o/r", "one" });
+    try run(&h, 2, &.{ "--style", "unknown", "version" });
+    try run(&h, 2, &.{ "version", "--style", "minimal" });
+    try run(&h, 1, &.{ "-C", "missing", "repo", "delete", "o/r" });
+    try std.testing.expectEqual(0, h.mock.requests.items.len);
+}
+
+test "fj rejects excessive nesting in remote forms" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    var line: usize = 0;
+    try std.testing.expectError(error.InvalidYaml, @import("../shim/yaml.zig").parse(h.ctx.alloc, (@as([100]u8, @splat('[')) ++ "x" ++ @as([100]u8, @splat(']'))), &line));
+    try std.testing.expectError(error.InvalidRegex, @import("../shim/regex.zig").matches(h.ctx.alloc, (@as([100]u8, @splat('(')) ++ "x" ++ @as([100]u8, @splat(')'))), "x"));
+}
+
+test "fj has an explicit answer for every recorded command" {
+    try std.testing.expectEqual(0, tool.pending());
+}
