@@ -95,3 +95,19 @@ test "wiki edit stops when another author saved during the editor session" {
     try h.expectErr("changed");
     try std.testing.expectEqual(0, h.mock.count(.PATCH, path));
 }
+
+test "wiki list reads the third file on hosts capped at one file per window" {
+    var h: Harness = undefined;
+    const head = "HTTP/1.1 200 OK\r\nConnection: close\r\nX-Total-Count: 3\r\n\r\n";
+    try h.init(&.{
+        .{ .path = "/api/v1/settings/api", .body = "{\"max_response_items\":1}" },
+        .{ .path = wiki ++ "/pages", .query = "page=1&limit=1", .raw = head ++ "[{\"title\":\"First\"}]" },
+        .{ .path = wiki ++ "/pages", .query = "page=2&limit=1", .raw = head ++ "[]" },
+        .{ .path = wiki ++ "/pages", .query = "page=3&limit=1", .raw = head ++ "[" ++ page ++ "]" },
+    }, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "wiki", "list", "-R", "o/r" });
+    try h.expectOut("First");
+    try h.expectOut("How to");
+    try std.testing.expectEqual(3, h.mock.count(.GET, wiki ++ "/pages"));
+}

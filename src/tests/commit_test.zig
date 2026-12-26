@@ -46,3 +46,23 @@ test "commit status reports failures on later pages and includes every context i
     try h.expectOut("deploy");
     try h.expectOut("build");
 }
+
+test "commit status fails closed on repeated or extra contexts across pages" {
+    const path = "/api/v1/repos/o/r/commits/0123456789abcdef/status";
+    const prefix = "{\"state\":\"success\",\"sha\":\"0\",\"total_count\":2,\"statuses\":[";
+    const first = "{\"context\":\"build\",\"status\":\"success\"}";
+    const second = "{\"context\":\"test\",\"status\":\"success\"}";
+    const extra = "{\"context\":\"deploy\",\"status\":\"success\"}";
+    inline for (.{ first, second ++ "," ++ extra }) |last| {
+        var h: Harness = undefined;
+        try h.init(&.{
+            .{ .path = "/api/v1/repos/o/r/git/commits/dev", .body = commit },
+            .{ .path = path, .query = "page=2", .body = prefix ++ last ++ "]}" },
+            .{ .path = path, .body = prefix ++ first ++ "]}" },
+        }, .{});
+        defer h.deinit();
+        try h.expectRun(1, &.{ "commit", "status", "dev", "-R", "o/r", "--json" });
+        try h.expectErr("contexts changed");
+        try std.testing.expectEqualStrings("", h.stdout());
+    }
+}

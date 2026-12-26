@@ -74,3 +74,16 @@ test "webhook create and edit reject missing credentials without exposing the UR
     try h.expectErr("supply --authorization");
     for (h.mock.requests.items) |request| try std.testing.expectEqual(.GET, request.method);
 }
+
+test "authenticated webhook edits equate implicit and explicit default ports only" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = hooks ++ "/3", .body = hook },
+        .{ .method = .PATCH, .path = hooks ++ "/3", .body = hook },
+    }, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "webhook", "edit", "3", "--url", "https://h:443/new", "-R", "o/r" });
+    try h.expectRun(1, &.{ "webhook", "edit", "3", "--url", "https://h:8443/new", "-R", "o/r" });
+    try h.expectRun(1, &.{ "webhook", "edit", "3", "--url", "http://h:443/new", "-R", "o/r" });
+    try std.testing.expectEqual(1, h.mock.count(.PATCH, hooks ++ "/3"));
+}

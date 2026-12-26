@@ -218,3 +218,18 @@ test "artifact clobber preserves the original after a corrupt ZIP fails to decod
     try std.testing.expectError(error.Reported, @import("../unpack.zig").unpack(&h.ctx, try h.path("bad.zip"), h.root, .replace));
     try std.testing.expectEqualStrings("original", try h.tmp.dir.readFileAlloc(std.testing.io, "existing.txt", h.ctx.alloc, .limited(16)));
 }
+
+test "artifact preflight keeps deeply nested path storage within a small allocation budget" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    const name = fx.repeat("./", 256) ++ "existing.txt";
+    const archive = try h.path("nested.zip");
+    try h.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "existing.txt", .data = "old" });
+    try h.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "nested.zip", .data = try zip(h.ctx.alloc, name, "new") });
+    var buf: [64 * 1024]u8 = undefined;
+    var budget = std.heap.FixedBufferAllocator.init(&buf);
+    h.ctx.alloc = budget.allocator();
+    try std.testing.expectError(error.Usage, @import("../unpack.zig").unpack(&h.ctx, archive, h.root, .refuse));
+    try h.expectErr("already exists");
+}

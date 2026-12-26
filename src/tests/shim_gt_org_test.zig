@@ -162,3 +162,16 @@ test "gt team delete resolves literal names separately from numeric IDs" {
     try std.testing.expectEqual(0, h.mock.count(.DELETE, "/api/v1/teams/12"));
     try std.testing.expectEqual(1, h.mock.count(.DELETE, "/api/v1/teams/13"));
 }
+
+test "gt team delete never uses a partial search at the page cap" {
+    const teams = "/api/v1/orgs/acme/teams/search";
+    const page = "{\"data\":[" ++ devs ++ @import("fixtures.zig").repeat(",{\"id\":9,\"name\":\"other\"}", 49) ++ "]}";
+    var h: Harness = undefined;
+    try h.init(&.{.{ .path = teams, .body = page }}, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 1, &.{ "team", "delete", "acme/2", "--yes" });
+    try h.expectErr("stopped after 100 pages");
+    try std.testing.expectEqual(100, h.mock.count(.GET, teams));
+    try std.testing.expectEqual(0, h.mock.count(.DELETE, "/api/v1/teams/2"));
+}
