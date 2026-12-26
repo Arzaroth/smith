@@ -87,7 +87,7 @@ fn writeFailure(err: *std.Io.Writer, code: u8, said: []const u8) !void {
 
 fn execute(tool: *const Tool, ctx: *Ctx, given: []const []const u8) !u8 {
     const argv = if (tool.expand) |expand| try expand(ctx, given) else given;
-    if (argv.len == 1 and std.mem.eql(u8, argv[0], "--version")) return tool.execute(ctx, &.{"version"});
+    if (tool.grammar.dialect == .cobra and argv.len == 1 and std.mem.eql(u8, argv[0], "--version")) return tool.execute(ctx, &.{"version"});
     const inv = surface.parse(ctx.alloc, tool.grammar, argv, ctx.err) catch |e| {
         if (e == error.Usage) try ctx.err.flush();
         return e;

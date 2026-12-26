@@ -85,13 +85,9 @@ def run(program, *args):
 
 
 def help_of(program, path):
-    try:
-        return run(program, *path, "--help")
-    except RuntimeError:
-        # `gh extension exec` hands --help to the extension.
-        if path[-2:] == ("extension", "exec"):
-            return ""
-        raise
+    if program.name == "gh" and path == ("extension", "exec"):
+        return run(program, "help", *path)
+    return run(program, *path, "--help")
 
 
 def flag(short, name, value):
@@ -150,12 +146,16 @@ def cobra(text, path):
     for title, lines in sections.items():
         if "COMMANDS" in title and "ALIAS" not in title and "EXTENSION" not in title:
             subs += [m[1] for m in (re.match(r"^  ([a-z][\w-]*):\s", line) for line in lines) if m]
+    if not path and "HELP TOPICS" in sections and any(line.strip().startswith("gt ") for line in sections.get("USAGE", [])):
+        subs += [line.split(":")[0].strip() for line in sections.get("HELP TOPICS", []) if ":" in line]
     usage = [line.strip() for line in sections.get("USAGE", []) if line.strip()]
     own = [u for u in usage if "<command>" not in words(u)]
     low, high = arity(words(own[0])[1 + len(path):]) if own else (0, 0)
+    if path in (["environment"], ["extensions"], ["exit-codes"], ["formatting"]):
+        own, low, high = ["topic"], 0, 0
     if " ".join(path) in FLAG_INSTEAD:
         low = 0
-    if " ".join(path) == "alias delete":
+    if tuple(path) == ("extension", "exec") or (tuple(path) == ("alias", "delete") and own and not own[0].startswith("gh ")):
         high = None
     aliases = re.findall(r"\w+ ((?:[\w-]+ ?)+)", ", ".join(x.strip() for x in sections.get("ALIASES", []) if x.strip()))
     flags = [flag(*m.groups()) for m in map(FLAG.match, sections.get("FLAGS", [])) if m]
@@ -228,6 +228,10 @@ def crawl(tool, program):
             following = []
             for path, text in zip(level, pool.map(lambda p: help_of(program, p), level)):
                 subs, node = parse(text, list(path))
+                if tool == "gt" and not path:
+                    subs += ["help", "man"]
+                if tool == "gt" and path == ("auth",):
+                    subs.append("git-credential")
                 nodes[path] = node
                 following += [(*path, sub) for sub in subs]
             level = following
@@ -237,6 +241,9 @@ def crawl(tool, program):
             node = nodes[tuple(path.split())]
             node |= more | {"flags": node["flags"] + more.get("flags", [])}
     if tool == "gt":
+        nodes["secret", "list"]["flags"].append({"long": "account", "kind": "none"})
+        for key in ("secret", "secret-file"):
+            nodes["webhook", "edit"]["flags"].append({"long": key, "kind": "value"})
         # Its help describes some field lists in prose.
         for command in json.loads(run(program, "schema"))["commands"]:
             node = nodes[tuple(command["command"].split()[1:])]
