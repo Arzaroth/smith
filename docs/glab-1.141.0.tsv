@@ -149,7 +149,7 @@ mr rebase	translate	--repo
 mr reopen	translate	--repo
 mr revoke	translate	--repo
 mr subscribe	translate	--repo
-mr todo	unavailable	Forgejo has no to-do list; see `smith --mode gh notification list`
+mr todo	translate	--repo
 mr unsubscribe	translate	--repo
 mr update	translate	--assignee --attach --description --description-file --draft --fill --fill-commit-body --fill-description --fill-title --label --lock-discussion --milestone --ready --repo --reviewer --state --target-branch --title --unassign --unlabel --unlock-discussion --wip --yes
 mr view	translate	--comments --jq --output --page --per-page --repo --resolved --unresolved --web
@@ -180,7 +180,7 @@ repo fork	translate	--clone --name --path --remote
 repo list	translate	--all --archived --group --jq --member --mine --order --output --page --paginate --per-page --sort --starred --user
 repo members add	translate	--repo --role --username
 repo members remove	translate	--repo --username
-repo mirror	unavailable	GitLab mirror settings do not describe Forgejo mirror credentials and schedules
+repo mirror	translate	--direction --enabled --url
 repo prune	unavailable	Forgejo does not identify merged branches for glab's pruning rules
 repo publish catalog	unavailable	Forgejo has no CI/CD catalog
 repo remote add	translate	--name --protocol

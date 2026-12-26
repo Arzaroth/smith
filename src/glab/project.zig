@@ -26,13 +26,13 @@ pub const answers = [_]Tool.Answer{
     .{ .path = "repo clone", .run = local },
     .{ .path = "repo delete", .takes = &.{"yes"}, .run = local },
     .{ .path = "repo remote add", .takes = &.{ "name", "protocol" }, .run = remote },
+    .{ .path = "repo mirror", .takes = &.{ "direction", "enabled", "url" }, .run = mirror },
     .{ .path = "repo archive", .takes = &.{ "format", "sha" }, .run = archive },
     .{ .path = "repo transfer", .takes = &.{ "target-namespace", "yes" }, .run = transfer },
     .{ .path = "repo members add", .takes = &.{ "repo", "username", "role" }, .run = member },
     .{ .path = "repo members remove", .takes = &.{ "repo", "username" }, .run = member },
 };
 pub const refusals = [_]Tool.Refusal{
-    .{ .path = "repo mirror", .why = "GitLab mirror settings do not describe Forgejo mirror credentials and schedules" },
     .{ .path = "repo publish", .why = "Forgejo has no CI/CD catalog" },
     .{ .path = "repo prune", .why = "Forgejo does not identify merged branches for glab's pruning rules" },
 };
@@ -193,5 +193,21 @@ fn member(ctx: *Ctx, inv: *const Invocation) !u8 {
         const role = try common.choice(ctx, inv, "role", &.{ "developer", "reporter" });
         try at.client.sendNoContent(.PUT, path, .{ .permission = if (eql(role, "developer")) "write" else "read" });
     }
+    return 0;
+}
+
+fn mirror(ctx: *Ctx, inv: *const Invocation) !u8 {
+    if (!eql(inv.get("direction") orelse "pull", "push")) return common.usage(ctx, "Forgejo cannot convert an existing repository to a pull mirror; use --direction push for an outbound mirror", .{});
+    if (inv.given("enabled") and !inv.on("enabled")) return common.usage(ctx, "Forgejo cannot create a disabled push mirror", .{});
+    const url = try common.required(ctx, inv, "url");
+    const uri = std.Uri.parse(url) catch return common.usage(ctx, "expected an HTTPS or SSH repository URL", .{});
+    const ssh = eql(uri.scheme, "ssh");
+    if ((!ssh and !eql(uri.scheme, "https")) or uri.host == null or uri.host.?.isEmpty() or uri.path.isEmpty() or uri.password != null or (!ssh and uri.user != null) or uri.query != null or uri.fragment != null)
+        return common.usage(ctx, "use an HTTPS or ssh:// repository URL without embedded credentials or query parameters", .{});
+    var at = try common.place(ctx, inv, inv.arg(0));
+    const made = try at.send(.POST, "/push_mirrors", .{}, .{ .remote_address = url, .sync_on_commit = true, .use_ssh = ssh });
+    try ctx.out.print("Created push mirror {s} for {s}\n", .{ try common.clean(ctx, shape.text(made, "remote_name")), try at.name() });
+    const key = shape.text(made, "public_key");
+    if (key.len > 0) try ctx.out.print("{s}\n", .{try common.clean(ctx, key)});
     return 0;
 }

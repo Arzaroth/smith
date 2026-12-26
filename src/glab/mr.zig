@@ -35,12 +35,12 @@ pub const answers = [_]Tool.Answer{
     .{ .path = "mr subscribe", .takes = &on_branch, .run = subscribe },
     .{ .path = "mr unsubscribe", .takes = &on_branch, .run = unsubscribe },
     .{ .path = "mr update", .takes = &(on_branch ++ [_][]const u8{ "attach", "assignee", "description", "description-file", "draft", "fill", "fill-title", "fill-description", "fill-commit-body", "state", "label", "lock-discussion", "milestone", "ready", "remove-source-branch", "reviewer", "squash-before-merge", "target-branch", "title", "unassign", "unlabel", "unlock-discussion", "wip", "yes" }), .run = update },
+    .{ .path = "mr todo", .takes = &on_branch, .run = todo },
     .{ .path = "mr view", .takes = &(common.list_flags ++ [_][]const u8{ "comments", "resolved", "unresolved", "web" }), .run = view },
 } ++ note.answers;
 
 pub const refusals = [_]Tool.Refusal{
     .{ .path = "mr issues", .why = "Forgejo's API does not say which issues a merge request closes" },
-    .{ .path = "mr todo", .why = "Forgejo has no to-do list; see `smith --mode gh notification list`" },
 } ++ note.refusals;
 
 pub const Mr = struct {
@@ -678,4 +678,19 @@ fn update(ctx: *Ctx, inv: *const Invocation) !u8 {
     for (said.items) |s| try ctx.out.print("✓ {s}\n", .{try common.clean(ctx, s)});
     try (Mr{ .at = m.at, .number = m.number, .value = value }).print();
     return 0;
+}
+
+fn todo(ctx: *Ctx, inv: *const Invocation) !u8 {
+    const m = try find(ctx, inv, inv.arg(0));
+    const url = shape.text(m.value, "html_url");
+    const path = try m.at.path("/notifications?all=true", .{});
+    for (try m.at.client.listValues(path, std.math.maxInt(u32), null)) |v| {
+        if (url.len == 0 or !common.eql(url, shape.text(v, "subject.html_url"))) continue;
+        const id = shape.int(v, "id");
+        if (id <= 0) return ctx.fail("invalid notification ID", .{});
+        if (!shape.on(v, "unread")) _ = try m.at.client.call(.PATCH, try std.fmt.allocPrint(ctx.alloc, "/notifications/threads/{d}?to-status=unread", .{id}), .{});
+        try ctx.out.print("Notification {d} for !{d} is pending.\n", .{ id, m.number });
+        return 0;
+    }
+    return ctx.fail("Forgejo can only mark a merge request as pending if it already has a notification", .{});
 }
