@@ -1,0 +1,78 @@
+# gt's branches and their protection.
+gt branch list
+gt branch list --limit 1
+gt branch list --limit 1 --page 2
+gt branch ls --page 9
+gt branch list --repo alice/none
+gt branch view main
+gt branch view feat --json name,sha,protected
+gt branch view nope
+gt branch view "a b"
+gt branch view -- -x
+gt branch create topic
+gt branch create topic
+gt branch create from-feat --source feat
+gt branch create from-tag -s v0.1
+gt branch create nope --source missing
+gt branch create nope --source ""
+gt branch create "bad..name"
+gt branch create ok/nested --dry-run --json name
+GET /repos/alice/proj/branches/from-feat
+gt branch create ok/nested
+gt branch view ok/nested
+~gt branch rename topic renamed
+~gt branch rename topic renamed
+~gt branch rename renamed renamed
+~gt branch rename renamed feat
+gt branch rename renamed again --dry-run
+GET /repos/alice/proj/branches/renamed
+gt branch protection list
+gt branch protection list --json rule,push_users
+gt branch protection view main
+gt branch protection view nope
+gt branch protection view ""
+~gt branch protect feat
+~gt branch protect feat
+~gt branch protect feat --required-approvals 2 --dry-run
+~gt branch protect feat --required-approvals 2 --allow-push alice --status-check ci/build,lint
+gt branch protection view feat
+~gt branch protect feat --allow-push "" --status-check ""
+gt branch protection view feat
+~gt branch protect feat --allow-push acme/devs
+~gt branch protect feat --allow-push nobody-here
+~gt branch protect --pattern "release/*" --block-on-rejected-reviews --dismiss-stale-approvals
+gt branch protection view "release/*"
+~gt branch protect --pattern "release/*" feat
+~gt branch protect
+~gt branch protect missing
+~gt branch protect feat --required-approvals -1
+~gt branch protect feat --required-approvals many
+~gt branch protect feat --allow-push a,,b
+~gt branch protect feat --merge-queue-wait 90s
+~gt branch protect feat --merge-queue-method no
+~gt branch protect feat --merge-queue-min-merge 4 --merge-queue-max-merge 2
+gt branch protection list
+~gt branch protect --pattern x --repo acme/tools --allow-push acme/devs
+gt branch protection view x --repo acme/tools
+~gt branch unprotect feat
+~gt branch unprotect feat --yes
+~gt branch unprotect feat "release/*" --yes
+~gt branch unprotect "" --yes
+~gt branch unprotect feat --yes --repo alice/none
+gt branch unprotect main --yes --dry-run
+gt branch protection list
+~gt branch delete renamed
+~gt branch delete renamed renamed --yes
+~gt branch delete renamed nope --yes
+~gt branch delete from-feat from-tag --yes
+~gt branch delete nope --yes
+~gt branch delete main --yes
+gt branch delete renamed --dry-run
+gt branch list
+~@bob gt branch create theirs
+@bob gt branch list
+$ git clone -q $SERVER/alice/proj.git b && cd b && git config user.email a@b && git config user.name a && git commit -q --allow-empty -m new && git tag local-only
+cd b
+gt branch create here --source HEAD~1 --repo alice/proj
+~gt branch create here2 --source local-only --repo alice/proj
+gt branch list
