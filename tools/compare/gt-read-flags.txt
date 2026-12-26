@@ -1,0 +1,24 @@
+# Orders and filters gt works out itself.
+gt label list --sort name --order desc
+gt label list --sort created
+gt label list --order desc
+gt label list --order asc
+gt label list --sort nope
+gt label list --search look --sort name
+gt release list --order asc
+gt release list --order desc --limit 1
+gt release list --order asc --exclude-drafts --page 2 --limit 1
+gt org list --query acm
+gt repo view --branch feat
+~gt repo view --branch nope
+~gt repo view --branch feat --web
+~gt repo view --branch nope --web
+~gt repo view
+gt notification list --repo alice/proj
+gt notification list --all-accounts
+~gt issue list --select
+~gt issue list --select --web
+~gt pr list --select
+~gt release list --select
+~gt repo list --select
+~gt variable list --global

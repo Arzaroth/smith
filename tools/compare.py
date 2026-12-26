@@ -112,7 +112,7 @@ class Server:
     def seed(self):
         for method, path, body, *user in SEED:
             self.api(method, path, body, *user)
-            if path.endswith(("/issues", "/pulls", "/reviews", "/comments")):
+            if path.endswith(("/issues", "/issues/4", "/pulls", "/reviews", "/comments", "/dependencies")):
                 time.sleep(1.05)  # a list sorted by the second it changed needs one apiece
         for _ in range(40):
             if all(json.loads(self.api("GET", f"{P}/pulls/{n}")[1])["mergeable"] for n in (2, 5)):
