@@ -81,9 +81,8 @@ fn change(ctx: *Ctx, inv: *const Invocation) !u8 {
         return 0;
     }
     if (eql(u8, inv.path(), "auth logout")) {
-        const login_name = h.user orelse return common.usage(ctx, "the account has no user name", .{});
-        try common.confirm(ctx, inv, "Log out {s} from {s}?", .{ login_name, h.name });
-        return auth.logout(ctx, &.{ .positionals = &.{}, .names = &.{ "hostname", "user" }, .values = &.{ h.name, login_name }, .err = ctx.err });
+        try common.confirm(ctx, inv, "Log out {s} from {s}?", .{ h.user orelse "the unnamed account", h.name });
+        return auth.logoutConfirmed(ctx, h);
     }
     var selected = user;
     if (selected == null) {
