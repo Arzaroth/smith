@@ -268,6 +268,17 @@ pub fn message(ctx: *Ctx, inv: *const Invocation, current: []const u8) ![]const 
 pub const Moment = struct {
     pub fn flag(ctx: *Ctx, inv: *const Invocation, name: []const u8) !?i64 {
         const text = inv.get(name) orelse return null;
+        if (text.len >= 2) {
+            const days: i64 = switch (text[text.len - 1]) {
+                'd' => 1,
+                'w' => 7,
+                else => 0,
+            };
+            if (days > 0) {
+                const count = std.fmt.parseInt(i32, text[0 .. text.len - 1], 10) catch return usage(ctx, "invalid relative date for --{s}", .{name});
+                return ctx.now + @as(i64, count) * days * 86400;
+            }
+        }
         const full = if (text.len == 10) try std.fmt.allocPrint(ctx.alloc, "{s}T00:00:00Z", .{text}) else text;
         return term.parseTime(full) orelse usage(ctx, "--{s} takes a date (2026-12-31) or a time (2026-12-31T10:00:00Z), not \"{s}\"", .{ name, text });
     }

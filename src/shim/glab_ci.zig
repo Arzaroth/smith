@@ -78,9 +78,9 @@ fn pick(at: *Place, inv: *const Invocation, arg: ?[]const u8) !json.Value {
     const ctx = at.ctx;
     try common.exclusive(ctx, inv, &.{ "branch", "pipeline-id", "pipelineid", "merge-request" });
     if (arg != null and (inv.given("pipeline-id") or inv.given("pipelineid") or inv.given("branch"))) return common.usage(ctx, "select one pipeline", .{});
-    if (inv.get("pipeline-id") orelse inv.get("pipelineid") orelse arg) |id| return at.get("/actions/runs/{d}", .{try common.id(ctx, id, "pipeline ID")});
+    if (inv.get("pipeline-id") orelse inv.get("pipelineid")) |id| return at.get("/actions/runs/{d}", .{try common.id(ctx, id, "pipeline ID")});
     const sha = if (inv.get("merge-request")) |n| shape.text(try at.get("/pulls/{d}", .{try common.id(ctx, n, "merge request")}), "head.sha") else null;
-    const branch = if (sha == null) inv.get("branch") orelse try git.currentBranch(ctx) orelse return common.usage(ctx, "pass --branch or a pipeline ID", .{}) else null;
+    const branch = if (sha == null) arg orelse inv.get("branch") orelse try git.currentBranch(ctx) orelse return common.usage(ctx, "pass --branch or a pipeline ID", .{}) else null;
     const path = try query(ctx, try at.path("/actions/runs", .{}), &.{ .{ "ref", if (branch) |b| try branchRef(ctx, b) else null }, .{ "head_sha", sha } });
     const runs = try at.client.listValues(path, 1, "workflow_runs");
     if (runs.len == 0) return ctx.fail("no matching pipeline", .{});
@@ -100,8 +100,12 @@ fn jobs(at: *Place, run: json.Value) ![]const json.Value {
 fn details(ctx: *Ctx, inv: *const Invocation) !u8 {
     const as_json = try common.wantsJson(ctx, inv);
     if (as_json and (inv.on("compact") or inv.on("wait") or inv.on("live"))) return common.usage(ctx, "--output json cannot be combined with --compact, --wait or --live", .{});
-    var at = try common.place(ctx, inv, null);
-    const run = try pick(&at, inv, inv.arg(0));
+    const selected = if (eql(inv.path(), "ci status")) inv.arg(0) else null;
+    const url = if (selected) |s| s[0 .. std.mem.indexOfAny(u8, s, "?#") orelse s.len] else "";
+    const split = if (selected != null) (std.mem.lastIndexOf(u8, url, "/actions/runs/") orelse std.mem.lastIndexOf(u8, url, "/-/pipelines/") orelse return common.usage(ctx, "pass a pipeline URL or use --pipeline-id", .{})) else null;
+    if (selected != null and (inv.given("pipeline-id") or inv.given("branch"))) return common.usage(ctx, "select one pipeline", .{});
+    var at = try common.place(ctx, inv, if (split) |i| url[0..i] else null);
+    const run = if (split != null) try at.get("/actions/runs/{d}", .{try common.id(ctx, url[std.mem.lastIndexOfScalar(u8, url, '/').? + 1 ..], "pipeline ID")}) else try pick(&at, inv, inv.arg(0));
     if (inv.on("web")) {
         try ctx.openBrowser(shape.text(run, "html_url"));
         return 0;

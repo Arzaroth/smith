@@ -39,7 +39,7 @@ RETIRED = {
     ("mr", "note"): [("m", "message", "string"), ("", "unique", "")],
     ("mr", "list"): [("", "mine", ""), ("O", "opened", "")],
     ("mr", "merge"): [("", "when-pipeline-succeeds", "")],
-    ("issue", "list"): [("", "mine", ""), ("o", "opened", "")],
+    ("issue", "list"): [("M", "mine", ""), ("o", "opened", "")],
 }
 # How many arguments glab takes where its usage lines say otherwise.
 ARITY = {
