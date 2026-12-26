@@ -19,6 +19,12 @@ const destructive = common.repo_flags ++ accounts.delete_flags;
 const fields = shapes.repository_fields;
 
 pub const answers = [_]Tool.Answer{
+    .{ .path = "repo archive", .takes = &(write ++ [_][]const u8{"yes"}), .run = archive },
+    .{ .path = "repo unarchive", .takes = &write, .run = archive },
+    .{ .path = "repo delete", .takes = &destructive, .run = remove },
+    .{ .path = "repo rename", .takes = &(write ++ [_][]const u8{"yes"}), .run = rename },
+    .{ .path = "repo transfer", .takes = &(write ++ [_][]const u8{ "yes", "team" }), .run = transfer },
+    .{ .path = "repo edit", .takes = &(write ++ edit_flags), .run = edit },
     .{ .path = "repo activity", .takes = &(common.in_repo ++ [_][]const u8{"date"}), .run = activity },
     .{ .path = "repo gitignore list", .takes = &accounts.item_flags, .run = templates },
     .{ .path = "repo gitignore view", .takes = &accounts.item_flags, .run = templates },
@@ -126,4 +132,165 @@ fn setDefault(ctx: *Ctx, inv: *const Invocation) !u8 {
     if (!std.ascii.eqlIgnoreCase(full, try t.repo.fullName(ctx.alloc))) return ctx.fail("unexpected repository", .{});
     try git.run(ctx, &.{ "config", "--local", "gt.repository", try std.mem.join(ctx.alloc, "/", &.{ try t.client.host.webBase(ctx.alloc), full }) });
     return 0;
+}
+
+fn inferred(ctx: *Ctx, inv: *const Invocation) bool {
+    return !inv.given("repo") and (inv.given("remote") or !accounts.repositoryNamed(ctx, inv));
+}
+
+fn guard(ctx: *Ctx, inv: *const Invocation) !void {
+    if (inv.on("yes") and inv.arg(0) == null and inferred(ctx, inv)) return common.usage(ctx, "--yes needs an explicit repository", .{});
+    if (inv.arg(0) != null and inv.given("repo")) return common.usage(ctx, "choose one repository source", .{});
+    try code.requireText(ctx, "repository", inv.positionals);
+}
+
+fn archive(ctx: *Ctx, inv: *const Invocation) !u8 {
+    try guard(ctx, inv);
+    const value = eql(u8, inv.path(), "repo archive");
+    var batch = try common.Batch.init(ctx, inv, @max(inv.positionals.len, 1));
+    var places: std.ArrayList(target.Place) = .empty;
+    for (0..batch.selected) |i| try places.append(ctx.alloc, try target.repository(ctx, inv, inv.arg(i)));
+    if (value and batch.selected > 1) try common.confirm(ctx, inv, "Archive {s}?", .{try accounts.joined(ctx, inv.positionals)});
+    for (places.items) |*t| try batch.add(try t.repo.fullName(ctx.alloc), changeArchive(ctx, inv, t, value, batch.selected == 1));
+    return batch.finish(fields);
+}
+
+fn patch(t: *target.Place, path: []const u8, body: anytype) !json.Value {
+    const ctx = t.client.ctx;
+    if (ctx.dry_run == null) return t.client.sendValue(.PATCH, path, body);
+    var preview = try t.client.parseValue(try json.Stringify.valueAlloc(ctx.alloc, body, .{}));
+    for ([_][]const u8{ "allow_fast_forward_only_merge", "default_delete_branch_after_merge", "projects_mode" }) |k| if (!preview.object.contains(k)) try preview.object.put(ctx.alloc, k, .null);
+    return t.client.sendValue(.PATCH, path, try Tool.sortKeys(ctx.alloc, preview));
+}
+
+fn changeArchive(ctx: *Ctx, inv: *const Invocation, t: *target.Place, value: bool, single: bool) !json.Value {
+    const path = try t.repo.path(ctx.alloc, "", .{});
+    const old = try t.client.getValue(path);
+    if (shape.on(old, "archived") == value) return old;
+    if (single and value) try common.confirm(ctx, inv, "Archive {s}?", .{try t.repo.fullName(ctx.alloc)});
+    return patch(t, path, .{ .archived = value });
+}
+
+fn remove(ctx: *Ctx, inv: *const Invocation) !u8 {
+    try guard(ctx, inv);
+    var t = try selected(ctx, inv);
+    const full = try t.repo.fullName(ctx.alloc);
+    try accounts.confirmTyped(ctx, inv, full, "Permanently delete {s}?", .{full});
+    _ = try t.client.call(.DELETE, try t.repo.path(ctx.alloc, "", .{}), .{});
+    return 0;
+}
+
+pub fn checkedName(ctx: *Ctx, name: []const u8) ![]const u8 {
+    if (!target.segment(name) or name.len > 100) return common.usage(ctx, "invalid repository name", .{});
+    return name;
+}
+
+fn rename(ctx: *Ctx, inv: *const Invocation) !u8 {
+    const p = try common.Printer.init(ctx, inv);
+    const name = try checkedName(ctx, std.mem.trim(u8, inv.arg(0).?, " \t\r\n"));
+    var t = try target.repository(ctx, inv, null);
+    if (eql(u8, name, t.repo.name)) return common.usage(ctx, "repository already has this name", .{});
+    if (inferred(ctx, inv)) try common.confirm(ctx, inv, "Rename {s} to {s}?", .{ try t.repo.fullName(ctx.alloc), name });
+    return accounts.changed(&p, try patch(&t, try t.repo.path(ctx.alloc, "", .{}), .{ .name = name }), fields);
+}
+
+pub fn teamIds(ctx: *Ctx, client: *api.Client, owner: []const u8, names: []const []const u8) ![]const i64 {
+    if (names.len == 0) return &.{};
+    const teams = try client.listValues(try std.fmt.allocPrint(ctx.alloc, "/orgs/{s}/teams", .{try api.escape(ctx.alloc, owner)}), std.math.maxInt(u32), null);
+    const ids = try ctx.alloc.alloc(i64, names.len);
+    for (names, ids) |name, *id| {
+        for (teams) |item| {
+            if (std.ascii.eqlIgnoreCase(name, shape.text(item, "name")) and shape.int(item, "id") > 0) {
+                id.* = shape.int(item, "id");
+                break;
+            }
+        } else return ctx.fail("unknown team {s}/{s}", .{ owner, name });
+    }
+    return ids;
+}
+
+fn transfer(ctx: *Ctx, inv: *const Invocation) !u8 {
+    const p = try common.Printer.init(ctx, inv);
+    const owner = std.mem.trim(u8, inv.arg(0).?, " \t\r\n");
+    if (!target.segment(owner)) return common.usage(ctx, "invalid new owner", .{});
+    const names = try code.separated(ctx, inv, "team");
+    var t = try target.repository(ctx, inv, null);
+    if (std.ascii.eqlIgnoreCase(owner, t.repo.owner)) return common.usage(ctx, "repository already belongs to that owner", .{});
+    const ids = try teamIds(ctx, &t.client, owner, names);
+    try common.confirm(ctx, inv, "Transfer {s} to {s}?", .{ try t.repo.fullName(ctx.alloc), owner });
+    const path = try t.repo.path(ctx.alloc, "/transfer", .{});
+    const item = if (ctx.dry_run != null and ids.len == 0) try t.client.sendValue(.POST, path, .{ .new_owner = owner, .team_ids = @as(json.Value, .null) }) else try t.client.sendValue(.POST, path, .{ .new_owner = owner, .team_ids = if (ids.len > 0) ids else @as(?[]const i64, null) });
+    return accounts.changed(&p, item, fields);
+}
+
+const switches = [_][2][]const u8{
+    .{ "as-template", "template" },                   .{ "enable-actions", "has_actions" }, .{ "enable-issues", "has_issues" },        .{ "enable-projects", "has_projects" },          .{ "enable-pull-requests", "has_pull_requests" },          .{ "enable-wiki", "has_wiki" },
+    .{ "allow-merge-commit", "allow_merge_commits" }, .{ "allow-rebase", "allow_rebase" },  .{ "allow-squash", "allow_squash_merge" }, .{ "allow-manual-merge", "allow_manual_merge" }, .{ "autodetect-manual-merge", "autodetect_manual_merge" }, .{ "delete-branch-on-merge", "default_delete_branch_after_merge" },
+};
+const edit_flags = blk: {
+    var names: [switches.len][]const u8 = undefined;
+    for (switches, 0..) |pair, i| names[i] = pair[0];
+    break :blk names ++ [_][]const u8{ "add-topic", "remove-topic", "default-branch", "default-merge-style", "description", "website", "visibility" };
+};
+
+fn topics(ctx: *Ctx, inv: *const Invocation, name: []const u8) ![]const []const u8 {
+    const list = try code.separated(ctx, inv, name);
+    var out: std.ArrayList([]const u8) = .empty;
+    for (list) |raw| {
+        const s = try std.ascii.allocLowerString(ctx.alloc, raw);
+        if (s.len == 0 or s.len > 35 or !std.ascii.isAlphanumeric(s[0]) or std.mem.indexOfNone(u8, s, "abcdefghijklmnopqrstuvwxyz0123456789-.") != null) return common.usage(ctx, "invalid topic {s}", .{s});
+        if (!surface.contains(out.items, s)) try out.append(ctx.alloc, s);
+    }
+    return out.items;
+}
+
+fn edit(ctx: *Ctx, inv: *const Invocation) !u8 {
+    const p = try common.Printer.init(ctx, inv);
+    const a = ctx.alloc;
+    var obj: json.ObjectMap = .empty;
+    for (switches) |pair| if (code.switched(inv, pair[0])) |v| try obj.put(a, pair[1], .{ .bool = v });
+    for ([_][]const u8{ "description", "website" }) |name| if (inv.get(name)) |v| try obj.put(a, name, shapes.string(v));
+    if (inv.get("description")) |d| try checkDescription(ctx, d);
+    const branch = try code.notBlank(ctx, inv, "default-branch");
+    if (branch) |s| {
+        try code.requireRefs(ctx, "branch", &.{s});
+        try obj.put(a, "default_branch", shapes.string(s));
+    }
+    if (inv.given("default-merge-style")) try obj.put(a, "default_merge_style", shapes.string(try common.choice(ctx, inv, "default-merge-style", &.{ "merge", "rebase", "rebase-merge", "squash", "fast-forward-only" })));
+    if (inv.given("visibility")) try obj.put(a, "private", .{ .bool = eql(u8, "private", try common.choice(ctx, inv, "visibility", &.{ "public", "private" })) });
+    const add = try topics(ctx, inv, "add-topic");
+    const drop = try topics(ctx, inv, "remove-topic");
+    for (add) |s| if (surface.contains(drop, s)) return common.usage(ctx, "cannot add and remove {s}", .{s});
+    if (obj.count() == 0 and add.len + drop.len == 0) return common.usage(ctx, "specify at least one setting", .{});
+    var t = try selected(ctx, inv);
+    const path = try t.repo.path(a, "", .{});
+    if (branch) |s| {
+        if (!try code.exists(&t, try t.repo.path(a, "/branches/{s}", .{try api.escape(a, s)})) and !shape.on(try t.client.getValue(path), "empty")) return ctx.fail("unknown branch {s}", .{s});
+    }
+    var next: std.ArrayList([]const u8) = .empty;
+    var changed = false;
+    if (add.len + drop.len > 0) {
+        const old = try t.client.getValue(path);
+        if (shape.at(old, "topics") != .array and shape.at(old, "topics") != .null) return ctx.fail("invalid repository topics", .{});
+        for (shape.elements(old, "topics")) |v| {
+            if (v != .string) return ctx.fail("invalid topic", .{});
+            if (surface.contains(drop, v.string)) changed = true else try next.append(a, v.string);
+        }
+        for (add) |s| if (!surface.contains(next.items, s)) {
+            try next.append(a, s);
+            changed = true;
+        };
+        if (next.items.len > 25) return common.usage(ctx, "too many topics", .{});
+    }
+    if (obj.count() > 0) {
+        const item = try patch(&t, path, json.Value{ .object = obj });
+        if (obj.get("private")) |v| if (ctx.dry_run == null and shape.on(item, "private") != v.bool) return ctx.fail("server did not apply visibility", .{});
+    }
+    if (changed) try t.client.sendNoContent(.PUT, try t.repo.path(a, "/topics", .{}), .{ .topics = next.items });
+    if (ctx.dry_run != null or p.out == null) return 0;
+    return p.one(try t.client.getValue(path), fields);
+}
+
+pub fn checkDescription(ctx: *Ctx, d: []const u8) !void {
+    if ((std.unicode.utf8CountCodepoints(d) catch 2049) > 2048) return common.usage(ctx, "description must be valid UTF-8 of at most 2048 characters", .{});
 }
