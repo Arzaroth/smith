@@ -1,0 +1,52 @@
+# The server lists a team's units in random order.
+fj org team list acme
+fj org team list nope
+fj org team view acme devs
+fj org team view acme devs -p
+fj org team view acme Owners -p
+fj org team view acme nope
+fj org team create acme ops -d "ops team" -r code,issues -w pulls -c -i
+fj org team create acme admins -A
+fj org team create acme all -w all
+fj org team create acme ro -r all -d "a\nb"
+fj org team create acme bad -r nothing
+fj org team create acme ops
+$ curl -s -u alice:oracle-Pass1 $SERVER/api/v1/orgs/acme/teams | jq -S 'map(.units |= sort)'
+fj org team list acme
+fj org team view acme admins -p
+fj org team view acme ro -p
+fj org team view acme ops
+fj org team edit acme ops -n opsy -c false -i false -r wiki
+$ curl -s -u alice:oracle-Pass1 $SERVER/api/v1/orgs/acme/teams | jq -S 'map(.units |= sort)'
+fj org team edit acme opsy -A true
+fj org team edit acme opsy -A nah
+fj org team edit acme opsy
+$ curl -s -u alice:oracle-Pass1 $SERVER/api/v1/orgs/acme/teams | jq -S 'map(.units |= sort)'
+fj org team edit acme nope
+fj org team repo list acme devs
+fj org team repo add acme devs tools
+fj org team repo add acme devs nope
+fj org team repo list acme devs
+fj org team repo list acme devs -p 2
+fj org team repo rm acme devs tools
+fj org team repo rm acme devs nope
+fj org team repo list acme devs
+fj org team member list acme devs
+fj org team member add acme devs alice
+fj org team member add acme devs nope
+fj org team member list acme devs
+fj org team member rm acme devs alice
+fj org team member rm acme devs nope
+fj org team member list acme devs
+fj org team delete acme opsy
+fj org team delete acme opsy << n\n
+fj org team delete acme opsy << maybe\ny\n
+fj org team delete acme nope << y\n
+fj org team list acme
+fj org team
+fj org team delete acme ro << y\n
+fj org team delete acme bad << Yes\n
+fj org team delete acme all << YES\n
+fj org team list acme
+@bob fj org team list acme
+@bob fj org team delete acme devs << y\n

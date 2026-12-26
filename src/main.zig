@@ -132,6 +132,7 @@ test {
     refAll(@import("shim/fj_actions.zig"));
     refAll(@import("shim/fj_local.zig"));
     refAll(@import("shim/fj_org.zig"));
+    refAll(@import("shim/fj_parts.zig"));
     refAll(@import("shim/fj_user.zig"));
     refAll(@import("shim/fj.zig"));
 }
