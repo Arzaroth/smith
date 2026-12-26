@@ -201,6 +201,16 @@ pub fn pushRepository(c: *const Clone, name: []const u8) !?[]const u8 {
     return found;
 }
 
+pub fn fetchCommit(c: *const Clone, remote: []const u8, source: []const u8) ![]const u8 {
+    if (!try c.owns(remote)) return c.ctx.fail("the base remote changed", .{});
+    const ref = try std.mem.concat(c.ctx.alloc, u8, &.{ "refs/smith/fetch/", try c.ctx.nonce() });
+    const spec = try std.mem.concat(c.ctx.alloc, u8, &.{ source, ":", ref });
+    try c.reach(remote, &.{ "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--refmap=", "--", remote, spec });
+    const sha = try c.commitOf("{s}", .{ref}) orelse return c.ctx.fail("missing fetched commit", .{});
+    try c.run(&.{ "update-ref", "-d", ref, sha });
+    return sha;
+}
+
 pub fn checkPush(c: *const Clone, remote: []const u8, expected: []const u8) !void {
     const destination = try c.pushRepository(remote) orelse "";
     if (!eqlIgnoreCase(destination, expected)) return c.ctx.fail("Git remote \"{s}\" does not push exclusively to {s}", .{ remote, expected });

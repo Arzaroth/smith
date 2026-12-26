@@ -66,7 +66,7 @@ fn bind(comptime source: enum { gt, fj, org_label }, comptime path: []const u8, 
                     try ctx.err.print("missing --{s}\n", .{key});
                     return error.Usage;
                 };
-                if (repo_arg and args.has("list") and args.has("repo")) return ctx.fail("--list conflicts with --repo", .{});
+                if (repo_arg and eql(u8, args.get("list") orelse "", "true") and args.has("repo")) return ctx.fail("--list conflicts with --repo", .{});
                 const bound = if (label) try args.with(ctx.alloc, "org", args.positionals[0]) else args.*;
                 return answer.run(ctx, &.{
                     .native = args,

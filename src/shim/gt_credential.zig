@@ -87,7 +87,7 @@ pub fn run(ctx: *Ctx, inv: *const surface.Invocation) !u8 {
     } else blk: {
         const cfg = try config.load(ctx);
         const account = try target.account(ctx, cfg, url, username) orelse return 0;
-        break :blk try @import("../oauth.zig").refreshIfDue(ctx, try target.withToken(ctx, cfg, account));
+        break :blk try @import("../oauth.zig").refreshIfDue(ctx, try config.withSecrets(ctx, account));
     };
     const user = h.user orelse return 0;
     const secret = h.token orelse return 0;

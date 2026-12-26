@@ -120,7 +120,7 @@ fn fork(ctx: *Ctx, inv: *const Invocation) !u8 {
     if (add) {
         _ = try c.requireBaseRemote(inv);
         for (try git.remotes(ctx)) |r| {
-            if (same(try c.remoteRepository(r.name) orelse "", full)) reuse = true;
+            if ((!inv.given("remote-name") or eql(u8, r.name, remote)) and same(try c.remoteRepository(r.name) orelse "", full)) reuse = true;
             if (!eql(u8, r.name, remote)) continue;
             if (reuse and same(try c.remoteRepository(remote) orelse "", full)) continue;
             if (inv.given("remote-name") or !try c.owns(remote) or try c.succeeds(&.{ "remote", "get-url", "upstream" })) return ctx.fail("remote already exists", .{});
@@ -172,8 +172,7 @@ fn sync(ctx: *Ctx, inv: *const Invocation) !u8 {
         const checked = eql(u8, b, try Clone.currentBranch(ctx) orelse "");
         if ((checked and try c.dirty()) or (!checked and try c.worktreeOf(b) != null)) return ctx.fail("branch has local work or is checked out elsewhere", .{});
         const old = try c.commitOf("{s}", .{ref}) orelse "";
-        try c.reach(r, &.{ "fetch", "--quiet", "--no-tags", "--", r, ref });
-        var tip = try c.commitOf("FETCH_HEAD", .{}) orelse return ctx.fail("missing fetched head", .{});
+        var tip = try c.fetchCommit(r, ref);
         if (old.len > 0 and !try c.isAncestor(old, tip)) {
             if (!try c.isAncestor(tip, old)) return ctx.fail("branch has diverged", .{});
             tip = old;

@@ -337,7 +337,10 @@ fn submit(ctx: *Ctx, inv: *const Invocation) !u8 {
         if (!pulls.isOpen(pr) or shape.on(pr, "merged")) return ctx.fail("only a comment can be submitted on a closed pull request", .{});
         if (std.ascii.eqlIgnoreCase(me, shape.text(pr, "user.login"))) return common.usage(ctx, "use --comment on your own pull request", .{});
     }
-    if (notes.len > 0 and commit == null) try validateDiff(ctx, &r, notes, pr);
+    if (notes.len > 0) {
+        if (commit) |sha| if (!std.ascii.eqlIgnoreCase(sha, shape.text(pr, "head.sha"))) return common.usage(ctx, "inline comments require the current pull request head", .{});
+        try validateDiff(ctx, &r, notes, pr);
+    }
     const pending = try r.pending(me, id);
     if (publish and pending == null) return ctx.fail("no pending review to submit", .{});
     const initial = if (pending) |v| shape.text(v, "body") else "";

@@ -3,7 +3,8 @@ const api = @import("api.zig");
 const Ctx = @import("Ctx.zig");
 
 pub fn spent(raw: []const u8) ?i64 {
-    var total: f64 = 0;
+    const scale = 1_000_000_000;
+    var total: u128 = 0;
     var i: usize = 0;
     while (i < raw.len) {
         if (std.ascii.isWhitespace(raw[i])) {
@@ -13,16 +14,27 @@ pub fn spent(raw: []const u8) ?i64 {
         const start = i;
         while (i < raw.len and (std.ascii.isDigit(raw[i]) or raw[i] == '.')) i += 1;
         if (start == i or i == raw.len) return null;
-        const n = std.fmt.parseFloat(f64, raw[start..i]) catch return null;
-        total += n * switch (raw[i]) {
-            'h' => @as(f64, 3600),
-            'm' => @as(f64, 60),
-            's' => @as(f64, 1),
+        const literal = raw[start..i];
+        const whole = std.mem.sliceTo(literal, '.');
+        const fraction = if (whole.len == literal.len) "" else std.mem.trimEnd(u8, literal[whole.len + 1 ..], "0");
+        if (literal.len == 1 and literal[0] == '.' or fraction.len > 9) return null;
+        const seconds = if (whole.len == 0) 0 else std.fmt.parseInt(u64, whole, 10) catch return null;
+        var nanos: u128 = seconds;
+        for (0..9) |j| {
+            const digit = if (j < fraction.len) fraction[j] else '0';
+            if (!std.ascii.isDigit(digit)) return null;
+            nanos = nanos * 10 + (digit - '0');
+        }
+        total += nanos * switch (raw[i]) {
+            'h' => @as(u128, 3600),
+            'm' => @as(u128, 60),
+            's' => @as(u128, 1),
             else => return null,
         };
+        if (total > 9223372036 * scale) return null;
         i += 1;
     }
-    return if (total > 0 and total <= 9223372036 and total == @floor(total)) @intFromFloat(total) else null;
+    return if (total > 0 and total % scale == 0) @intCast(total / scale) else null;
 }
 
 pub fn record(ctx: *Ctx, client: *api.Client, base: []const u8, seconds: i64) !std.json.Value {

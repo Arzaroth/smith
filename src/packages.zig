@@ -51,8 +51,9 @@ pub fn list(reg: Registry, kind: ?[]const u8, search: ?[]const u8, exact: ?[]con
 fn latest(reg: Registry, kind: []const u8, name: []const u8) !json.Value {
     const versions = try reg.list(kind, null, name, std.math.maxInt(u32));
     if (versions.len == 0) return reg.client.ctx.fail("no versions of {s} found", .{name});
+    const parse = @import("term.zig").parseTime;
     var newest = versions[0];
-    for (versions[1..]) |v| if (std.mem.lessThan(u8, text(newest, "created_at"), text(v, "created_at"))) {
+    for (versions[1..]) |v| if ((parse(text(newest, "created_at")) orelse std.math.minInt(i64)) < (parse(text(v, "created_at")) orelse std.math.minInt(i64))) {
         newest = v;
     };
     return newest;

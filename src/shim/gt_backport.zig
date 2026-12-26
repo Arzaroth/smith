@@ -54,17 +54,12 @@ fn array(ctx: *Ctx, list: []const []const u8) !json.Value {
     return .{ .array = a };
 }
 
-fn fetch(c: Clone, remote: []const u8, ref: []const u8) ![]const u8 {
-    if (!try c.owns(remote)) return c.ctx.fail("the base remote changed", .{});
-    try c.reach(remote, &.{ "fetch", "--quiet", "--no-tags", "--refmap=", "--", remote, ref });
-    return try c.commitOf("FETCH_HEAD", .{}) orelse c.ctx.fail("could not resolve fetched head", .{});
-}
-
 fn picks(c: Clone, merge: []const u8, base: []const u8, head: []const u8) ![]const []const u8 {
     const ctx = c.ctx;
     const parents = try c.read(&.{ "rev-list", "--parents", "--max-count=1", merge }) orelse return ctx.fail("unknown merge commit", .{});
-    const from = if (std.mem.count(u8, parents, " ") > 1) try std.mem.concat(ctx.alloc, u8, &.{ merge, "^1" }) else if (eql(u8, merge, head) and code.fullSha(base)) base else null;
-    if (from) |first| {
+    if (std.mem.count(u8, parents, " ") > 1) return ids(ctx, merge);
+    if (eql(u8, merge, head) and code.fullSha(base)) {
+        const first = base;
         const range = try std.fmt.allocPrint(ctx.alloc, "{s}..{s}", .{ first, merge });
         return ids(ctx, try c.read(&.{ "rev-list", "--reverse", "--no-merges", range }) orelse "");
     }
@@ -88,7 +83,8 @@ fn picks(c: Clone, merge: []const u8, base: []const u8, head: []const u8) ![]con
                 } else break;
                 try matches.append(ctx.alloc, line[0..i]);
             }
-            if (matches.items.len > 0) {
+            if (matches.items.len != 0 and matches.items.len != count) return ctx.fail("cannot verify the entire rebased pull request", .{});
+            if (matches.items.len == count) {
                 std.mem.reverse([]const u8, matches.items);
                 return matches.items;
             }
@@ -120,7 +116,9 @@ const Plan = struct {
         const values = [_][]const u8{ try std.fmt.allocPrint(ctx.alloc, "{d}", .{n}), plan.to, plan.onto, plan.from, try std.mem.join(ctx.alloc, " ", plan.picked) };
         for (keys, values) |k, v| try c.record(plan.branch, k, v);
         try c.record(plan.branch, Clone.base_remote_key, remote);
-        const args = try std.mem.concat(ctx.alloc, []const u8, &.{ &.{ "cherry-pick", "-x" }, plan.picked });
+        const parents = try c.read(&.{ "rev-list", "--parents", "--max-count=1", plan.picked[0] }) orelse return ctx.fail("missing backport commit", .{});
+        const options: []const []const u8 = if (std.mem.count(u8, parents, " ") > 1) &.{ "cherry-pick", "-m", "1", "-x" } else &.{ "cherry-pick", "-x" };
+        const args = try std.mem.concat(ctx.alloc, []const u8, &.{ options, plan.picked });
         var result = try Clone.exec(ctx, args, ctx.env);
         while (result.code != 0) {
             if (try c.commitOf("CHERRY_PICK_HEAD", .{}) == null) return c.failure(args, result);
@@ -157,7 +155,7 @@ const Plan = struct {
         const text = std.mem.trim(u8, shape.text(pr, "body"), " \t\r\n");
         const body = try std.fmt.allocPrint(ctx.alloc, "Backport #{d} by @{s}{s}{s}", .{ n, shape.text(pr, "user.login"), if (text.len == 0) "" else "\n\n", text });
         if (!eql(u8, tip, try c.commitOf("refs/heads/{s}", .{plan.branch}) orelse "")) return ctx.fail("the backport branch changed", .{});
-        const head = try create.publishBranch(ctx, inv, t, plan.to, plan.branch);
+        const head = try create.publishBranch(ctx, inv, t, plan.to, plan.branch, tip);
         const item = try t.client.sendValue(.POST, try t.repo.path(ctx.alloc, "/pulls", .{}), .{ .base = plan.to, .head = head, .title = title, .body = body, .labels = labels.items, .milestone = milestone, .allow_maintainer_edit = true });
         const number = pulls.numberOf(item);
         if (number == 0) return ctx.fail("server did not return a backport number", .{});
@@ -193,6 +191,10 @@ fn run(ctx: *Ctx, inv: *const Invocation) !u8 {
     const remote = try c.requireBaseRemote(inv);
     if (try c.dirty() or try c.commitOf("CHERRY_PICK_HEAD", .{}) != null) return ctx.fail("finish current work before backporting", .{});
     if (continuing) {
+        const todo = try c.read(&.{ "rev-parse", "--path-format=absolute", "--git-path", "sequencer/todo" }) orelse return ctx.fail("cannot check the Git sequencer", .{});
+        if (std.Io.Dir.cwd().access(ctx.io, todo, .{})) |_| {
+            return ctx.fail("finish git cherry-pick --continue first", .{});
+        } else |err| if (err != error.FileNotFound) return ctx.fail("cannot check the Git sequencer", .{});
         s.number = std.fmt.parseInt(u64, try c.setting(from, key), 10) catch 0;
         if (s.number == 0 or !try c.owns(try c.setting(from, Clone.base_remote_key))) return ctx.fail("no backport in progress for this repository", .{});
     }
@@ -208,9 +210,9 @@ fn run(ctx: *Ctx, inv: *const Invocation) !u8 {
     } else {
         const base = shape.text(pr, "base.ref");
         if (!try c.validBranch(base)) return ctx.fail("missing base branch", .{});
-        const latest = try fetch(c, remote, try std.mem.concat(ctx.alloc, u8, &.{ "refs/heads/", base }));
+        const latest = try c.fetchCommit(remote, try std.mem.concat(ctx.alloc, u8, &.{ "refs/heads/", base }));
         if (!try c.isAncestor(merge, latest)) return ctx.fail("merge commit is absent from the base branch", .{});
-        const head = try fetch(c, remote, try std.fmt.allocPrint(ctx.alloc, "refs/pull/{d}/head", .{s.number}));
+        const head = try c.fetchCommit(remote, try std.fmt.allocPrint(ctx.alloc, "refs/pull/{d}/head", .{s.number}));
         const picked = try picks(c, merge, shape.text(pr, "merge_base"), head);
         var plans: std.ArrayList(Plan) = .empty;
         for (targets) |to| {
@@ -223,7 +225,7 @@ fn run(ctx: *Ctx, inv: *const Invocation) !u8 {
                 failed = true;
                 continue;
             }
-            const onto = try fetch(c, remote, try std.mem.concat(ctx.alloc, u8, &.{ "refs/heads/", to }));
+            const onto = try c.fetchCommit(remote, try std.mem.concat(ctx.alloc, u8, &.{ "refs/heads/", to }));
             try plans.append(ctx.alloc, .{ .branch = name, .to = to, .onto = onto, .from = from, .picked = picked });
         }
         for (plans.items) |plan| {

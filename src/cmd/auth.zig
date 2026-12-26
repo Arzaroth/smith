@@ -171,16 +171,22 @@ pub fn signIn(ctx: *Ctx, args: *const cli.Args, opts: LoginOptions) !u8 {
     if (host.ssh_host == null) host.ssh_host = try discoverSshHost(ctx, &client, host);
 
     host.keyring = !args.has("insecure-storage") and keyring.backend(ctx) != .none;
+    const previous = cfg.account(host);
+    if (opts.confirm_replace and previous != null) {
+        if (!ctx.interactive()) {
+            try ctx.err.writeAll("pass --yes to replace an existing login\n");
+            return error.Usage;
+        }
+        if (!try ctx.confirm(try std.fmt.allocPrint(ctx.alloc, "Replace the login for {s} on {s}?", .{ host.user orelse "the unnamed account", host.name }), false)) return error.Canceled;
+    }
     {
         const lock = try config.lockHosts(ctx);
         defer lock.close(ctx.io);
         var latest = try config.load(ctx);
-        if (opts.confirm_replace and latest.account(host) != null) {
-            if (!ctx.interactive()) {
-                try ctx.err.writeAll("pass --yes to replace an existing login\n");
-                return error.Usage;
-            }
-            if (!try ctx.confirm(try std.fmt.allocPrint(ctx.alloc, "Replace the login for {s} on {s}?", .{ host.user orelse "", host.name }), false)) return error.Canceled;
+        if (opts.confirm_replace) {
+            const current = latest.account(host);
+            if ((current == null) != (previous == null) or (current != null and !unchanged(current.?, previous.?)))
+                return ctx.fail("login changed for {s}, retry the command", .{host.name});
         }
         try latest.put(ctx.alloc, host);
         if (latest.default_host == null) latest.default_host = host.name;
@@ -402,14 +408,27 @@ fn chosenHost(ctx: *Ctx, cfg: config.Config, args: *const cli.Args) ![]const u8 
     return ctx.fail("pass --hostname; smith is logged in to several hosts ({s})", .{try std.mem.join(ctx.alloc, ", ", names.items)});
 }
 
+fn unchanged(current: config.Host, previous: config.Host) bool {
+    return current.active == previous.active and oauth.sameLogin(current, previous);
+}
+
 pub fn logout(ctx: *Ctx, args: *const cli.Args) !u8 {
+    return removeLogin(ctx, args, null);
+}
+
+pub fn logoutConfirmed(ctx: *Ctx, previous: config.Host) !u8 {
+    return removeLogin(ctx, null, previous);
+}
+
+fn removeLogin(ctx: *Ctx, args: ?*const cli.Args, previous: ?config.Host) !u8 {
     const lock = try config.lockHosts(ctx);
     defer lock.close(ctx.io);
     var cfg = try config.load(ctx);
-    const name = try chosenHost(ctx, cfg, args);
-    const user = args.get("user");
+    const name = if (previous) |h| h.name else try chosenHost(ctx, cfg, args.?);
+    const user = if (previous) |h| h.user else args.?.get("user");
     const removed = try cfg.remove(ctx.alloc, name, user) orelse
         return if (user) |u| ctx.fail("no account {s} on {s}", .{ u, name }) else ctx.fail("not logged in to {s}", .{name});
+    if (previous) |h| if (!unchanged(removed, h)) return ctx.fail("login changed for {s}, retry the command", .{name});
     try config.save(ctx, cfg);
     try config.forgetSecrets(ctx, removed);
     try ctx.err.print("✓ Logged out of {s}", .{removed.name});

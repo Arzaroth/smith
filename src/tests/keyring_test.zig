@@ -163,7 +163,7 @@ test "SMITH_KEYRING picks the backend; unset, the platform's own" {
     try std.testing.expectEqual(want, std.meta.activeTag(keyring.backend(&h.ctx)));
 }
 
-test "refresh leaves a replacement token from another config directory in the shared keyring" {
+test "refresh leaves a replacement from another config directory in the legacy shared keyring" {
     var h: Harness = undefined;
     var responses = [_]Harness.Mock.Route{.{
         .method = .POST,
@@ -175,12 +175,14 @@ test "refresh leaves a replacement token from another config directory in the sh
     try useFakeKeyring(&h);
     const a = h.arena.allocator();
     const host = try std.fmt.allocPrint(a, "127.0.0.1:{d}", .{h.mock.port});
+    const keyring = @import("../keyring.zig");
+    try std.testing.expect(try keyring.store(&h.ctx, host, "me", .token, "stale"));
+    try std.testing.expect(try keyring.store(&h.ctx, host, "me", .refresh, "rt-1"));
     try config.save(&h.ctx, .{ .hosts = &.{.{
         .name = host,
         .scheme = "http",
         .user = "me",
-        .token = "stale",
-        .refresh_token = "rt-1",
+        .keyring_revision = "legacy",
         .expires_at = Harness.now + 10,
         .oauth_client_id = "cid",
         .keyring = true,

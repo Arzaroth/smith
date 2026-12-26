@@ -96,7 +96,7 @@ test "gt repo sync starts a mirror update only when no branch is selected" {
 
 test "gt repo create validates local options first, and a dry run makes no remote" {
     var h: Harness = undefined;
-    try h.init(&.{ .{ .path = "/api/v1/user", .body = "{\"login\":\"o\"}" }, .{ .method = .POST, .path = "/api/v1/user/repos", .body = "{\"full_name\":\"me/new\"}" } }, .{});
+    try h.init(&.{ .{ .path = "/api/v1/user", .body = "{\"login\":\"o\"}" }, .{ .method = .POST, .path = "/api/v1/user/repos", .times = 1, .body = "{\"full_name\":\"me/new\"}" }, .{ .method = .POST, .path = "/api/v1/user/repos", .body = "{\"full_name\":\"me/new\",\"private\":true}" } }, .{});
     defer h.deinit();
     try gt.setUp(&h);
     try gt.run(&h, 2, &.{ "repo", "create", "new", "--push" });
@@ -105,9 +105,10 @@ test "gt repo create validates local options first, and a dry run makes no remot
     try gt.run(&h, 2, &.{ "repo", "create", "new", "--template", "o/model", "--as-template" });
     try gt.run(&h, 0, &.{ "repo", "create", "new", "--private", "--dry-run", "--json", "name" });
     try std.testing.expectEqual(0, h.mock.count(.POST, "/api/v1/user/repos"));
+    try gt.run(&h, 1, &.{ "repo", "create", "new", "--private", "--json", "full_name" });
     try gt.run(&h, 0, &.{ "repo", "create", "new", "--private", "--json", "full_name" });
     try std.testing.expectEqualStrings("{\"full_name\":\"me/new\"}\n", h.stdout());
-    try std.testing.expectEqual(1, h.mock.count(.POST, "/api/v1/user/repos"));
+    try std.testing.expectEqual(2, h.mock.count(.POST, "/api/v1/user/repos"));
 }
 
 test "gt repo migration validates sources and withholds credentials on errors and dry runs" {

@@ -192,7 +192,7 @@ fn localBranch(ctx: *Ctx, h: Head, default: []const u8, ignore: bool) ![]const u
         const b = try h.clone.branchConfig(name);
         const related = try h.belongs(b);
         if (b.number != null and !related) continue;
-        const score: u8 = if (related and b.number != null) 3 else if (related) 2 else if ((eql(u8, name, h.name) or eql(u8, name, fallback) or (h.name.len == 0 and !ignore)) and b.remote.len == 0) 1 else continue;
+        const score: u8 = if (related and b.number != null) 3 else if (related) 2 else if (eql(u8, line[0..split], h.sha) and (eql(u8, name, h.name) or eql(u8, name, fallback) or (h.name.len == 0 and !ignore)) and b.remote.len == 0) 1 else continue;
         if (score < rank) continue;
         ambiguous = score == rank;
         chosen = name;

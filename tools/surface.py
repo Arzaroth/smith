@@ -445,8 +445,10 @@ def api_lines(doc):
         for verb, spec in sorted(methods.items()):
             if verb not in {"get", "put", "post", "patch", "delete", "head", "options"}:
                 continue
+            params = {(p["in"], p["name"]): p for scope in (methods, spec)
+                      for p in scope.get("parameters", [])}
             args = sorted(f"{p['in']}.{p['name']}:{api_shape(p)}" + ("!" if p.get("required") else "")
-                          for p in spec.get("parameters", []))
+                          for p in params.values())
             results = sorted(f"{code}:{api_shape(response)}" for code, response in spec.get("responses", {}).items())
             yield f"{verb.upper()} {path}\t{' '.join(args)}\t{' '.join(results)}"
     for name, spec in sorted(doc["definitions"].items()):
