@@ -445,6 +445,8 @@ fn teamEdit(ctx: *Ctx, inv: *const Invocation) !u8 {
             if (policy != .object) return ctx.fail("cannot preserve team unit permissions", .{});
         }
     }
+    if (map.object.count() != 0 and (if (level) |access| std.mem.eql(u8, access, "admin") else permission(team) == .admin))
+        return common.usage(ctx, "unit permissions cannot restrict an admin team; specify --admin false to demote it", .{});
     _ = try client.sendValue(.PATCH, try teamPath(ctx, team, "", .{}), .{
         .name = inv.get("new-name") orelse inv.arg(1).?,
         .description = inv.get("description"),
