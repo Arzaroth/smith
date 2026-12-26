@@ -403,6 +403,12 @@ fn merge(ctx: *Ctx, inv: *const Invocation) !u8 {
     }
     if (!try common.confirmed(ctx, inv, "Merge !{d} ({s}) into {s}?", .{ m.number, try m.title(), try common.clean(ctx, shape.text(m.value, "base.ref")) })) return error.Canceled;
 
+    try submitMerge(ctx, inv, m, wait);
+    try m.print();
+    return 0;
+}
+
+fn submitMerge(ctx: *Ctx, inv: *const Invocation, m: Mr, wait: bool) !void {
     const style = if (inv.on("squash")) "squash" else if (inv.on("rebase")) "rebase" else shape.text(try m.at.get("", .{}), "default_merge_style");
     const text = inv.get("squash-message") orelse inv.get("message");
     const message = text orelse "";
@@ -416,10 +422,8 @@ fn merge(ctx: *Ctx, inv: *const Invocation) !u8 {
         .delete_branch_after_merge = inv.on("remove-source-branch"),
         .merge_when_checks_succeed = wait,
     }, .{ .emit_null_optional_fields = false });
-    const result = try m.at.client.call(.POST, try m.at.path("/pulls/{d}/merge", .{m.number}), .{ .body = body });
+    const result = try pr.submitMerge(ctx, &m.at.client, m.at.repo, m.number, shape.text(m.value, "html_url"), body);
     try ctx.out.writeAll(if (result.status == 201) "✓ Will auto-merge.\n" else "✓ Merged!\n");
-    try m.print();
-    return 0;
 }
 
 const at_merge = "Forgejo decides that at merge time; pass --{s} to `glab mr merge` instead";
@@ -471,6 +475,8 @@ fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
     if ((inv.on("draft") or inv.on("wip")) and pr.withoutDraftPrefix(title).len == title.len)
         title = try std.mem.concat(ctx.alloc, u8, &.{ pr.draft_prefix, title });
 
+    if (inv.on("auto-merge") and pr.withoutDraftPrefix(title).len != title.len)
+        return common.usage(ctx, "cannot auto-merge a draft", .{});
     const from_commits = if (inv.on("fill-commit-body")) try commitBodies(ctx, at.repo, target) else if (filled) |f| f.body else "";
     var body = try common.description(ctx, inv, "MERGE_REQUEST.md", from_commits) orelse
         if (filled != null or inv.on("yes") or inv.on("no-editor") or !ctx.interactive()) from_commits else try ctx.editText("MERGE_REQUEST.md", "");
@@ -502,11 +508,7 @@ fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
     if (reviewers.len > 0) _ = try at.send(.POST, "/pulls/{d}/requested_reviewers", .{m.number}, .{ .reviewers = reviewers });
     if (inv.on("allow-collaboration")) _ = try at.send(.PATCH, "/pulls/{d}", .{m.number}, .{ .allow_maintainer_edit = true });
     try m.print();
-    if (inv.on("auto-merge")) {
-        const code = try common.smith(ctx, &.{ "pr", "merge", try number(ctx, m), "--auto", "-R", try at.spec() });
-        if (code != 0) return code;
-        try ctx.out.writeAll("✓ Auto-merge enabled. Will merge when all checks pass.\n");
-    }
+    if (inv.on("auto-merge")) try submitMerge(ctx, inv, m, true);
     return 0;
 }
 
