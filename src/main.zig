@@ -70,6 +70,7 @@ test {
     refAll(@import("types.zig"));
     refAll(@import("caps.zig"));
     refAll(@import("oauth.zig"));
+    refAll(@import("dotenv.zig"));
     refAll(@import("template.zig"));
     refAll(@import("settings.zig"));
     refAll(@import("keyring.zig"));

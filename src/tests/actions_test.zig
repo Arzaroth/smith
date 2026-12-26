@@ -183,3 +183,26 @@ test "secret set prompts on a terminal; secret and variable lists, as JSON or em
     try h.expectErr("Value for TOKEN:");
     try std.testing.expectEqualStrings("{\"data\":\"typed\"}", h.mock.lastBody(.PUT, actions ++ "/secrets/TOKEN").?);
 }
+
+test "secret and variable set take every line of a dotenv file" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .method = .PUT, .path = actions ++ "/secrets/A", .status = 201 },
+        .{ .method = .PUT, .path = actions ++ "/secrets/B", .status = 201 },
+        .{ .method = .PUT, .path = actions ++ "/variables/A", .status = 204 },
+        .{ .path = actions ++ "/variables/A", .body = "{\"name\":\"A\",\"data\":\"1\"}" },
+    }, .{});
+    defer h.deinit();
+    try h.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "env", .data = "A=1\nexport B='two words'\n" });
+    try h.expectRun(0, &.{ "secret", "set", "--env-file", try h.path("env"), "-R", "owner/repo" });
+    try std.testing.expectEqualStrings("{\"data\":\"two words\"}", h.mock.lastBody(.PUT, actions ++ "/secrets/B").?);
+    h.ctx.stdin_data = "A=1\n";
+    try h.expectRun(0, &.{ "variable", "set", "-f", "-", "-R", "owner/repo" });
+    try h.expectRun(0, &.{ "variable", "get", "A", "--json", "-R", "owner/repo" });
+    try h.expectOut("\"data\": \"1\"");
+    h.ctx.stdin_data = "nonsense\n";
+    try h.expectRun(1, &.{ "variable", "set", "-f", "-", "-R", "owner/repo" });
+    try h.expectErr("line 1: use NAME=value");
+    try h.expectRun(1, &.{ "variable", "set", "A", "-f", "-" });
+    try h.expectRun(1, &.{ "variable", "set" });
+}
