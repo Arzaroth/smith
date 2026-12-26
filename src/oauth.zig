@@ -25,7 +25,8 @@ fn currentAccount(ctx: *Ctx, cfg: config.Config, host: config.Host) !config.Host
     return stored;
 }
 
-fn sameLogin(stored: config.Host, previous: config.Host) bool {
+pub fn sameLogin(stored: config.Host, previous: config.Host) bool {
+    if (!config.sameAccount(stored, previous) or !std.mem.eql(u8, stored.scheme, previous.scheme)) return false;
     if (stored.keyring != previous.keyring or stored.expires_at != previous.expires_at or
         !std.mem.eql(u8, stored.oauth_client_id orelse "", previous.oauth_client_id orelse "")) return false;
     if (stored.keyring) return std.mem.eql(u8, stored.keyring_revision orelse "", previous.keyring_revision orelse "");
@@ -70,8 +71,9 @@ pub fn renew(ctx: *Ctx, host: config.Host, force: bool) !config.Host {
         return ctx.fail("login changed for {s}, retry the command", .{host.name});
     }
     if (latest.keyring) {
-        const access = try keyring.lookup(ctx, latest.name, latest.user, .token);
-        const refresh = try keyring.lookup(ctx, latest.name, latest.user, .refresh);
+        const name = try config.keyringName(ctx, latest);
+        const access = try keyring.lookup(ctx, name, latest.user, .token);
+        const refresh = try keyring.lookup(ctx, name, latest.user, .refresh);
         if ((access != null and !std.mem.eql(u8, access.?, h.token orelse "")) or
             (refresh != null and !std.mem.eql(u8, refresh.?, h.refresh_token.?)))
             return ctx.fail("keyring login changed for {s}, retry the command", .{host.name});
@@ -80,7 +82,9 @@ pub fn renew(ctx: *Ctx, host: config.Host, force: bool) !config.Host {
     latest.refresh_token = h.refresh_token;
     apply(ctx, &latest, renewed);
     try cfg.put(ctx.alloc, latest);
-    try config.save(ctx, cfg);
+    const saved = (try config.saveUpdated(ctx, cfg)).account(latest).?;
+    latest.keyring_revision = saved.keyring_revision;
+    latest.keyring = saved.keyring;
     return latest;
 }
 
