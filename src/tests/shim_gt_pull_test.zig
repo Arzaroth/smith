@@ -284,7 +284,7 @@ test "gt pr edit preserves the host in --repo when a selection names only the re
 
 test "gt pr create requires every push URL to name the intended repository" {
     var h: Harness = undefined;
-    try h.init(&.{}, .{});
+    try h.init(&.{.{ .path = "/api/v1/repos/o/r", .body = "{\"ssh_url\":\"ssh://git@127.0.0.1:2222/o/r.git\"}" }}, .{});
     defer h.deinit();
     try gt.setUp(&h);
     try h.clone("work", "o", "r");
@@ -298,6 +298,10 @@ test "gt pr create requires every push URL to name the intended repository" {
     try std.testing.expectError(error.Reported, clone.checkPush("origin", "o/r"));
     try h.git(&.{ "-C", "work", "config", "--replace-all", "remote.origin.pushurl", try std.fmt.allocPrint(h.ctx.alloc, "{s}/other/o/r.git", .{try h.base()}) });
     try std.testing.expectError(error.Reported, clone.checkPush("origin", "o/r"));
+    try h.git(&.{ "-C", "work", "config", "--replace-all", "remote.origin.pushurl", "ssh://git@127.0.0.1:2223/o/r.git" });
+    try std.testing.expectError(error.Reported, clone.checkPush("origin", "o/r"));
+    try h.git(&.{ "-C", "work", "config", "--replace-all", "remote.origin.pushurl", "ssh://git@127.0.0.1:2222/o/r.git" });
+    try clone.checkPush("origin", "o/r");
     try h.git(&.{ "-C", "work", "config", "--replace-all", "remote.origin.pushurl", "../elsewhere" });
     try std.testing.expectError(error.Reported, clone.checkPush("origin", "o/r"));
 }
