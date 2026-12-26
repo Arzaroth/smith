@@ -27,13 +27,13 @@ pub const answers = [_]Tool.Answer{
 };
 
 pub const refusals = [_]Tool.Refusal{
-    .{ .path = "ci cancel job", .why = "Forgejo cancels whole runs. Use glab ci cancel pipeline" },
+    .{ .path = "ci cancel job", .why = "Forgejo cancels whole runs. Use smith --mode glab ci cancel pipeline" },
     .{ .path = "ci config", .why = "Forgejo uses Actions workflows" },
     .{ .path = "ci lint", .why = "Forgejo cannot lint GitLab CI files" },
-    .{ .path = "ci run", .why = "Forgejo needs a named workflow. Use smith workflow run" },
+    .{ .path = "ci run", .why = "Forgejo needs a named workflow. Use smith --mode gh workflow run" },
     .{ .path = "ci run-trig", .why = "Forgejo has no GitLab pipeline trigger tokens" },
     .{ .path = "ci trigger", .why = "Forgejo has no manual GitLab jobs" },
-    .{ .path = "job artifact", .why = "Forgejo addresses artifacts by run. Use smith run download" },
+    .{ .path = "job artifact", .why = "Forgejo addresses artifacts by run. Use smith --mode gh run download" },
     .{ .path = "schedule", .why = "Forgejo keeps schedules in workflow files" },
 };
 

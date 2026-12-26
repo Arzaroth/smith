@@ -133,34 +133,22 @@ fn preference(ctx: *Ctx, inv: *const Invocation) !u8 {
     return a.run();
 }
 
-const prefix = "glab:";
-pub fn expand(ctx: *Ctx, argv: []const []const u8) ![]const []const u8 {
-    if (argv.len == 0 or std.mem.startsWith(u8, argv[0], "-")) return argv;
-    const prefs = try settings.loadLenient(ctx);
-    const a = prefs.alias(try fmt(ctx.alloc, prefix ++ "{s}", .{argv[0]})) orelse return argv;
-    if (!std.mem.startsWith(u8, a.expansion, "glab ")) return argv;
-    return settings.expand(ctx.alloc, a.expansion[5..], argv[1..]);
-}
-
 fn alias(ctx: *Ctx, inv: *const Invocation) !u8 {
-    const prefs = try settings.load(ctx);
+    const commands = @import("../cmd/settings.zig");
+    var prefs = try settings.load(ctx);
     if (eql(inv.path(), "alias list")) {
-        for (prefs.aliases) |a| {
-            if (std.mem.startsWith(u8, a.name, prefix) and std.mem.startsWith(u8, a.expansion, "glab "))
-                try ctx.out.print("{s}\t{s}\n", .{ a.name[prefix.len..], a.expansion[5..] });
-        }
+        for (prefs.glab_aliases) |a| try ctx.out.print("{s}\t{s}\n", .{ a.name, a.expansion });
         return 0;
     }
     const name = inv.arg(0).?;
-    if (name.len == 0 or name[0] == '-') return common.usage(ctx, "invalid alias name", .{});
-    for (@import("glab.zig").tool.grammar.surface.commands) |c| {
-        if (c.below("") != null and (eql(c.path, name) or surface.contains(c.aliases, name))) return common.usage(ctx, "{s} is a glab command", .{name});
-    }
-    const key = try fmt(ctx.alloc, prefix ++ "{s}", .{name});
-    if (prefs.alias(key)) |a| if (!std.mem.startsWith(u8, a.expansion, "glab ")) return ctx.fail("smith already uses {s}", .{key});
+    if (name.len == 0 or name[0] == '-' or std.mem.indexOfAny(u8, name, " \t") != null) return common.usage(ctx, "invalid alias name", .{});
+    const glab = @import("glab.zig");
     if (inv.arg(1)) |text| {
-        if (text.len == 0 or text[0] == '!') return common.usage(ctx, "supply a glab command", .{});
-        return common.smith(ctx, &.{ "alias", "set", "--clobber", "--", key, try fmt(ctx.alloc, "glab {s}", .{text}) });
-    }
-    return common.smith(ctx, &.{ "alias", "delete", "--", key });
+        if (glab.isCommand(name)) return common.usage(ctx, "{s} is a glab command", .{name});
+        const words = settings.split(ctx.alloc, text) catch return common.usage(ctx, "invalid alias expansion", .{});
+        if (words.len == 0 or !glab.isCommand(words[0])) return common.usage(ctx, "supply a glab command", .{});
+        _ = try commands.putAlias(ctx, &prefs.glab_aliases, name, text, true);
+    } else try commands.removeAlias(ctx, &prefs.glab_aliases, name);
+    try settings.save(ctx, prefs);
+    return 0;
 }

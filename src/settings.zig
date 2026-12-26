@@ -11,7 +11,11 @@ pub const Alias = struct {
     expansion: []const u8,
 };
 
+pub const Mode = enum { gh, glab };
+
 pub const Settings = struct {
+    mode: ?Mode = null,
+    glab_aliases: []const Alias = &.{},
     /// Editor for bodies, after `SMITH_EDITOR` and before `VISUAL`/`EDITOR`.
     editor: ?[]const u8 = null,
     /// Browser for `--web`, after `SMITH_BROWSER` and before `BROWSER`.
@@ -24,8 +28,8 @@ pub const Settings = struct {
     prompt: ?Prompt = null,
     aliases: []const Alias = &.{},
 
-    pub fn alias(s: Settings, name: []const u8) ?Alias {
-        for (s.aliases) |a| if (std.mem.eql(u8, a.name, name)) return a;
+    pub fn alias(s: Settings, mode: Mode, name: []const u8) ?Alias {
+        for (if (mode == .glab) s.glab_aliases else s.aliases) |a| if (std.mem.eql(u8, a.name, name)) return a;
         return null;
     }
 };

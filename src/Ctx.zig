@@ -22,6 +22,7 @@ stdout_file: ?*Io.File.Writer = null,
 stdout_tty: bool = false,
 stdin_tty: bool = false,
 color: bool = false,
+mode: @import("settings.zig").Mode = .gh,
 /// Unix seconds, for relative times.
 now: i64 = 0,
 http: *std.http.Client,

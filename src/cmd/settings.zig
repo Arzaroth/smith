@@ -10,7 +10,7 @@ const host_flag: cli.Flag = .{ .long = "host", .short = 'h', .value = "host", .h
 
 pub const config_command: cli.Command = .{
     .name = "config",
-    .summary = "Read and change smith's preferences: git_protocol (ssh or https), editor, browser, pager, prompt (enabled or disabled).",
+    .summary = "Read and change smith's preferences including mode (gh or glab), git_protocol (ssh or https), editor, browser, pager, prompt (enabled or disabled).",
     .subs = &.{
         .{ .name = "get", .summary = "Print a preference, or its default.", .usage = "<key>", .min_args = 1, .max_args = 1, .flags = &.{host_flag}, .run = get },
         .{ .name = "set", .summary = "Change a preference.", .usage = "<key> <value>", .min_args = 2, .max_args = 2, .flags = &.{host_flag}, .run = set },
@@ -55,6 +55,7 @@ const Key = struct {
 };
 
 const keys = [_]Key{
+    .{ .name = "mode", .default = "gh", .choices = &.{ "gh", "glab" } },
     .{ .name = "git_protocol", .default = "ssh", .choices = &.{ "ssh", "https" } },
     .{ .name = "editor" },
     .{ .name = "browser" },
@@ -67,10 +68,11 @@ fn findKey(ctx: *Ctx, name: []const u8, per_host: bool) !Key {
         if (per_host and !std.mem.eql(u8, name, "git_protocol")) return ctx.fail("only git_protocol can be set per host", .{});
         return k;
     };
-    return ctx.fail("unknown key \"{s}\"; the keys are git_protocol, editor, browser, pager and prompt", .{name});
+    return ctx.fail("unknown key \"{s}\"; the keys are mode, git_protocol, editor, browser, pager and prompt", .{name});
 }
 
 fn value(s: settings.Settings, key: []const u8) ?[]const u8 {
+    if (std.mem.eql(u8, key, "mode")) return if (s.mode) |mode| @tagName(mode) else null;
     if (std.mem.eql(u8, key, "editor")) return s.editor;
     if (std.mem.eql(u8, key, "browser")) return s.browser;
     if (std.mem.eql(u8, key, "pager")) return s.pager;
@@ -115,7 +117,9 @@ fn set(ctx: *Ctx, args: *const cli.Args) !u8 {
         return 0;
     }
     var s = try settings.load(ctx);
-    if (std.mem.eql(u8, key.name, "editor")) {
+    if (std.mem.eql(u8, key.name, "mode")) {
+        s.mode = std.meta.stringToEnum(settings.Mode, v).?;
+    } else if (std.mem.eql(u8, key.name, "editor")) {
         s.editor = v;
     } else if (std.mem.eql(u8, key.name, "browser")) {
         s.browser = v;
@@ -131,7 +135,9 @@ fn set(ctx: *Ctx, args: *const cli.Args) !u8 {
 fn unset(ctx: *Ctx, args: *const cli.Args) !u8 {
     const key = try findKey(ctx, args.arg(0).?, false);
     var s = try settings.load(ctx);
-    if (std.mem.eql(u8, key.name, "editor")) {
+    if (std.mem.eql(u8, key.name, "mode")) {
+        s.mode = null;
+    } else if (std.mem.eql(u8, key.name, "editor")) {
         s.editor = null;
     } else if (std.mem.eql(u8, key.name, "browser")) {
         s.browser = null;
@@ -217,7 +223,7 @@ fn aliasImport(ctx: *Ctx, args: *const cli.Args) !u8 {
     const changed = try ctx.alloc.alloc(?bool, entries.len);
     for (entries, changed) |a, *outcome| {
         outcome.* = null;
-        if (!args.has("clobber") and s.alias(a.name) != null) {
+        if (!args.has("clobber") and s.alias(.gh, a.name) != null) {
             try ctx.err.print("! alias {s} already exists; skipped (--clobber replaces it)\n", .{a.name});
             continue;
         }

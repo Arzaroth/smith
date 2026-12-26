@@ -30,7 +30,7 @@ pub const refusals = [_]Tool.Refusal{
     .{ .path = "issue board", .why = "Forgejo has no API for project boards" },
     .{ .path = "incident", .why = "Forgejo has no incidents" },
     .{ .path = "iteration", .why = "Forgejo has no iterations" },
-    .{ .path = "work-items", .why = "Forgejo has no work items; use `glab issue`" },
+    .{ .path = "work-items", .why = "Forgejo has no work items; use `smith --mode glab issue`" },
     .{ .path = "timelog", .why = "a timelog in GitLab spans projects, which Forgejo has no API for" },
 };
 
@@ -51,7 +51,7 @@ fn find(ctx: *Ctx, inv: *const Invocation) !Issue {
     const at = try ctx.alloc.create(Place);
     at.* = try common.place(ctx, inv, ref.repo);
     const v = try at.get("/issues/{d}", .{n});
-    if (shape.at(v, "pull_request") == .object) return ctx.fail("#{d} is a merge request; use `glab mr`", .{n});
+    if (shape.at(v, "pull_request") == .object) return ctx.fail("#{d} is a merge request; use `smith --mode glab mr`", .{n});
     return .{ .at = at, .number = n, .value = v };
 }
 

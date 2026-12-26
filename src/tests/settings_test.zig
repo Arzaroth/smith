@@ -11,7 +11,7 @@ test "config set, get, list and unset; unknown keys and values are refused" {
     try h.expectRun(0, &.{ "config", "get", "editor" });
     try std.testing.expectEqualStrings("nano -w\n", h.stdout());
     try h.expectRun(0, &.{ "config", "list" });
-    try std.testing.expectEqualStrings("git_protocol=https\neditor=nano -w\nbrowser=\npager=\nprompt=enabled\n", h.stdout());
+    try std.testing.expectEqualStrings("mode=gh\ngit_protocol=https\neditor=nano -w\nbrowser=\npager=\nprompt=enabled\n", h.stdout());
     try h.expectRun(1, &.{ "config", "set", "spinner", "off" });
     try h.expectErr("unknown key");
     try h.expectRun(1, &.{ "config", "set", "git_protocol", "ftp" });

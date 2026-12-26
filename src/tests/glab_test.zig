@@ -21,21 +21,25 @@ fn body(h: *Harness, method: std.http.Method, path: []const u8, needle: []const 
     }
 }
 
-test "glab is opt-in and shares its grammar across entry points" {
+test "glab is an opt-in mode and cannot be installed as a shim" {
     var h: Harness = undefined;
     try h.init(&.{}, .{});
     defer h.deinit();
-    try equal(Tool.byName("glab").?, Tool.called("/bin/glab.exe").?);
-    try h.expectRun(0, &.{ "glab", "--version" });
+    try expect(Tool.byName("glab") == null);
+    try expect(Tool.called("/bin/glab.exe") == null);
+    try h.expectRun(1, &.{ "shim", "run", "glab", "--", "mr", "list" });
+    try h.expectRun(1, &.{ "shim", "install", "glab" });
+    try h.expectRun(1, &.{ "glab", "mr", "list" });
+    try h.expectRun(0, &.{ "--mode", "glab", "version" });
     try h.expectOut("glab 1.141.0");
-    try h.expectRun(0, &.{ "shim", "run", "glab", "--", "mr", "new", "--help" });
+    try h.expectRun(0, &.{ "--mode", "glab", "mr", "new", "--help" });
     try h.expectOut("-d, --description");
     try h.expectOut("-b, --target-branch");
     try h.expectRun(0, &.{ "pr", "create", "--help" });
     try h.expectOut("--draft");
-    try h.expectRun(1, &.{ "glab", "mr", "create", "--create-source-branch", "-R", "o/r" });
+    try h.expectRun(1, &.{ "--mode", "glab", "mr", "create", "--create-source-branch", "-R", "o/r" });
     try h.expectErr("--create-source-branch");
-    try h.expectRun(1, &.{ "glab", "mr", "note", "resolve", "1" });
+    try h.expectRun(1, &.{ "--mode", "glab", "mr", "note", "resolve", "1" });
     try h.expectErr("cannot resolve");
     try equal(0, h.mock.requests.items.len);
 }
@@ -47,7 +51,7 @@ test "glab mr create interprets -b and -d before creating a pull and requesting 
         .{ .method = .POST, .path = pr ++ "/requested_reviewers", .status = 201, .body = "[]" },
     }, .{});
     defer h.deinit();
-    try h.expectRun(0, &.{ "glab", "mr", "-R", "o/r", "new", "-sfix", "-b", "main", "-t", "Fix", "-d", "details", "--reviewer", "dev", "--yes" });
+    try h.expectRun(0, &.{ "--mode", "glab", "mr", "-R", "o/r", "new", "-sfix", "-b", "main", "-t", "Fix", "-d", "details", "--reviewer", "dev", "--yes" });
     try h.expectOut("url\n");
     try body(&h, .POST, root ++ "/pulls", "\"base\":\"main\"");
     try body(&h, .POST, root ++ "/pulls", "\"body\":\"details\"");
@@ -62,13 +66,13 @@ test "glab mr list filters before paging and keeps glab field names" {
         .{ .path = pr, .body = pull },
     }, .{});
     defer h.deinit();
-    try h.expectRun(0, &.{ "glab", "mr", "ls", "-R", "o/r", "-A", "-P1", "--author", "dev", "-Fjson" });
+    try h.expectRun(0, &.{ "--mode", "glab", "mr", "ls", "-R", "o/r", "-A", "-P1", "--author", "dev", "-Fjson" });
     try h.expectOut("\"iid\":7");
     try h.expectOut("\"source_branch\":\"fix\"");
     try h.expectOut("\"username\":\"dev\"");
     try h.expectOut("\"state\":\"opened\"");
     try expect(std.mem.indexOf(u8, h.stdout(), "\"iid\":1") == null);
-    try h.expectRun(0, &.{ "glab", "mr", "show", "!7", "-R", "o/r", "-F", "json" });
+    try h.expectRun(0, &.{ "--mode", "glab", "mr", "show", "!7", "-R", "o/r", "-F", "json" });
     try h.expectOut("\"web_url\":\"url\"");
 }
 
@@ -80,9 +84,9 @@ test "glab mr merge guards the head and uses -m for the commit message" {
         .{ .path = pr ++ "/merge", .method = .POST, .status = 201 },
     }, .{});
     defer h.deinit();
-    try h.expectRun(1, &.{ "glab", "mr", "merge", "7", "-R", "o/r", "--sha", "badbeef", "-y" });
+    try h.expectRun(1, &.{ "--mode", "glab", "mr", "merge", "7", "-R", "o/r", "--sha", "badbeef", "-y" });
     try equal(0, h.mock.count(.POST, pr ++ "/merge"));
-    try h.expectRun(0, &.{ "glab", "mr", "merge", "7", "-R", "o/r", "--sha", "abcdef1", "-m", "Fix\nDetails", "-sdy" });
+    try h.expectRun(0, &.{ "--mode", "glab", "mr", "merge", "7", "-R", "o/r", "--sha", "abcdef1", "-m", "Fix\nDetails", "-sdy" });
     try body(&h, .POST, pr ++ "/merge", "\"Do\":\"squash\"");
     try body(&h, .POST, pr ++ "/merge", "\"MergeTitleField\":\"Fix\"");
     try body(&h, .POST, pr ++ "/merge", "\"MergeMessageField\":\"Details\"");
@@ -100,10 +104,10 @@ test "glab mr note keeps unique notes and posts inline comments at the selected 
         .{ .path = pr ++ "/reviews/12/comments", .body = "[{\"html_url\":\"there\"}]" },
     }, .{});
     defer h.deinit();
-    try h.expectRun(0, &.{ "glab", "mr", "note", "7", "-R", "o/r", "-m", "already", "--unique" });
+    try h.expectRun(0, &.{ "--mode", "glab", "mr", "note", "7", "-R", "o/r", "-m", "already", "--unique" });
     try h.expectOut("here");
     try equal(0, h.mock.count(.POST, root ++ "/issues/7/comments"));
-    try h.expectRun(0, &.{ "glab", "mr", "note", "create", "7", "-R", "o/r", "--file", "a", "--line", "8", "-m", "change" });
+    try h.expectRun(0, &.{ "--mode", "glab", "mr", "note", "create", "7", "-R", "o/r", "--file", "a", "--line", "8", "-m", "change" });
     try body(&h, .POST, pr ++ "/reviews", "\"new_position\":8");
     try body(&h, .POST, pr ++ "/reviews", "\"commit_id\":\"abcdef1234\"");
     try h.expectOut("there");
@@ -118,14 +122,14 @@ test "glab issue view and update distinguish issues from pulls" {
         .{ .path = issue ++ "/comments", .method = .POST, .body = "{\"html_url\":\"note\"}" },
     }, .{});
     defer h.deinit();
-    try h.expectRun(0, &.{ "glab", "issue", "view", "#4", "-R", "o/r", "-Fjson" });
+    try h.expectRun(0, &.{ "--mode", "glab", "issue", "view", "#4", "-R", "o/r", "-Fjson" });
     try h.expectOut("\"iid\":4");
-    try h.expectRun(0, &.{ "glab", "issue", "update", "4", "-R", "o/r", "-d", "new", "--due-date", "2026-12-31" });
+    try h.expectRun(0, &.{ "--mode", "glab", "issue", "update", "4", "-R", "o/r", "-d", "new", "--due-date", "2026-12-31" });
     try body(&h, .PATCH, issue, "\"body\":\"new\"");
     try body(&h, .PATCH, issue, "2026-12-31");
-    try h.expectRun(0, &.{ "glab", "issue", "note", "4", "-R", "o/r", "-m", "hello" });
+    try h.expectRun(0, &.{ "--mode", "glab", "issue", "note", "4", "-R", "o/r", "-m", "hello" });
     try body(&h, .POST, issue ++ "/comments", "\"body\":\"hello\"");
-    try h.expectRun(1, &.{ "glab", "issue", "delete", "7", "-R", "o/r" });
+    try h.expectRun(1, &.{ "--mode", "glab", "issue", "delete", "7", "-R", "o/r" });
     try equal(0, h.mock.count(.DELETE, root ++ "/issues/7"));
 }
 
@@ -141,40 +145,40 @@ test "glab ci translates statuses and follows job names in one pipeline" {
         .{ .path = runs ++ "/9/cancel", .method = .POST, .status = 204 },
     }, .{});
     defer h.deinit();
-    try h.expectRun(0, &.{ "glab", "pipeline", "list", "-R", "o/r", "--ref", "main", "--status", "failed", "-Fjson" });
+    try h.expectRun(0, &.{ "--mode", "glab", "pipeline", "list", "-R", "o/r", "--ref", "main", "--status", "failed", "-Fjson" });
     try h.expectOut("\"source\":\"merge_request_event\"");
-    try h.expectRun(0, &.{ "glab", "ci", "get", "-R", "o/r", "--pipeline-id", "9", "-Fjson" });
+    try h.expectRun(0, &.{ "--mode", "glab", "ci", "get", "-R", "o/r", "--pipeline-id", "9", "-Fjson" });
     try h.expectOut("\"status\":\"canceled\"");
-    try h.expectRun(0, &.{ "glab", "ci", "trace", "check", "-R", "o/r", "--pipeline-id", "9" });
+    try h.expectRun(0, &.{ "--mode", "glab", "ci", "trace", "check", "-R", "o/r", "--pipeline-id", "9" });
     try h.expectOut("done");
-    try h.expectRun(0, &.{ "glab", "ci", "cancel", "pipeline", "9", "--dry-run", "-R", "o/r" });
+    try h.expectRun(0, &.{ "--mode", "glab", "ci", "cancel", "pipeline", "9", "--dry-run", "-R", "o/r" });
     try h.expectOut("/actions/runs/9/cancel");
     try equal(0, h.mock.count(.POST, runs ++ "/9/cancel"));
-    try h.expectRun(0, &.{ "glab", "ci", "cancel", "pipeline", "9", "-R", "o/r" });
+    try h.expectRun(0, &.{ "--mode", "glab", "ci", "cancel", "pipeline", "9", "-R", "o/r" });
     try equal(1, h.mock.count(.POST, runs ++ "/9/cancel"));
 }
 
 test "glab accounts for every runnable command and offers only supported flags" {
-    const tool = Tool.byName("glab").?;
+    const tool = &@import("../glab/glab.zig").tool;
     try equal(0, tool.pending());
     try equal(107, tool.answers.len);
     try equal(338, tool.grammar.surface.commands.len);
     var h: Harness = undefined;
     try h.init(&.{}, .{});
     defer h.deinit();
-    try h.expectRun(0, &.{ "help", "glab", "mr", "create" });
+    try h.expectRun(0, &.{ "--mode", "glab", "help", "mr", "create" });
     try h.expectOut("glab mr create [flags]");
     try h.expectOut("--target-branch");
     try expect(std.mem.indexOf(u8, h.stdout(), "--create-source-branch") == null);
     try expect(std.mem.indexOf(u8, h.stdout(), "--squash-before-merge") == null);
-    try h.expectRun(1, &.{ "glab", "mr", "create", "--squash-before-merge" });
-    try h.expectErr("--squash to `glab mr merge`");
-    try h.expectRun(0, &.{ "glab", "completion", "-s", "bash" });
+    try h.expectRun(1, &.{ "--mode", "glab", "mr", "create", "--squash-before-merge" });
+    try h.expectErr("--squash to `smith --mode glab mr merge`");
+    try h.expectRun(0, &.{ "--mode", "glab", "completion", "-s", "bash" });
     try h.expectOut("--target-branch");
-    try h.expectRun(0, &.{ "completion", "fish" });
-    try h.expectOut("glab mr create");
-    try h.expectRun(0, &.{ "glab", "alias", "set", "mine", "mr list --mine" });
-    try h.expectRun(0, &.{ "glab", "mine", "--help" });
+    try h.expectRun(0, &.{ "--mode", "glab", "completion", "fish" });
+    try h.expectOut("mr create");
+    try h.expectRun(0, &.{ "--mode", "glab", "alias", "set", "mine", "mr list --mine" });
+    try h.expectRun(0, &.{ "--mode", "glab", "mine", "--help" });
     try h.expectOut("--mine");
     try equal(0, h.mock.requests.items.len);
 }
@@ -189,13 +193,13 @@ test "glab mr fill respects a disabled push and refuses extra push destinations"
     try h.git(&.{ "-C", "work", "update-ref", "refs/remotes/origin/main", "HEAD" });
     try h.git(&.{ "-C", "work", "switch", "-c", "topic" });
     try h.git(&.{ "-C", "work", "commit", "--allow-empty", "-m", "New topic" });
-    try h.expectRun(0, &.{ "glab", "mr", "create", "-b", "main", "-s", "topic", "--fill", "--push=false", "-y" });
+    try h.expectRun(0, &.{ "--mode", "glab", "mr", "create", "-b", "main", "-s", "topic", "--fill", "--push=false", "-y" });
     try body(&h, .POST, root ++ "/pulls", "\"title\":\"New topic\"");
     for ([_][]const u8{ "/o/r.git", "/o/other.git" }) |suffix| {
         const url = try std.mem.concat(h.ctx.alloc, u8, &.{ try h.base(), suffix });
         try h.git(&.{ "-C", "work", "remote", "set-url", "--add", "--push", "origin", url });
     }
-    try h.expectRun(1, &.{ "glab", "mr", "create", "-b", "main", "--fill", "--push", "-y" });
+    try h.expectRun(1, &.{ "--mode", "glab", "mr", "create", "-b", "main", "--fill", "--push", "-y" });
     try h.expectErr("must push only");
     try equal(1, h.mock.requests.items.len);
 }
@@ -205,11 +209,11 @@ test "glab rejects URLs for another project or kind before making a change" {
     try h.init(&.{}, .{});
     defer h.deinit();
     const wrong = try std.mem.concat(h.ctx.alloc, u8, &.{ try h.base(), "/o/other/pulls/7" });
-    try h.expectRun(1, &.{ "glab", "mr", "close", wrong, "-R", "o/r" });
+    try h.expectRun(1, &.{ "--mode", "glab", "mr", "close", wrong, "-R", "o/r" });
     try h.expectErr("disagree");
-    try h.expectRun(1, &.{ "glab", "issue", "create", "-R", "o/r", "-t", "bug", "--linked-mr", wrong, "-y" });
+    try h.expectRun(1, &.{ "--mode", "glab", "issue", "create", "-R", "o/r", "-t", "bug", "--linked-mr", wrong, "-y" });
     try h.expectErr("disagree");
-    try h.expectRun(1, &.{ "glab", "issue", "delete", wrong, "-R", "o/r" });
+    try h.expectRun(1, &.{ "--mode", "glab", "issue", "delete", wrong, "-R", "o/r" });
     try equal(0, h.mock.requests.items.len);
 }
 
@@ -224,7 +228,7 @@ test "glab mr revoke dismisses only the caller's approval without deleting comme
         .{ .method = .POST, .path = reviews ++ "/3/dismissals", .body = "{}" },
     }, .{});
     defer h.deinit();
-    try h.expectRun(0, &.{ "glab", "mr", "revoke", "7", "-R", "o/r" });
+    try h.expectRun(0, &.{ "--mode", "glab", "mr", "revoke", "7", "-R", "o/r" });
     try equal(1, h.mock.count(.POST, reviews ++ "/3/dismissals"));
     try equal(0, h.mock.count(.DELETE, reviews ++ "/3"));
     try equal(0, h.mock.count(.POST, reviews ++ "/2/dismissals"));
@@ -241,12 +245,12 @@ test "glab repo create is private by default and updates honor explicit false" {
         .{ .path = root, .body = project },
     }, .{});
     defer h.deinit();
-    try h.expectRun(0, &.{ "glab", "repo", "create", "sample", "--skipGitInit", "--readme" });
+    try h.expectRun(0, &.{ "--mode", "glab", "repo", "create", "sample", "--skipGitInit", "--readme" });
     try body(&h, .POST, "/api/v1/user/repos", "\"auto_init\":true");
     try body(&h, .POST, "/api/v1/user/repos", "\"private\":true");
-    try h.expectRun(0, &.{ "glab", "repo", "update", "o/r", "--archive=false" });
+    try h.expectRun(0, &.{ "--mode", "glab", "repo", "update", "o/r", "--archive=false" });
     try body(&h, .PATCH, root, "\"archived\":false");
-    try h.expectRun(0, &.{ "glab", "repo", "view", "o/r", "-Fjson" });
+    try h.expectRun(0, &.{ "--mode", "glab", "repo", "view", "o/r", "-Fjson" });
     try h.expectOut("\"path_with_namespace\":\"o/r\"");
 }
 
@@ -258,11 +262,11 @@ test "glab milestones, releases and labels translate state and names" {
         .{ .path = root ++ "/labels", .method = .POST, .status = 201, .body = "{\"id\":4,\"name\":\"bug\",\"color\":\"ff0000\"}" },
     }, .{});
     defer h.deinit();
-    try h.expectRun(0, &.{ "glab", "milestone", "edit", "3", "-R", "o/r", "--state", "close" });
+    try h.expectRun(0, &.{ "--mode", "glab", "milestone", "edit", "3", "-R", "o/r", "--state", "close" });
     try body(&h, .PATCH, root ++ "/milestones/3", "\"state\":\"closed\"");
-    try h.expectRun(0, &.{ "glab", "release", "view", "v1", "-R", "o/r", "-Fjson" });
+    try h.expectRun(0, &.{ "--mode", "glab", "release", "view", "v1", "-R", "o/r", "-Fjson" });
     try h.expectOut("\"description\":\"details\"");
-    try h.expectRun(0, &.{ "glab", "label", "create", "-R", "o/r", "--name", "bug", "--color", "ff0000" });
+    try h.expectRun(0, &.{ "--mode", "glab", "label", "create", "-R", "o/r", "--name", "bug", "--color", "ff0000" });
     try body(&h, .POST, root ++ "/labels", "\"name\":\"bug\"");
 }
 
@@ -281,16 +285,16 @@ test "glab variable import checks protection before writing and export quotes va
     h.ctx.stdin_data =
         \\[{"key":"KEY","value":"1"},{"key":"PRIVATE","value":"2","protected":true}]
     ;
-    try h.expectRun(1, &.{ "glab", "variable", "import", "-R", "o/r" });
+    try h.expectRun(1, &.{ "--mode", "glab", "variable", "import", "-R", "o/r" });
     try h.expectErr("cannot preserve");
     try equal(0, h.mock.requests.items.len);
-    try h.expectRun(0, &.{ "glab", "variable", "set", "KEY", "value", "-R", "o/r" });
+    try h.expectRun(0, &.{ "--mode", "glab", "variable", "set", "KEY", "value", "-R", "o/r" });
     try body(&h, .POST, item, "\"value\":\"value\"");
-    try h.expectRun(0, &.{ "glab", "variable", "update", "KEY", "new", "-R", "o/r" });
+    try h.expectRun(0, &.{ "--mode", "glab", "variable", "update", "KEY", "new", "-R", "o/r" });
     try body(&h, .PUT, item, "\"value\":\"new\"");
-    try h.expectRun(0, &.{ "glab", "variable", "get", "KEY", "-R", "o/r", "-Fjson" });
+    try h.expectRun(0, &.{ "--mode", "glab", "variable", "get", "KEY", "-R", "o/r", "-Fjson" });
     try h.expectOut("\"key\":\"KEY\"");
-    try h.expectRun(0, &.{ "glab", "variable", "export", "-R", "o/r", "-Fexport" });
+    try h.expectRun(0, &.{ "--mode", "glab", "variable", "export", "-R", "o/r", "-Fexport" });
     try h.expectOut("export KEY='it'\\''s here'");
 }
 
@@ -303,12 +307,12 @@ test "glab scopes packages, runners and deploy keys to the project" {
         .{ .path = root ++ "/keys", .body = "[{\"id\":1,\"read_only\":true}]" },
     }, .{});
     defer h.deinit();
-    try h.expectRun(1, &.{ "glab", "packages", "delete", "-R", "o/r", "--name", "name", "--version", "1", "--yes" });
+    try h.expectRun(1, &.{ "--mode", "glab", "packages", "delete", "-R", "o/r", "--name", "name", "--version", "1", "--yes" });
     try h.expectErr("not linked");
     try equal(0, h.mock.count(.DELETE, pkg));
-    try h.expectRun(0, &.{ "glab", "runner", "list", "-R", "o/r", "-Fjson" });
+    try h.expectRun(0, &.{ "--mode", "glab", "runner", "list", "-R", "o/r", "-Fjson" });
     try h.expectOut("\"name\":\"linux\"");
-    try h.expectRun(0, &.{ "glab", "deploy-key", "list", "-R", "o/r", "-Fjson" });
+    try h.expectRun(0, &.{ "--mode", "glab", "deploy-key", "list", "-R", "o/r", "-Fjson" });
     try h.expectOut("\"can_push\":false");
 }
 
@@ -319,10 +323,10 @@ test "glab auth status excludes credentials and api accepts Forgejo paths" {
         .{ .method = .POST, .path = root ++ "/issues", .body = ticket, .status = 201 },
     }, .{});
     defer h.deinit();
-    try h.expectRun(0, &.{ "glab", "auth", "status", "-Fjson" });
+    try h.expectRun(0, &.{ "--mode", "glab", "auth", "status", "-Fjson" });
     try h.expectOut("\"user\":\"me\"");
     try expect(std.mem.indexOf(u8, h.stdout(), "t0ken") == null);
-    try h.expectRun(0, &.{ "glab", "api", "repos/o/r/issues", "-f", "title=Bug", "-F", "closed=false" });
+    try h.expectRun(0, &.{ "--mode", "glab", "api", "repos/o/r/issues", "-f", "title=Bug", "-F", "closed=false" });
     try body(&h, .POST, root ++ "/issues", "\"closed\":false");
     try body(&h, .POST, root ++ "/issues", "\"title\":\"Bug\"");
 }
@@ -335,7 +339,7 @@ test "glab schedules a new merge request at the created head and rejects drafts 
         .{ .method = .POST, .path = pr ++ "/merge", .status = 201 },
     }, .{});
     defer h.deinit();
-    const create = [_][]const u8{ "glab", "mr", "create", "-R", "o/r", "-sfix", "-bmain", "-tFix", "--auto-merge", "-y" };
+    const create = [_][]const u8{ "--mode", "glab", "mr", "create", "-R", "o/r", "-sfix", "-bmain", "-tFix", "--auto-merge", "-y" };
     try h.expectRun(1, &(create ++ [_][]const u8{"--draft"}));
     try equal(0, h.mock.requests.items.len);
     try h.expectRun(0, &create);

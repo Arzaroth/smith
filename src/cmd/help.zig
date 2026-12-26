@@ -85,12 +85,10 @@ const conventions =
 ;
 
 fn run(ctx: *Ctx, args: *const cli.Args) !u8 {
-    const root = &@import("../app.zig").root;
+    const glab = @import("../glab/glab.zig");
+    const tree = if (ctx.mode == .glab) try glab.commandTree(ctx) else @import("../app.zig").root;
+    const root = &tree;
     const words = args.positionals;
-    if (words.len > 0 and std.mem.eql(u8, words[0], "glab")) {
-        const argv = try std.mem.concat(ctx.alloc, []const u8, &.{ words[1..], &.{"--help"} });
-        return @import("../glab/glab.zig").tool.run(ctx, argv);
-    }
     if (words.len == 1 and std.mem.eql(u8, words[0], "reference")) {
         try reference(ctx.out, root);
         return 0;
@@ -114,6 +112,10 @@ fn run(ctx: *Ctx, args: *const cli.Args) !u8 {
     if (words.len == 1 and std.mem.eql(u8, words[0], "formatting")) {
         try ctx.out.writeAll(formatting);
         return 0;
+    }
+    if (ctx.mode == .glab and !glab.shared(words)) {
+        const argv = try std.mem.concat(ctx.alloc, []const u8, &.{ words, &.{"--help"} });
+        return glab.tool.execute(ctx, argv);
     }
     const r = try cli.resolve(ctx.alloc, root, words);
     if (r.rest.len > 0) return ctx.fail("unknown command \"{s}\"; see `smith help`", .{r.rest[0]});

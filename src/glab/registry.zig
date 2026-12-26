@@ -32,7 +32,7 @@ pub const refusals = [_]Tool.Refusal{
     .{ .path = "runner managers", .why = "Forgejo has no runner managers" },
     .{ .path = "runner update", .why = "Forgejo cannot pause a runner through the API" },
     .{ .path = "runner-controller", .why = "Forgejo has no GitLab runner controllers" },
-    .{ .path = "container-registry", .why = "Forgejo exposes container versions as packages without GitLab registry repository IDs. Use glab packages list --package-type container" },
+    .{ .path = "container-registry", .why = "Forgejo exposes container versions as packages without GitLab registry repository IDs. Use smith --mode glab packages list --package-type container" },
 };
 
 const Wanted = struct {

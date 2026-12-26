@@ -40,7 +40,7 @@ pub const answers = [_]Tool.Answer{
 
 pub const refusals = [_]Tool.Refusal{
     .{ .path = "mr issues", .why = "Forgejo's API does not say which issues a merge request closes" },
-    .{ .path = "mr todo", .why = "Forgejo has no to-do list; see `smith notification list`" },
+    .{ .path = "mr todo", .why = "Forgejo has no to-do list; see `smith --mode gh notification list`" },
 } ++ note.refusals;
 
 pub const Mr = struct {
@@ -387,7 +387,7 @@ fn merge(ctx: *Ctx, inv: *const Invocation) !u8 {
     if (inv.given("squash-message") and inv.given("message")) return common.usage(ctx, "Forgejo writes one commit when it squashes; pass --message or --squash-message, not both", .{});
     const m = try find(ctx, inv, inv.arg(0));
     try requireOpen(ctx, m);
-    if (shapes.isDraft(m.value)) return ctx.fail("this merge request is still a draft; run `glab mr update {d} --ready` to mark it as ready for review", .{m.number});
+    if (shapes.isDraft(m.value)) return ctx.fail("this merge request is still a draft; run `smith --mode glab mr update {d} --ready` to mark it as ready for review", .{m.number});
     try requireHead(ctx, inv, m);
 
     var wait = false;
@@ -436,7 +436,7 @@ pub fn mergeOnly(path: []const u8, flag: []const u8) ?[]const u8 {
 fn refuseMergeOptions(ctx: *Ctx, inv: *const Invocation) !void {
     for (inv.names) |name| {
         if (mergeOnly(inv.path(), name)) |flag| if (inv.on(name))
-            return common.usage(ctx, "pass --{s} to `glab mr merge` when merging on Forgejo", .{flag});
+            return common.usage(ctx, "pass --{s} to `smith --mode glab mr merge` when merging on Forgejo", .{flag});
     }
 }
 

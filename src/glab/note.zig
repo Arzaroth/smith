@@ -26,7 +26,7 @@ const no_resolving = "Forgejo's API cannot resolve or reopen a conversation";
 pub const refusals = [_]Tool.Refusal{
     .{ .path = "mr note resolve", .why = no_resolving },
     .{ .path = "mr note reopen", .why = no_resolving },
-    .{ .path = "mr note draft", .why = "Forgejo's API cannot keep one comment aside; `smith pr review` sends a whole review" },
+    .{ .path = "mr note draft", .why = "Forgejo's API cannot keep one comment aside; `smith --mode gh pr review` sends a whole review" },
 };
 
 pub const Thread = struct {

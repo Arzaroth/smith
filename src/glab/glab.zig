@@ -18,9 +18,8 @@ const ci = @import("ci.zig");
 const recorded: surface.Surface = @import("glab.zon");
 
 pub const tool: Tool = Tool.validate(.{
-    .name = "glab",
+    .name = "smith --mode glab",
     .title = "GitLab's CLI",
-    .expand = local.expand,
     .help = help,
     .grammar = .{ .surface = &recorded, .dialect = .cobra, .globals = &.{}, .everywhere = &.{} },
     .exit = .{ .usage = 1, .auth = 1, .no_command = 0 },
@@ -56,7 +55,7 @@ const unavailable = [_]Tool.Refusal{
     .{ .path = "skills", .why = "these skills belong to the GitLab CLI" },
     .{ .path = "snippet", .why = "Forgejo has no snippet API" },
     .{ .path = "stack", .why = "this requires glab's local stack state and GitLab merge requests" },
-    .{ .path = "todo", .why = "Forgejo notifications have no GitLab to-do IDs. Use smith notification list" },
+    .{ .path = "todo", .why = "Forgejo notifications have no GitLab to-do IDs. Use smith --mode gh notification list" },
     .{ .path = "token", .why = "GitLab token scopes and expiry cannot be applied to Forgejo tokens" },
     .{ .path = "whatsnew", .why = "see smith's changelog for release notes" },
 };
@@ -85,7 +84,28 @@ fn supported(ctx: *Ctx) !surface.Surface {
     return .{ .version = recorded.version, .commands = commands.items };
 }
 
+pub fn isCommand(name: []const u8) bool {
+    if (common.eql(name, "help") or common.eql(name, "shim")) return true;
+    for (recorded.commands) |c| if (c.below("") != null and (common.eql(c.path, name) or surface.contains(c.aliases, name))) return true;
+    return false;
+}
+
+pub fn shared(argv: []const []const u8) bool {
+    if (argv.len == 0) return false;
+    const cmd = argv[0];
+    if (surface.contains(&.{ "shim", "help", "--version", "-V" }, cmd)) return true;
+    if (argv.len < 2) return false;
+    if (common.eql(cmd, "config")) return surface.contains(&.{ "list", "unset" }, argv[1]);
+    return common.eql(cmd, "completion") and !std.mem.startsWith(u8, argv[1], "-");
+}
+
 fn help(ctx: *Ctx, w: *std.Io.Writer, inv: *const Tool.Invocation) !void {
+    if (inv.command == null or common.eql(inv.path(), "config")) {
+        var tree = try commandTree(ctx);
+        tree.name = tool.name;
+        const path = try cli.resolve(ctx.alloc, &tree, if (inv.command == null) &.{} else &.{"config"});
+        return cli.writeHelp(w, path.path);
+    }
     const visible = try supported(ctx);
     var grammar = tool.grammar;
     grammar.surface = &visible;
@@ -99,7 +119,29 @@ fn help(ctx: *Ctx, w: *std.Io.Writer, inv: *const Tool.Invocation) !void {
 
 pub fn commandTree(ctx: *Ctx) !cli.Command {
     const visible = try supported(ctx);
-    return .{ .name = "glab", .summary = "Use glab commands with Forgejo.", .subs = try children(ctx, &visible, "") };
+    return .{ .name = "smith", .summary = "Work with Forgejo using glab commands.", .flags = app.root.flags, .subs = try children(ctx, &visible, "") };
+}
+
+fn summary(path: []const u8) []const u8 {
+    const groups = .{
+        .{ "mr", "Work with Forgejo pull requests as merge requests." },
+        .{ "ci", "Inspect and manage Actions runs and jobs." },
+        .{ "user", "Show your Forgejo activity." },
+        .{ "packages", "Manage packages linked to a repository." },
+        .{ "deploy-key", "Manage repository deploy keys." },
+        .{ "version", "Show the glab compatibility version." },
+        .{ "completion", "Generate shell completions for smith." },
+        .{ "config", "Read or change smith preferences, including the default mode." },
+        .{ "config path", "Print the path of smith's preferences." },
+    };
+    inline for (groups) |pair| if (common.eql(path, pair[0])) return pair[1];
+    for (app.root.subs) |group| {
+        if (common.eql(path, group.name)) return group.summary;
+        if (std.mem.startsWith(u8, path, group.name) and path.len > group.name.len and path[group.name.len] == ' ') {
+            for (group.subs) |sub| if (common.eql(path[group.name.len + 1 ..], sub.name)) return sub.summary;
+        }
+    }
+    return "";
 }
 
 fn children(ctx: *Ctx, visible: *const surface.Surface, parent: []const u8) ![]const cli.Command {
@@ -108,19 +150,20 @@ fn children(ctx: *Ctx, visible: *const surface.Surface, parent: []const u8) ![]c
         const name = c.below(parent) orelse continue;
         var flags: std.ArrayList(cli.Flag) = .empty;
         for (c.flags) |f| try flags.append(ctx.alloc, .{ .long = f.long, .short = f.short, .value = if (f.kind == .none) null else "value", .help = "" });
-        try subs.append(ctx.alloc, .{ .name = name, .summary = "", .flags = flags.items, .subs = try children(ctx, visible, c.path) });
+        try subs.append(ctx.alloc, .{ .name = name, .summary = summary(c.path), .flags = flags.items, .subs = try children(ctx, visible, c.path) });
+    }
+    if (parent.len == 0) {
+        try subs.append(ctx.alloc, @import("../cmd/shim.zig").command);
+        try subs.append(ctx.alloc, @import("../cmd/help.zig").command);
+    } else if (common.eql(parent, "config")) {
+        for (@import("../cmd/settings.zig").config_command.subs) |sub| {
+            if (shared(&.{ parent, sub.name })) try subs.append(ctx.alloc, sub);
+        }
     }
     return subs.items;
 }
 
 fn complete(ctx: *Ctx, inv: *const Tool.Invocation) !u8 {
     const shell = try common.choice(ctx, inv, "shell", &.{ "bash", "zsh", "fish" });
-    var script: std.Io.Writer.Allocating = .init(ctx.alloc);
-    const out = ctx.out;
-    ctx.out = &script.writer;
-    defer ctx.out = out;
-    const tree = try commandTree(ctx);
-    const code = try @import("../cmd/completion.zig").generate(ctx, &tree, shell);
-    try out.writeAll(try std.mem.replaceOwned(u8, ctx.alloc, script.written(), "smith", "glab"));
-    return code;
+    return @import("../cmd/completion.zig").generate(ctx, shell);
 }

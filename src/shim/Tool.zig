@@ -39,7 +39,7 @@ pub const Exit = struct { usage: u8, auth: u8, no_command: u8 };
 /// Flags honoured here for every command.
 const handled = [_][]const u8{ "cwd", "no-input", "style", "sudo", "debug", "interactive", "dry-run" };
 
-pub const all = [_]*const Tool{ &@import("gt.zig").tool, &@import("fj.zig").tool, &@import("../glab/glab.zig").tool };
+pub const all = [_]*const Tool{ &@import("gt.zig").tool, &@import("fj.zig").tool };
 
 pub fn byName(name: []const u8) ?*const Tool {
     for (all) |t| if (std.mem.eql(u8, t.name, name)) return t;
@@ -86,7 +86,7 @@ fn writeFailure(err: *std.Io.Writer, code: u8, said: []const u8) !void {
     try err.writeByte('\n');
 }
 
-fn execute(tool: *const Tool, ctx: *Ctx, given: []const []const u8) !u8 {
+pub fn execute(tool: *const Tool, ctx: *Ctx, given: []const []const u8) !u8 {
     const argv = if (tool.expand) |expand| try expand(ctx, given) else given;
     if (argv.len == 1 and std.mem.eql(u8, argv[0], "--version")) return tool.execute(ctx, &.{"version"});
     const inv = surface.parse(ctx.alloc, tool.grammar, argv, ctx.err) catch |e| {
@@ -97,8 +97,12 @@ fn execute(tool: *const Tool, ctx: *Ctx, given: []const []const u8) !u8 {
     if (inv.help or !runs) {
         const code = if (inv.help) 0 else tool.exit.no_command;
         const w = if (code == 0) ctx.out else ctx.err;
-        try w.print("smith answering as {s}, {s} {s}.\n\n", .{ tool.name, tool.title, tool.grammar.surface.version });
-        if (tool.help) |help| try help(ctx, w, &inv) else try surface.writeHelp(w, tool.name, tool.grammar, inv.command);
+        if (tool.help) |help| {
+            try help(ctx, w, &inv);
+        } else {
+            try w.print("smith answering as {s}, {s} {s}.\n\n", .{ tool.name, tool.title, tool.grammar.surface.version });
+            try surface.writeHelp(w, tool.name, tool.grammar, inv.command);
+        }
         return code;
     }
 
