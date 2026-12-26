@@ -201,6 +201,9 @@ test "glab mr fill respects a disabled push and refuses extra push destinations"
     }
     try h.expectRun(1, &.{ "--mode", "glab", "mr", "create", "-b", "main", "--fill", "--push", "-y" });
     try h.expectErr("must push only");
+    try h.git(&.{ "-C", "work", "config", "--replace-all", "remote.origin.pushurl", "git@127.0.0.1:archive/o/r.git" });
+    try h.expectRun(1, &.{ "--mode", "glab", "mr", "create", "-b", "main", "--fill", "--push", "-y" });
+    try h.expectErr("must push only");
     try equal(1, h.mock.requests.items.len);
 }
 

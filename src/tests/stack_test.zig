@@ -87,6 +87,9 @@ test "glab stack refuses an unrelated push destination before writing" {
     try h.init(&.{}, .{});
     defer h.deinit();
     try start(&h);
+    try h.git(&.{ "-C", "work", "remote", "set-url", "--push", "origin", "git@127.0.0.1:archive/o/r.git" });
+    try h.expectRun(1, &(glab ++ [_][]const u8{"sync"}));
+    try h.expectErr("remote does not match");
     try h.git(&.{ "-C", "work", "remote", "set-url", "--push", "origin", "https://other.invalid/o/r" });
     try h.expectRun(1, &(glab ++ [_][]const u8{"sync"}));
     try h.expectErr("remote does not match");
