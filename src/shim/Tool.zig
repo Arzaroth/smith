@@ -116,7 +116,10 @@ fn execute(tool: *const Tool, ctx: *Ctx, given: []const []const u8) !u8 {
         try ctx.err.print("smith does not support --{s} of `{s} {s}` yet\n", .{ name, tool.name, path });
         return error.Usage;
     };
-    if (inv.get("cwd")) |dir| ctx.cwd = dir;
+    if (inv.get("cwd")) |dir| {
+        ctx.started_in = ctx.cwd orelse ".";
+        ctx.cwd = dir;
+    }
     if (inv.on("no-input")) ctx.prompts = false;
     if (inv.on("interactive") and !ctx.interactive()) {
         try ctx.err.writeAll("--interactive needs a terminal\n");

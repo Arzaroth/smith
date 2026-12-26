@@ -27,6 +27,9 @@ now: i64 = 0,
 http: *std.http.Client,
 /// Working directory for git; null means the process's own.
 cwd: ?[]const u8 = null,
+/// Where relative paths in arguments start from, once `gt --cwd` has moved
+/// `cwd`: that flag only picks the clone.
+started_in: ?[]const u8 = null,
 /// Stands in for standard input when set.
 stdin_data: ?[]const u8 = null,
 stdin_reader: ?*Io.File.Reader = null,

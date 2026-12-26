@@ -236,9 +236,9 @@ pub fn readInput(ctx: *Ctx, path: []const u8) ![]const u8 {
     return std.Io.Dir.cwd().readFileAlloc(ctx.io, try inCwd(ctx, path), ctx.alloc, .limited(64 << 20)) catch |e| ctx.fail("cannot read {s}: {t}", .{ path, e });
 }
 
-/// Paths in arguments are relative to `--cwd`, like the clone.
+/// A path in an argument; `--cwd` picks the clone, not where paths start.
 pub fn inCwd(ctx: *Ctx, path: []const u8) ![]const u8 {
-    const dir = ctx.cwd orelse return path;
+    const dir = ctx.started_in orelse ctx.cwd orelse return path;
     return if (std.fs.path.isAbsolute(path)) path else std.fs.path.join(ctx.alloc, &.{ dir, path });
 }
 
