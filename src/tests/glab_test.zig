@@ -448,3 +448,46 @@ test "glab completions stay on smith and include overrides in both directions" {
     try h.expectOut("-l mode -r -a 'gh glab'");
     try h.expectOut("@gh pr create");
 }
+
+test "glab work items paginate issues, return glab JSON and guard other types" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = root ++ "/issues", .body = "[" ++ ticket ++ ",{\"pull_request\":{}},{\"number\":3,\"state\":\"open\"}]" },
+        .{ .path = issue, .body = ticket },
+        .{ .path = root ++ "/issues", .method = .POST, .body = ticket },
+        .{ .path = issue, .method = .PATCH, .body = ticket },
+        .{ .path = issue, .method = .DELETE, .status = 204 },
+    }, .{});
+    defer h.deinit();
+    try h.expectRun(1, &.{ "--mode", "glab", "work-items", "create", "-R", "o/r", "--type", "epic", "-t", "Bug" });
+    try h.expectRun(1, &.{ "--mode", "glab", "work-items", "list", "-R", "o/r", "--type", "issue,task" });
+    try equal(0, h.mock.requests.items.len);
+    try h.expectRun(0, &.{ "--mode", "glab", "work-items", "list", "-R", "o/r", "--type", "issue", "--per-page", "1", "-Fjson" });
+    try h.expectOut("\"next_cursor\":\"1\"");
+    try h.expectOut("\"iid\":\"4\"");
+    try h.expectRun(0, &.{ "--mode", "glab", "work-items", "list", "-R", "o/r", "--after", "1", "-Fjson" });
+    try h.expectOut("\"iid\":\"3\"");
+    try h.expectOut("\"has_next\":false");
+    try h.expectRun(0, &.{ "--mode", "glab", "work-items", "create", "-R", "o/r", "--type", "issue", "--title", "Bug", "-Fjson" });
+    try h.expectOut("\"workItemType\":{\"name\":\"Issue\"}");
+    try h.expectRun(0, &.{ "--mode", "glab", "work-items", "update", "4", "-R", "o/r", "--duedate", "2026-10-12", "-Fjson" });
+    try body(&h, .PATCH, issue, "2026-10-12T23:59:59Z");
+    try h.expectRun(0, &.{ "--mode", "glab", "work-items", "delete", "4", "-R", "o/r", "-Fjson" });
+    try h.expectOut("{\"deleted_work_item_id\":4}");
+}
+
+test "glab issue time is validated before creation and stored in seconds" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = root ++ "/issues", .method = .POST, .body = ticket },
+        .{ .path = issue, .body = ticket },
+        .{ .path = issue ++ "/times", .method = .POST, .body = "{}" },
+    }, .{});
+    defer h.deinit();
+    try h.expectRun(1, &.{ "--mode", "glab", "issue", "create", "-R", "o/r", "-t", "Bug", "--time-spent", "-10m" });
+    try equal(0, h.mock.requests.items.len);
+    try h.expectRun(0, &.{ "--mode", "glab", "issue", "create", "-R", "o/r", "-t", "Bug", "--time-spent", "1h20m" });
+    try body(&h, .POST, issue ++ "/times", "\"time\":4800");
+    try h.expectRun(0, &.{ "--mode", "glab", "issue", "update", "4", "-R", "o/r", "--spend", "30m" });
+    try body(&h, .POST, issue ++ "/times", "\"time\":1800");
+}
