@@ -27,6 +27,7 @@ pub const root: cli.Command = .{
         @import("cmd/workflow.zig").command,
         @import("cmd/secret.zig").secret_command,
         @import("cmd/secret.zig").variable_command,
+        @import("cmd/runner.zig").command,
         @import("cmd/search.zig").command,
         @import("cmd/status.zig").command,
         @import("cmd/notification.zig").command,

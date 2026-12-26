@@ -110,6 +110,7 @@ test {
     refAll(@import("shim/gt_package.zig"));
     refAll(@import("shim/gt_run.zig"));
     refAll(@import("shim/gt_runner.zig"));
+    refAll(@import("shim/gt_scope.zig"));
     refAll(@import("shim/gt_secret.zig"));
     refAll(@import("shim/gt_webhook.zig"));
     refAll(@import("shim/gt_wiki.zig"));
@@ -145,6 +146,7 @@ test {
     _ = @import("tests/planning_test.zig");
     _ = @import("tests/actions_test.zig");
     _ = @import("tests/account_test.zig");
+    _ = @import("tests/runner_test.zig");
     _ = @import("tests/settings_test.zig");
     _ = @import("tests/keyring_test.zig");
     _ = @import("tests/core_test.zig");
