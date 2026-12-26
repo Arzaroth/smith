@@ -8,6 +8,7 @@ const Clone = @import("gt_pull_git.zig");
 const common = @import("gt_common.zig");
 const create = @import("gt_pull_create.zig");
 const diffs = @import("gt_pull_diff.zig");
+const edit = @import("gt_pull_edit.zig");
 const pulls = @import("gt_pull_common.zig");
 const shape = @import("shape.zig");
 const shapes = @import("gt_shapes.zig");
@@ -25,6 +26,7 @@ pub const answers = [_]Tool.Answer{
     .{ .path = "pr create", .takes = &(write_flags ++ create.flags), .run = create.run },
     .{ .path = "pr delete", .takes = &[_][]const u8{ "repo", "remote", "yes" }, .run = delete },
     .{ .path = "pr diff", .takes = &(diffs.flags ++ [_][]const u8{ "repo", "remote", "patch", "web" }), .run = diff },
+    .{ .path = "pr edit", .takes = &(write_flags ++ edit.flags), .run = edit.run },
     .{ .path = "pr merge", .takes = &(write_flags ++ [_][]const u8{ "admin", "auto", "body", "body-file", "commit", "delete-branch", "disable-auto", "editor", "match-head-commit", "merge", "method", "rebase", "squash", "subject", "yes" }), .run = merge },
     .{ .path = "pr ready", .takes = &(write_flags ++ [_][]const u8{"undo"}), .run = ready },
     .{ .path = "pr reopen", .takes = &(write_flags ++ [_][]const u8{"comment"}), .run = reopen },
