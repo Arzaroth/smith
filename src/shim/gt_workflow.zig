@@ -46,7 +46,7 @@ fn view(ctx: *Ctx, inv: *const Invocation) !u8 {
     if (inv.on("web")) {
         try ctx.openBrowser(w.url);
     } else if (inv.on("yaml")) {
-        try ctx.out.writeAll(w.text);
+        try ctx.out.writeAll(if (ctx.stdout_tty) try @import("../term.zig").clean(ctx.alloc, w.text, true) else w.text);
         if (!std.mem.endsWith(u8, w.text, "\n")) try ctx.out.writeByte('\n');
     } else return p.one(try row(ctx, w), fields);
     return 0;
@@ -67,6 +67,7 @@ fn inputs(ctx: *Ctx, inv: *const Invocation, specs: []const actions.Input) !json
         const needed = spec.required and spec.default.len == 0;
         var val = if (values.get(spec.name)) |v| v.string else if (ctx.interactive() and (needed or !inv.given("field"))) blk: {
             const answer = try ctx.prompt(spec.name);
+            if (answer.len == 0 and spec.default.len == 0 and !spec.required) continue;
             break :blk if (answer.len == 0) spec.default else answer;
         } else if (needed) return common.usage(ctx, "supply --field {s}=VALUE", .{spec.name}) else continue;
         if (spec.required and val.len == 0) return common.usage(ctx, "input {s} requires a value", .{spec.name});

@@ -117,6 +117,10 @@ fn jobOf(ctx: *Ctx, inv: *const Invocation, ref: act.Reference, id: u63, all: []
     if (ref.job) |index| {
         if (inv.given("job")) return common.usage(ctx, "--job conflicts with a job URL", .{});
         if (index >= all.len) return ctx.fail("no job at index {d} in run {d}", .{ index, id });
+        if (ref.job_attempt) |expected| {
+            const field = if (eql(u8, inv.path(), "run rerun")) "attempt" else "run_attempt";
+            if (shape.int(all[index], field) != expected) return ctx.fail("job {d} does not match attempt {d}", .{ index, expected });
+        }
         return all[index];
     }
     if (inv.get("job")) |name| return try act.findJob(ctx, all, name, id);
