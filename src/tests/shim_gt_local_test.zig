@@ -60,3 +60,19 @@ test "gt aliases have dynamic fields and cannot run smith shell aliases" {
     try gt.run(&h, 0, &.{ "alias", "delete", "v", "co" });
     try std.testing.expectEqualStrings("pr checkout", (try @import("../settings.zig").load(&h.ctx)).alias("co").?.expansion);
 }
+
+test "gt config separates instance and global preferences and validates field selection" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try gt.run(&h, 0, &.{ "config", "set", "editor", "vim" });
+    try gt.run(&h, 0, &.{ "config", "get", "editor", "--show-source", "--json", "editor" });
+    try std.testing.expectEqualStrings("{\"editor\":{\"source\":\"config.zon\",\"value\":\"vim\"}}\n", h.stdout());
+    try gt.run(&h, 2, &.{ "config", "get", "editor", "--json", "browser" });
+    try gt.run(&h, 2, &.{ "config", "set", "ssh_host", "key.example" });
+    try gt.run(&h, 0, &.{ "config", "set", "ssh_host", "key.example", "--host", try h.base() });
+    try gt.run(&h, 0, &.{ "config", "list", "--json", "ssh_host,editor" });
+    try std.testing.expectEqualStrings("{\"editor\":\"vim\",\"ssh_host\":\"key.example\"}\n", h.stdout());
+    try gt.run(&h, 2, &.{ "config", "set", "insecure", "true" });
+    try std.testing.expectEqual(0, h.mock.requests.items.len);
+}
