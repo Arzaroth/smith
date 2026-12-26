@@ -31,9 +31,12 @@ pub const answers = [_]Tool.Answer{
     .{ .path = "pr review request", .takes = &request_flags, .run = request },
     .{ .path = "pr review cancel-request", .takes = &request_flags, .run = request },
     .{ .path = "pr review comments", .takes = &(common.in_repo ++ [_][]const u8{"review"}), .run = comments },
+    .{ .path = "pr review resolve", .takes = &.{ "host", "user", "repo", "remote" }, .run = resolve },
+    .{ .path = "pr review unresolve", .takes = &.{ "host", "user", "repo", "remote" }, .run = resolve },
     .{ .path = "pr review reply", .takes = &body_flags, .run = reply },
 };
 
+const available = @import("../capabilities.zig").available;
 const comment_fields = shape.sorted(&.{
     .{ .name = "author", .from = "user", .as = .login },
     .{ .name = "body" },
@@ -185,6 +188,25 @@ fn request(ctx: *Ctx, inv: *const Invocation) !u8 {
     return pulls.result(&p, &r.t, try pulls.view(ctx, &r.t, r.n));
 }
 
+fn resolve(ctx: *Ctx, inv: *const Invocation) !u8 {
+    const id = try positive(ctx, inv.arg(inv.positionals.len - 1).?);
+    const closing = eql(u8, inv.path(), "pr review resolve");
+    var t = if (inv.arg(1) != null) blk: {
+        var r = try Reviews.open(ctx, inv);
+        for (try r.inlineComments(null)) |item| {
+            if (shape.int(item, "id") == id) break :blk r.t;
+        }
+        return ctx.fail("comment {d} was not found on pull request #{d}", .{ id, r.n });
+    } else try target.repository(ctx, inv, null);
+    const endpoint = "/repos/{owner}/{repo}/pulls/comments/{id}/";
+    if (!try available(&t.client, if (closing) endpoint ++ "resolve" else endpoint ++ "unresolve", "post"))
+        return ctx.fail("review conversation resolution requires Forgejo 18 or later", .{});
+    const path = try t.repo.path(ctx.alloc, "/pulls/comments/{d}/{s}", .{ id, if (closing) "resolve" else "unresolve" });
+    _ = try t.client.call(.POST, path, .{});
+    try common.done(ctx, inv, "{s} conversation for comment {d}", .{ if (closing) "Resolved" else "Reopened", id });
+    return 0;
+}
+
 fn reply(ctx: *Ctx, inv: *const Invocation) !u8 {
     const p = try common.Printer.init(ctx, inv);
     const id = try positive(ctx, inv.arg(1).?);
@@ -192,6 +214,10 @@ fn reply(ctx: *Ctx, inv: *const Invocation) !u8 {
     var r = try Reviews.open(ctx, inv);
     for (try r.inlineComments(null)) |item| {
         if (shape.int(item, "id") != id) continue;
+        if (try available(&r.t.client, "/repos/{owner}/{repo}/pulls/{index}/comments/{id}/replies", "post")) {
+            const replies = try r.t.repo.path(ctx.alloc, "/pulls/{d}/comments/{d}/replies", .{ r.n, id });
+            return p.one(try r.t.client.sendValue(.POST, replies, .{ .body = text }), comment_fields);
+        }
         const path = try r.path(shape.int(item, "pull_request_review_id"), "/comments");
         const line = shape.int(item, "position");
         const old = shape.int(item, "original_position");

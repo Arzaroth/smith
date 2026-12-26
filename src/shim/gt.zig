@@ -62,8 +62,6 @@ pub const tool: Tool = Tool.validate(.{
         .{ .path = "issue move", .why = no_projects },
         .{ .path = "pr queue", .why = no_api },
         .{ .path = "pr review edit", .why = no_api },
-        .{ .path = "pr review resolve", .why = no_api },
-        .{ .path = "pr review unresolve", .why = no_api },
         .{ .path = "project", .why = no_projects },
         .{ .path = "runner disable", .why = no_api },
         .{ .path = "runner enable", .why = no_api },

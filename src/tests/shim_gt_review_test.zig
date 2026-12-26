@@ -39,6 +39,7 @@ test "gt pr review comments omit drafts and replies stay on the selected line" {
     try h.init(&.{
         .{ .path = base, .body = "[" ++ approval ++ "," ++ draft ++ "]" },
         .{ .path = base ++ "/12/comments", .body = "[" ++ entry ++ "]" },
+        .{ .path = "/swagger.v1.json", .body = "{\"paths\":{}}" },
         .{ .path = base ++ "/12/comments", .method = .POST, .body = entry },
     }, .{});
     defer h.deinit();
