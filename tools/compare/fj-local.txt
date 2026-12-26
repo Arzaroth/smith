@@ -1,0 +1,15 @@
+$ sed -i 's/.scheme = "http"/&, .git_protocol = .https/' home/.config/smith/hosts.zon
+fj auth list
+fj auth use-ssh
+fj auth use-ssh true
+fj auth use-ssh true
+fj repo clone alice/proj --ssh false
+fj auth use-ssh false
+fj auth use-ssh false
+fj -H nowhere.example auth use-ssh true
+fj auth add-token << x\n
+fj auth add-token y
+fj auth logout nowhere
+$ echo gone
+fj auth list
+fj whoami

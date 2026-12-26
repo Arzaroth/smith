@@ -1,0 +1,28 @@
+# Creating, forking, editing and deleting repositories.
+$ sed -i 's/.scheme = "http"/&, .git_protocol = .https/' home/.config/smith/hosts.zon
+fj repo create new1
+GET /repos/alice/new1
+fj repo create new1
+fj repo create new2 -d 'a thing' -P
+GET /repos/alice/new2
+fj repo create acme/new3 -d x
+GET /repos/acme/new3
+fj repo create nowhere/new4
+$ git init -q -b main here && git -C here -c user.name=a -c user.email=a@b commit -q --allow-empty -m one
+cd here
+fj repo create new5 -r origin -p
+$ git remote -v; git branch -a; git config --get-regexp '^branch'
+fj repo create new6 --remote origin
+$ git remote -v
+GET /repos/alice/new6
+fj repo create new7 -r second
+$ git remote -v; git branch -a
+fj repo create new8 --push
+GET /repos/alice/new5/branches
+fj repo create new9 -r third -S
+$ git remote -v
+fj repo create new10 -r fourth --ssh false
+$ git remote -v
+fj repo view
+fj repo edit -d 'edited in a clone'
+GET /repos/alice/new5

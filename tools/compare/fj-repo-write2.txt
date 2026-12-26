@@ -1,0 +1,25 @@
+$ sed -i 's/.scheme = "http"/&, .git_protocol = .https/' home/.config/smith/hosts.zon
+@bob fj repo fork acme/tools
+@bob fj repo fork acme/tools
+@bob fj repo fork acme/tools --name mine
+@bob fj repo fork alice/none
+@bob GET /user/repos?limit=50
+fj repo fork alice/proj
+@bob fj repo view bob/tools
+fj repo delete acme/tools
+fj repo delete acme/tools << n\n
+fj repo delete acme/tools << maybe\n
+fj repo delete acme/tools << y\n
+GET /repos/acme/tools
+fj repo delete alice/none << yes\n
+fj repo edit alice/proj
+fj repo edit alice/proj -d 'new words' -w https://example.com
+GET /repos/alice/proj
+fj repo edit alice/proj -d ''
+GET /repos/alice/proj
+fj repo edit alice/proj --private true
+fj repo edit alice/proj --archived true
+fj repo view alice/proj
+fj repo edit alice/proj --archived false
+GET /repos/alice/proj
+fj repo edit alice/none -d x

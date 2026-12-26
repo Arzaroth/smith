@@ -1,0 +1,23 @@
+$ sed -i 's/.scheme = "http"/&, .git_protocol = .https/' home/.config/smith/hosts.zon
+fj repo labels alice/proj view
+fj repo labels alice/proj create new 00ff00 -d hey
+fj repo labels alice/proj create new 00ff00
+fj repo labels alice/proj create bad colour
+fj repo labels alice/proj create hash '#123456'
+fj repo labels alice/proj create arch 00ff00 -a -e
+fj repo labels alice/proj create kind/arch ff0000 -e
+fj repo labels alice/proj view
+fj repo labels alice/proj view -a
+fj repo label alice/proj view --archived
+fj repo labels alice/proj edit new -n newer
+fj repo labels alice/proj edit nope -n newer
+fj repo labels alice/proj edit newer -c 0000ff -d other
+fj repo labels alice/proj edit newer
+GET /repos/alice/proj/labels
+fj repo labels alice/proj delete newer
+fj repo labels alice/proj delete newer
+fj repo labels alice/none view
+@bob fj repo labels alice/proj create bobs 00ff00
+@bob fj repo labels bob/proj view
+GET /repos/alice/proj/labels
+fj repo labels view

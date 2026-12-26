@@ -1,0 +1,19 @@
+fj release asset download R1 asset.txt -r alice/proj
+$ cat asset.txt
+fj release asset download R1 asset.txt -o other.txt -r alice/proj
+$ cat other.txt
+fj release asset download R1 source.zip -r alice/proj
+fj release asset download R1 source.zip -r alice/proj
+fj release asset download R1 source.tar.gz -o s.tgz -r alice/proj
+$ tar tzf s.tgz; ls
+fj release asset download R1 nope -r alice/proj
+fj release asset download nope asset.txt -r alice/proj
+fj release asset create R1 other.txt -r alice/proj
+fj release asset create R1 other.txt named.md -r alice/proj
+fj release asset create R1 missing.txt -r alice/proj
+fj release asset create nope other.txt -r alice/proj
+fj release view R1 -r alice/proj
+fj release asset delete R1 named.md -r alice/proj
+fj release asset delete R1 named.md -r alice/proj
+fj release asset delete nope named.md -r alice/proj
+GET /repos/alice/proj/releases/tags/v0.1
