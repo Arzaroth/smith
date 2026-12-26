@@ -35,3 +35,37 @@ test "gt repo deploy-key checks ownership and requires confirmation" {
     try gt.run(&h, 0, &.{ "repo", "deploy-key", "delete", "12", "--yes" });
     try std.testing.expectEqual(1, h.mock.count(.DELETE, key));
 }
+
+test "gt repo edits preserve omitted settings and reject unsupported edits before writing" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = repo, .body = "{\"topics\":[\"one\",\"two\"]}" },
+        .{ .method = .PATCH, .path = repo, .body = "{}" },
+        .{ .method = .PUT, .path = repo ++ "/topics", .status = 204 },
+    }, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 2, &.{ "repo", "edit", "--add-topic", "bad!" });
+    try gt.run(&h, 2, &.{ "repo", "edit", "--remove-topic", "same", "--add-topic", "Same" });
+    try gt.run(&h, 2, &.{ "repo", "edit", "--enable-issues", "--issue-creation", "writer" });
+    try gt.run(&h, 2, &.{ "repo", "edit", "--enable-wiki", "-R", "o/r?wrong" });
+    try gt.run(&h, 0, &.{ "repo", "edit", "--enable-wiki", "--dry-run" });
+    try std.testing.expectEqual(0, h.mock.count(.PATCH, repo));
+    try gt.run(&h, 0, &.{ "repo", "edit", "--enable-wiki=false", "--add-topic", "THREE", "--remove-topic", "two" });
+    try std.testing.expectEqualStrings("{\"has_wiki\":false}", h.mock.lastBody(.PATCH, repo).?);
+    try std.testing.expectEqualStrings("{\"topics\":[\"one\",\"three\"]}", h.mock.lastBody(.PUT, repo ++ "/topics").?);
+}
+
+test "gt repo delete and archive never take yes from an inferred repository" {
+    var h: Harness = undefined;
+    try h.init(&.{.{ .method = .DELETE, .path = repo, .status = 204 }}, .{});
+    defer h.deinit();
+    try h.env.put("GITEA_CLI_HOST", try h.base());
+    try h.clone("proj", "o", "r");
+    try gt.run(&h, 2, &.{ "repo", "delete", "--yes" });
+    try gt.run(&h, 2, &.{ "repo", "archive", "--yes" });
+    try gt.run(&h, 2, &.{ "repo", "delete", "--yes", "o/r", "--repo", "o/other" });
+    try std.testing.expectEqual(0, h.mock.count(.DELETE, repo));
+    try gt.run(&h, 0, &.{ "repo", "delete", "o/r", "--yes" });
+    try std.testing.expectEqual(1, h.mock.count(.DELETE, repo));
+}
