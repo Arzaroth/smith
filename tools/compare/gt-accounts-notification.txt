@@ -1,0 +1,64 @@
+# Notifications: listed for a scope and for every account, marked and watched.
+# The seed's notifications fall in one second, in no fixed order.
+gt notification list --jq 'sort_by(.id)'
+gt notification list --status unread,read,pinned --jq 'sort_by(.id)'
+gt notification list --this-repo --type pull --csv repository,type,state
+gt notification list -R acme/tools
+gt notification list -R alice/nope
+gt notification list --type pull --type issue --limit 1 --json repository,unread
+gt notification list --type pull --limit 1 --page 2 --json repository,unread
+gt notification list --type release
+gt notification list --since 1h --until 2h
+gt notification list --until 2020-01-01
+gt notification list --all-accounts --jq 'sort_by(.id)'
+gt notification list --all-accounts --limit 1 --json repository,unread
+gt notification list --all-accounts --page 2
+gt notification list --all-accounts --this-repo
+gt notification list --all-accounts --user bob
+gt notification list --all-accounts --user nobody
+@bob gt notification list
+gt notification view 5
+gt notification view 5
+~gt notification view 5
+gt notification view 99
+gt notification view x
+gt notification view 4 -R acme/tools
+gt notification mark-unread 5
+gt notification mark-read 5 4
+gt notification mark-read 5 99
+gt notification mark-read 4 -R acme/tools
+gt notification mark-read 1 --dry-run
+gt notification mark-read --all --dry-run
+gt notification mark-read
+gt notification mark-read 1 --all
+gt notification mark-read 1 1
+gt notification mark-read 1 --status read
+gt notification mark-read 1 --until 1h
+gt notification mark-read --all --status ''
+gt notification mark-read --all --status open
+gt notification mark-read --all --until soon
+gt notification pin 1
+gt notification pin 1
+gt notification view 1
+gt notification unpin 2
+gt notification unpin 2 1
+gt notification unpin --all --status read
+gt notification unpin 1 --dry-run
+gt notification list --status unread,read,pinned --jq 'sort_by(.id)'
+gt notification mark-unread --all --until 1h
+gt notification mark-unread --all --jq 'sort_by(.id) | map([.id, .unread, .pinned])'
+~gt notification mark-unread --all
+gt notification pin --all -R alice/proj --status unread,read --jq 'sort_by(.id) | map([.id, .unread, .pinned])'
+gt notification unpin --all --jq length
+gt notification mark-read --all -R acme/tools
+gt notification mark-read --all -R acme/nope
+GET /notifications?status-types=read&status-types=unread
+gt notification mark-unread 5 4
+gt notification watch --timeout 2s --interval 1s
+gt notification watch --timeout 2s --interval 1s --csv id,title
+gt notification watch --timeout 1s --limit 1 --jq .repository
+~gt notification watch --timeout 1s --type pull
+gt notification watch --interval 500ms
+gt notification watch --timeout -1s
+gt notification watch --timeout soon
+gt notification watch --timeout 1s --status nope

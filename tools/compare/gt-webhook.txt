@@ -1,0 +1,58 @@
+# Webhooks. Forgejo's have no names and no status or workflow events, and
+# its system webhooks live under /admin, not /-/admin.
+gt webhook create https://ci.test/hook
+gt webhook create --url https://ci.test/hook?token=x --events push,release --branch-filter 'm*' --active=false --secret s
+gt webhook create https://hooks.test/services/T0 --type slack --config channel=#a,color=red --events issues --org acme
+gt webhook create https://hooks.test/services/T0 --type slack
+gt webhook create https://ci.test/hook --type nope
+gt webhook create https://ci.test/hook --events nope
+gt webhook create https://ci.test/hook --events push,,release
+gt webhook create https://ci.test/hook --events ''
+gt webhook create ftp://ci.test/hook
+gt webhook create https://u:p@ci.test/hook
+gt webhook create https://ci.test/hook#x
+gt webhook create ci.test/hook
+gt webhook create ''
+gt webhook create
+gt webhook create https://ci.test/hook --url https://ci.test
+gt webhook create https://ci.test/hook --config url=x
+gt webhook create https://ci.test/hook --config x
+gt webhook create https://ci.test/hook --secret a --secret-file b
+gt webhook create https://ci.test/hook --secret-file - --authorization-header-file -
+gt webhook create https://ci.test/hook --authorization-header-file - --account << Bearer q\n
+gt webhook create https://ci.test/hook --authorization-header 'x' --clear-authorization
+gt webhook create https://ci.test/hook --secret x --dry-run --json id
+gt webhook create https://ci.test/hook -R alice/none
+~gt webhook create https://ci.test/hook --global
+@bob gt webhook create https://ci.test/hook --org acme
+gt webhook list
+gt webhook list --limit 1
+gt webhook list --org acme
+gt webhook list --account
+gt webhook list --global
+gt webhook list --org nope
+gt webhook view 1
+gt webhook view 2 --reveal-url
+gt webhook view 3 --org acme
+gt webhook view 99
+gt webhook view x
+gt webhook edit 1
+gt webhook edit 1 --active=false
+gt webhook edit 1 --active=false --clear-authorization
+gt webhook edit 1 --events pull_request --clear-authorization
+gt webhook edit 1 --branch-filter dev --clear-authorization
+gt webhook edit 1 --url https://ci.test/other --clear-authorization --json url,events,branch_filter
+gt webhook edit 1 --url '' --clear-authorization
+gt webhook edit 1 --events '' --clear-authorization
+gt webhook edit 3 --org acme --config channel=#b --authorization-header x
+gt webhook edit 1 --config content_type=form --clear-authorization --dry-run --json id
+gt webhook edit 99 --active --clear-authorization
+~gt webhook test 1
+gt webhook test 1 --org acme
+gt webhook test 99
+gt webhook delete 1
+gt webhook delete 1 --yes
+gt webhook delete 1 --yes
+gt webhook delete 3 --org acme --yes
+GET /repos/alice/proj/hooks
+GET /orgs/acme/hooks

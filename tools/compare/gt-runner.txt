@@ -1,0 +1,18 @@
+# Runners. gt cannot read Forgejo's list, a runner that has labels, or the token.
+~gt api repos/alice/proj/actions/runners -X POST -f name=r1
+gt runner view 1
+gt runner view #1 --json id,name,busy
+gt runner view 99
+gt runner view nope
+gt runner view 0
+gt runner list --org acme --account
+gt runner list --org ''
+gt runner list --disabled --enabled
+gt runner list --group 1
+gt runner list --group 1 --enabled --org acme
+@bob gt runner token --org acme
+gt runner delete 1
+~gt runner delete 1 --dry-run
+gt runner delete 1 --yes
+gt runner delete 1 --yes
+GET /repos/alice/proj/actions/runners

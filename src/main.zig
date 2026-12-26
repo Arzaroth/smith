@@ -6,6 +6,7 @@ const platform = @import("platform.zig");
 const Ctx = @import("Ctx.zig");
 const relro = @import("relro.zig");
 const Tool = @import("shim/Tool.zig");
+const launcher = @import("shim/launcher.zig");
 
 pub fn main(init: std.process.Init) !u8 {
     relro.protect();
@@ -14,9 +15,9 @@ pub fn main(init: std.process.Init) !u8 {
     const argv = try init.minimal.args.toSlice(alloc);
 
     var stdout_buffer: [16 * 1024]u8 = undefined;
-    var stdout_writer: Io.File.Writer = .init(.stdout(), io, &stdout_buffer);
+    var stdout_writer: Io.File.Writer = .initStreaming(.stdout(), io, &stdout_buffer);
     var stderr_buffer: [4096]u8 = undefined;
-    var stderr_writer: Io.File.Writer = .init(.stderr(), io, &stderr_buffer);
+    var stderr_writer: Io.File.Writer = .initStreaming(.stderr(), io, &stderr_buffer);
 
     var http: std.http.Client = .{ .allocator = alloc, .io = io };
     http.initDefaultProxies(alloc, init.environ_map) catch {};
@@ -40,8 +41,16 @@ pub fn main(init: std.process.Init) !u8 {
         .now = Io.Clock.real.now(io).toSeconds(),
         .http = &http,
     };
+    if (standIn(&ctx, argv)) |code| return code;
     if (argv.len > 0) if (Tool.called(argv[0])) |tool| return tool.run(&ctx, argv[1..]);
     return app.run(&ctx, argv[1..]);
+}
+
+/// Hands over to the smith a copied stand-in names; null for anything else.
+fn standIn(ctx: *Ctx, argv: []const []const u8) ?u8 {
+    if (argv.len == 0 or Tool.called(argv[0]) == null) return null;
+    const exe = std.process.executablePathAlloc(ctx.io, ctx.alloc) catch return null;
+    return launcher.start(ctx, exe, argv[1..], .inherit) catch |e| app.finish(ctx, e, 1, 1);
 }
 
 fn refAll(comptime T: type) void {
@@ -70,6 +79,12 @@ test {
     refAll(@import("types.zig"));
     refAll(@import("caps.zig"));
     refAll(@import("oauth.zig"));
+    refAll(@import("dotenv.zig"));
+    refAll(@import("webhook.zig"));
+    refAll(@import("wiki.zig"));
+    refAll(@import("yaml.zig"));
+    refAll(@import("unpack.zig"));
+    refAll(@import("actions.zig"));
     refAll(@import("template.zig"));
     refAll(@import("settings.zig"));
     refAll(@import("keyring.zig"));
@@ -100,18 +115,28 @@ test {
     refAll(@import("shim/gt_commit.zig"));
     refAll(@import("shim/gt_tag.zig"));
     refAll(@import("shim/gt_release.zig"));
+    refAll(@import("shim/gt_accounts.zig"));
     refAll(@import("shim/gt_org.zig"));
     refAll(@import("shim/gt_admin.zig"));
     refAll(@import("shim/gt_user.zig"));
+    refAll(@import("shim/gt_keys.zig"));
+    refAll(@import("shim/gt_notification.zig"));
     refAll(@import("shim/gt_time.zig"));
     refAll(@import("shim/gt_package.zig"));
     refAll(@import("shim/gt_run.zig"));
+    refAll(@import("shim/gt_actions.zig"));
+    refAll(@import("shim/gt_artifact.zig"));
+    refAll(@import("shim/gt_workflow.zig"));
     refAll(@import("shim/gt_runner.zig"));
+    refAll(@import("shim/gt_scope.zig"));
     refAll(@import("shim/gt_secret.zig"));
     refAll(@import("shim/gt_webhook.zig"));
     refAll(@import("shim/gt_wiki.zig"));
     refAll(@import("shim/gt_local.zig"));
     refAll(@import("shim/fj_issue.zig"));
+    refAll(@import("shim/fj_form.zig"));
+    refAll(@import("shim/regex.zig"));
+    refAll(@import("shim/yaml.zig"));
     refAll(@import("shim/fj_pull.zig"));
     refAll(@import("shim/fj_repo.zig"));
     refAll(@import("shim/fj_release.zig"));
@@ -119,6 +144,8 @@ test {
     refAll(@import("shim/fj_actions.zig"));
     refAll(@import("shim/fj_local.zig"));
     refAll(@import("shim/fj_org.zig"));
+    refAll(@import("shim/fj_parts.zig"));
+    refAll(@import("shim/launcher.zig"));
     refAll(@import("shim/fj_user.zig"));
     refAll(@import("shim/fj.zig"));
 }
@@ -128,6 +155,9 @@ test {
     _ = @import("tests/auth_test.zig");
     _ = @import("tests/issue_test.zig");
     _ = @import("tests/discussion_test.zig");
+    _ = @import("tests/branch_test.zig");
+    _ = @import("tests/tag_test.zig");
+    _ = @import("tests/commit_test.zig");
     _ = @import("tests/repo_test.zig");
     _ = @import("tests/pr_test.zig");
     _ = @import("tests/run_test.zig");
@@ -139,6 +169,10 @@ test {
     _ = @import("tests/planning_test.zig");
     _ = @import("tests/actions_test.zig");
     _ = @import("tests/account_test.zig");
+    _ = @import("tests/runner_test.zig");
+    _ = @import("tests/webhook_test.zig");
+    _ = @import("tests/wiki_test.zig");
+    _ = @import("tests/user_test.zig");
     _ = @import("tests/settings_test.zig");
     _ = @import("tests/keyring_test.zig");
     _ = @import("tests/core_test.zig");
@@ -161,6 +195,7 @@ test {
     _ = @import("tests/shim_gt_org_test.zig");
     _ = @import("tests/shim_gt_admin_test.zig");
     _ = @import("tests/shim_gt_user_test.zig");
+    _ = @import("tests/shim_gt_notification_test.zig");
     _ = @import("tests/shim_gt_time_test.zig");
     _ = @import("tests/shim_gt_package_test.zig");
     _ = @import("tests/shim_gt_run_test.zig");

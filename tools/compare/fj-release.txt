@@ -1,0 +1,36 @@
+fj release list -r alice/proj
+fj release list -r alice/proj -p
+fj release list -r alice/proj -d
+fj release list -r alice/proj -p -d
+fj release list -r alice/none
+fj release list
+fj release view R1 -r alice/proj
+fj release view v0.2-rc -t -r alice/proj
+fj release view R3 -r alice/proj
+fj release view nope -r alice/proj
+fj release view nope -t -r alice/proj
+$ printf 'one\n' > one.txt; printf 'two\n' > two.txt
+fj release create R9 -T -b 'the words' -a one.txt -a two.txt:deux.txt -r alice/proj
+fj release view R9 -r alice/proj
+GET /repos/alice/proj/releases/tags/R9
+fj release create R10 -T v10 -B topic -p -b 'x' -r alice/proj
+GET /repos/alice/proj/releases/tags/v10
+fj release create R11 -t v10 -b x -r alice/proj
+fj release create R12 -t nope -b x -r alice/proj
+fj release create R12 -b x -r alice/proj
+fj release create Rdraft -T v13 -d -b x -r alice/proj
+fj release list -r alice/proj -d -p
+fj release edit R9 -n R9b -b 'other words' -p true -r alice/proj
+fj release view R9b -r alice/proj
+fj release edit R9b -d true -r alice/proj
+fj release edit R9b -d false -p false -r alice/proj
+fj release edit R9b -t v14 -r alice/proj
+fj release edit R9b -r alice/proj
+fj release edit nope -n x -r alice/proj
+fj release list -p -d -r alice/proj
+fj release delete R9b -r alice/proj
+fj release delete v10 -t -r alice/proj
+fj release delete nope -r alice/proj
+fj release delete nope -t -r alice/proj
+GET /repos/alice/proj/releases
+GET /repos/alice/proj/tags

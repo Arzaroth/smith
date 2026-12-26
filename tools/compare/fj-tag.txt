@@ -1,0 +1,19 @@
+fj tag list -r alice/proj
+fj tag create t1 -r alice/proj -b "hello there"
+fj tag create t1 -r alice/proj -b "again"
+fj tag create t2 -r alice/proj -B topic -b ''
+fj tag create t3 -r alice/proj -B nope -b 'x'
+fj tag view t1 -r alice/proj
+fj tag view t2 -r alice/proj
+fj tag view v0.1 -r alice/proj
+fj tag view nope -r alice/proj
+fj tag list -r alice/proj
+fj tag list -p 1 -r alice/proj
+fj tag list -p 2 -r alice/proj
+fj tag list -p 0 -r alice/proj
+fj tag list -r alice/none
+fj tag delete t1 -r alice/proj
+fj tag delete t1 -r alice/proj
+fj tag delete v0.1 -r alice/proj
+fj tag list
+GET /repos/alice/proj/tags

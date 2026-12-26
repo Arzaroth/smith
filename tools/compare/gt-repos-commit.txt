@@ -1,0 +1,60 @@
+# gt's commits.
+gt commit list
+gt commit list feat
+gt commit list --limit 1 --page 2
+gt commit list --json sha,message
+gt commit list --json files,additions
+gt commit list feat --not main
+gt commit list --path README.md
+gt commit list --path nothing-here
+gt commit list --path README.md nope
+gt commit list nope
+gt commit list ""
+gt commit list --repo alice/none
+gt commit list --path x --repo alice/none
+gt commit view feat
+gt commit view v0.1
+gt commit view nope
+gt commit view feat --json sha,verified
+gt commit diff feat
+gt commit diff feat --patch
+gt commit diff feat --stat
+gt commit diff feat --name-only
+gt commit diff feat --name-status
+gt commit diff feat --path "*.txt"
+gt commit diff feat --exclude "*.txt"
+gt commit diff feat --path nothing
+gt commit diff feat --name-only --path nothing
+gt commit diff feat --color always
+gt commit diff feat --color sometimes
+gt commit diff feat --stat --name-only
+gt commit diff feat --patch --stat
+gt commit diff feat --path ""
+gt commit diff nope
+gt commit compare main...feat
+gt commit compare main feat
+gt commit compare feat main
+gt commit compare main...nope
+gt commit compare main
+gt commit compare main..feat
+gt commit compare main...
+gt commit compare main...feat --json total_commits,base
+gt commit compare main main
+gt commit status feat
+gt commit status main
+gt commit status nope
+~gt commit status feat --json name,state
+$ curl -sf -H "Authorization: token $(sed 's,.*alice:\(.*\)@.*,\1,' ~/.git-credentials)" -H 'Content-Type: application/json' -d '{"context":"a/ci","state":"success","description":"fine","target_url":"/alice/proj/actions"}' $SERVER/api/v1/repos/alice/proj/statuses/$(git ls-remote $SERVER/alice/proj wip | cut -f1) > /dev/null
+gt commit status wip
+$ curl -sf -H "Authorization: token $(sed 's,.*alice:\(.*\)@.*,\1,' ~/.git-credentials)" -H 'Content-Type: application/json' -d '{"context":"b/ci","state":"pending"}' $SERVER/api/v1/repos/alice/proj/statuses/$(git ls-remote $SERVER/alice/proj wip | cut -f1) > /dev/null
+gt commit status wip
+~gt commit status wip --json name
+$ curl -sf -H "Authorization: token $(sed 's,.*alice:\(.*\)@.*,\1,' ~/.git-credentials)" -H 'Content-Type: application/json' -d '{"context":"b/ci","state":"failure","target_url":"https://ci.example/1"}' $SERVER/api/v1/repos/alice/proj/statuses/$(git ls-remote $SERVER/alice/proj wip | cut -f1) > /dev/null
+gt commit status wip
+gt commit pr main
+gt commit pr main --json number,title
+gt commit pr feat
+gt commit pr nope
+$ curl -sf -H "Authorization: token $(sed 's,.*alice:\(.*\)@.*,\1,' ~/.git-credentials)" -H 'Content-Type: application/json' -d '{"name":"hollow"}' $SERVER/api/v1/user/repos > /dev/null
+gt commit list --repo alice/hollow
+gt commit list --path x --repo alice/hollow

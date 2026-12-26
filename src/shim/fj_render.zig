@@ -7,9 +7,10 @@ const shape = @import("shape.zig");
 const Invocation = @import("surface.zig").Invocation;
 
 /// A body or comment: every line quoted, and a line ending after the last.
+/// Blank lines at the end count, all but the last line ending.
 pub fn quote(ctx: *Ctx, body: []const u8) !void {
     const clean = try term.clean(ctx.alloc, body, true);
-    var lines = std.mem.splitScalar(u8, std.mem.trimEnd(u8, clean, "\n"), '\n');
+    var lines = std.mem.splitScalar(u8, std.mem.cutSuffix(u8, clean, "\n") orelse clean, '\n');
     if (clean.len == 0) return;
     while (lines.next()) |l| try ctx.out.print("> {s}\n", .{std.mem.trimEnd(u8, l, "\r")});
 }
@@ -36,7 +37,5 @@ pub fn archived(ctx: *Ctx, repository: json.Value) !void {
 
 /// A flag's text, or the editor's when it is given with none.
 pub fn typed(ctx: *Ctx, inv: *const Invocation, flag: []const u8, initial: []const u8) !?[]const u8 {
-    if (!inv.given(flag)) return null;
-    const text = inv.get(flag).?;
-    return if (text.len > 0) text else try ctx.editText("fj.md", initial);
+    return if (inv.bare(flag)) try ctx.editText("fj.md", initial) else inv.get(flag);
 }

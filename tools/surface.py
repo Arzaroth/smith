@@ -30,7 +30,10 @@ TOOLS = {
     # fj publishes no checksums.
     "fj": (FJ, r"x86_64-linux\.tar\.gz$", None, ROOT / "src/shim/fj.zon"),
 }
-FLAG = re.compile(r"^\s+(?:-(\w), )?--([\w-]+)(?:[ ]?(\[?[^\s]+))?(?:\s{2,}.*|\s*)$")
+FLAG = re.compile(r"^\s+(?:-(\w), )?--([\w-]+)(?:[ ]?(\[?\S+(?: \S+)*))?(?:\s{2,}.*|\s*)$")
+
+# gt commands with a flag that takes the place of arguments their usage requires.
+FLAG_INSTEAD = {"branch protect"}
 
 
 def fetch(url):
@@ -126,7 +129,7 @@ def arity(parts):
             continue
         if part in ("[flags]", "[OPTIONS]", "<COMMAND>", "[COMMAND]", "<command>") or part.startswith("[--"):
             continue
-        many = many or part.endswith("...")
+        many = many or part.rstrip("]").endswith("...")
         flag_instead = "|--" in part or "| --" in part
         low += not part.startswith("[") and not flag_instead
         # `{<base>...<head> | <base> <head>}`
@@ -150,6 +153,8 @@ def cobra(text, path):
     usage = [line.strip() for line in sections.get("USAGE", []) if line.strip()]
     own = [u for u in usage if "<command>" not in u]
     low, high = arity(words(own[0])[1 + len(path):]) if own else (0, 0)
+    if " ".join(path) in FLAG_INSTEAD:
+        low = 0
     aliases = re.findall(r"\w+ ((?:[\w-]+ ?)+)", ", ".join(x.strip() for x in sections.get("ALIASES", []) if x.strip()))
     flags = [flag(*m.groups()) for m in map(FLAG.match, sections.get("FLAGS", [])) if m]
     inherited = [m[2] for m in map(FLAG.match, sections.get("INHERITED FLAGS", [])) if m]
@@ -164,6 +169,19 @@ def cobra(text, path):
         "json": sorted(fields),
         "gitflags": bool(own) and "[-- " in own[0],
     }
+
+
+# Names forgejo-cli answers to without its help saying so.
+HIDDEN = {
+    "auth add-token": ["add-key"],
+    "repo labels": ["label"],
+    "repo units": ["unit"],
+    "repo units issues": ["issue"],
+    "repo units packages": ["package"],
+    "repo units projects": ["project"],
+    "repo units prs": ["pr"],
+    "repo units releases": ["release"],
+}
 
 
 def clap(text, path):
@@ -181,13 +199,21 @@ def clap(text, path):
     low, high = arity(parts)
     flags = [flag(*m.groups()) for m in map(FLAG.match, options.splitlines()) if m]
     return subs, {
-        "aliases": [],
+        "aliases": HIDDEN.get(" ".join(path), []),
         "runs": bool(path) and "<COMMAND>" not in parts,
         "min": low,
         "max": high,
         "flags": [f for f in flags if f["long"] not in ("help", "host", "cwd", "style")],
         "required": required,
     }
+
+
+# What fj takes but its help leaves out or gets wrong.
+UNTOLD = {
+    "issue create": {"min": 0},
+    "pr create": {"flags": [flag(None, "fill", None)]},
+    "pr review request": {"max": None},
+}
 
 
 def crawl(tool, program):
@@ -202,6 +228,10 @@ def crawl(tool, program):
                 following += [(*path, sub) for sub in subs]
             level = following
     del nodes[()]
+    if tool == "fj":
+        for path, more in UNTOLD.items():
+            node = nodes[tuple(path.split())]
+            node |= more | {"flags": node["flags"] + more.get("flags", [])}
     if tool == "gt":
         # Its help describes some field lists in prose.
         for command in json.loads(run(program, "schema"))["commands"]:

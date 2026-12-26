@@ -1,0 +1,18 @@
+fj repo edit alice/proj --default-branch topic
+fj repo edit alice/proj --enable-prune true
+fj repo edit alice/proj --mirror-interval 8h
+fj repo edit alice/proj --template true
+fj repo edit alice/proj -t false -w ''
+GET /repos/alice/proj
+$ printf '\211PNG\r\n\032\n' > bad.png; printf 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' | base64 -d > a.png
+fj repo edit alice/proj -A a.png
+fj repo edit alice/proj -A bad.png
+fj repo edit alice/proj -u
+GET /repos/alice/proj
+fj repo edit alice/proj --name renamed -d both
+GET /repos/alice/renamed
+fj repo view alice/renamed
+fj repo edit alice/renamed --archived maybe
+fj repo edit alice/renamed --name proj2
+@bob fj repo edit alice/proj2 -d no
+fj repo edit

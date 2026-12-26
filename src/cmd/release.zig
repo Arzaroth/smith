@@ -108,6 +108,15 @@ pub const command: cli.Command = .{
             .flags = &.{ cli.yes_flag, cli.repo_flag },
             .run = deleteAsset,
         },
+        .{
+            .name = "rename-asset",
+            .summary = "Rename an asset of a release.",
+            .usage = "<tag> <asset-name> <new-name>",
+            .min_args = 3,
+            .max_args = 3,
+            .flags = &.{cli.repo_flag},
+            .run = renameAsset,
+        },
     },
 };
 
@@ -115,7 +124,7 @@ const Found = struct { release: types.Release, value: std.json.Value };
 
 fn find(ctx: *Ctx, client: *api.Client, r: repo.Repo, tag: ?[]const u8) !Found {
     const path = if (tag) |t|
-        try r.path(ctx.alloc, "/releases/tags/{s}", .{try api.escape(ctx.alloc, t)})
+        try r.path(ctx.alloc, "/releases/tags/{s}", .{try api.refPath(ctx, t)})
     else
         try r.path(ctx.alloc, "/releases/latest", .{});
     const resp = try client.raw(.GET, path, .{});
@@ -326,7 +335,7 @@ fn delete(ctx: *Ctx, args: *const cli.Args) !u8 {
     _ = try client.call(.DELETE, try r.path(ctx.alloc, "/releases/{d}", .{rel.id}), .{});
     try ctx.err.print("✓ Deleted release {s}\n", .{tag});
     if (args.has("cleanup-tag")) {
-        _ = try client.call(.DELETE, try r.path(ctx.alloc, "/tags/{s}", .{try api.escape(ctx.alloc, tag)}), .{});
+        _ = try client.call(.DELETE, try r.path(ctx.alloc, "/tags/{s}", .{try api.refPath(ctx, tag)}), .{});
         try ctx.err.print("✓ Deleted tag {s}\n", .{tag});
     }
     return 0;
@@ -337,11 +346,31 @@ fn deleteAsset(ctx: *Ctx, args: *const cli.Args) !u8 {
     var client = try r.client(ctx);
     const rel = (try find(ctx, &client, r, args.arg(0).?)).release;
     const name = args.arg(1).?;
-    const asset = for (rel.assets orelse &.{}) |a| {
-        if (std.mem.eql(u8, a.name, name)) break a;
-    } else return ctx.fail("release {s} has no asset named {s}", .{ rel.tag_name, name });
+    const asset = (try assetNamed(ctx, rel, name)) orelse return ctx.fail("release {s} has no asset named {s}", .{ rel.tag_name, name });
     if (!try ctx.confirm(try std.fmt.allocPrint(ctx.alloc, "Delete {s} from release {s}?", .{ name, rel.tag_name }), args.has("yes"))) return 1;
     _ = try client.call(.DELETE, try r.path(ctx.alloc, "/releases/{d}/assets/{d}", .{ rel.id, asset.id }), .{});
     try ctx.err.print("✓ Deleted {s} from {s}\n", .{ name, rel.tag_name });
+    return 0;
+}
+
+fn assetNamed(ctx: *Ctx, rel: types.Release, name: []const u8) !?types.Attachment {
+    var found: ?types.Attachment = null;
+    for (rel.assets orelse &.{}) |a| if (std.mem.eql(u8, a.name, name)) {
+        if (found != null) return ctx.fail("release {s} has several assets named {s}", .{ rel.tag_name, name });
+        found = a;
+    };
+    return found;
+}
+
+fn renameAsset(ctx: *Ctx, args: *const cli.Args) !u8 {
+    const r = try repo.resolve(ctx, args);
+    var client = try r.client(ctx);
+    const rel = (try find(ctx, &client, r, args.arg(0).?)).release;
+    const name = args.arg(1).?;
+    const new = args.arg(2).?;
+    const asset = (try assetNamed(ctx, rel, name)) orelse return ctx.fail("release {s} has no asset named {s}", .{ rel.tag_name, name });
+    if (try assetNamed(ctx, rel, new) != null) return ctx.fail("release {s} already has an asset named {s}", .{ rel.tag_name, new });
+    _ = try client.sendValue(.PATCH, try r.path(ctx.alloc, "/releases/{d}/assets/{d}", .{ rel.id, asset.id }), .{ .name = new });
+    try ctx.err.print("✓ Renamed {s} to {s} in {s}\n", .{ name, new, rel.tag_name });
     return 0;
 }

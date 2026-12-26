@@ -1,0 +1,118 @@
+# fj's issues: reading, writing, labels, assignees and links between them.
+fj issue view alice/proj#1
+fj issue view alice/proj#1 body
+fj issue view alice/proj#4
+fj issue view alice/proj#2
+fj issue view alice/proj#99
+fj issue view alice/proj#x
+fj issue view alice/proj#1 comments
+fj issue view alice/proj#1 comment 0
+fj issue view alice/proj#1 comment 7
+fj issue view alice/proj#1 comment one
+fj issue view alice/proj#1 assignees
+fj issue view alice/proj#3 assignees
+fj issue assign alice/proj#1 alice BOB
+fj issue assign alice/proj#1 alice
+fj issue assign alice/proj#1 alice bob
+fj issue assign alice/proj#1
+fj issue view alice/proj#1 assignees
+fj issue unassign alice/proj#1 Bob nobody
+fj issue unassign alice/proj#1 bob
+fj issue unassign alice/proj#1 bob nobody
+fj issue unassign alice/proj#1 alice
+fj issue assign alice/proj#1 nobody
+GET /repos/alice/proj/issues/1
+fj issue search -r alice/proj
+fj issue search -r alice/proj -s all
+fj issue search -r alice/proj --state closed
+fj issue search -r alice/proj -l bug
+fj issue search -r alice/proj -l bug,kind/ui
+fj issue search -r alice/proj -c bob -s all
+fj issue search -r alice/proj -a alice
+fj issue search -r alice/proj -m v1
+fj issue search -r alice/proj --all
+fj issue search -r alice/proj --page 2
+fj issue search -r alice/proj --page 0
+fj issue search -r alice/proj --page x
+fj issue search -r alice/proj --all --page 1
+fj issue search -r alice/proj --state x
+fj issue search
+fj issue create -r alice/proj x --body y
+fj issue create -r alice/proj --body-file - 'from stdin' << one\ntwo\n
+$ printf 'from a file' > body.md
+fj issue create -r alice/proj 'from file' --body-file body.md
+fj issue create -r alice/proj 'from file' --body-file absent.md
+fj issue create -r alice/proj x --body y --body-file body.md
+fj issue create -r alice/proj x --body y --web
+fj issue create -r alice/proj --web
+fj issue create -r alice/proj
+fj issue create -r alice/proj x --body y --no-template
+fj issue create -r alice/proj x --template nope
+fj issue create -r alice/proj x --template nope --no-template
+fj issue create -r alice/proj x --template nope --body y
+GET /repos/alice/proj/issues/8
+GET /repos/alice/proj/issues/9
+fj issue comment alice/proj#8 'a word'
+fj issue comment alice/proj#8 --body-file - << from stdin\n\n
+fj issue comment alice/proj#8 text --body-file -
+fj issue comment alice/proj#8
+fj issue view alice/proj#8 comments
+fj issue edit alice/proj#8 comment 1 'changed'
+fj issue edit alice/proj#8 comment 5 'changed'
+fj issue edit alice/proj#8 comment x 'changed'
+fj issue view alice/proj#8 comment 1
+fj issue edit alice/proj#8 title ' new title '
+fj issue edit alice/proj#8 title ''
+fj issue edit alice/proj#8 title 'two\nlines'
+fj issue edit alice/proj#8 body 'new body'
+fj issue edit alice/proj#8 title
+fj issue edit alice/proj#8 milestone v2
+fj issue edit alice/proj#8 milestone nope
+fj issue edit alice/proj#8 milestone
+fj issue edit alice/proj#8 milestone v2 --unset
+GET /repos/alice/proj/issues/8
+fj issue edit alice/proj#8 milestone 1
+fj issue edit alice/proj#8 milestone -u
+fj issue edit alice/proj#8 labels -a bug -a kind/ui
+fj issue edit alice/proj#8 labels -a nah
+fj issue edit alice/proj#8 labels -a nah -a zip -r kind/ui
+fj issue edit alice/proj#8 labels -r nah
+fj issue edit alice/proj#8 labels
+fj issue view alice/proj#8
+GET /repos/alice/proj/issues/8
+fj issue depend list alice/proj#3
+fj issue depend list alice/proj#1
+fj issue block list alice/proj#1
+fj issue block list alice/proj#3
+fj issue depend add alice/proj#8 7 alice/proj#2
+fj issue depend add alice/proj#8 7
+fj issue depend add alice/proj#8 x
+fj issue depend add alice/proj#8
+fj issue depend list alice/proj#8
+fj issue block add alice/proj#8 9
+fj issue block add alice/proj#8 5 6 1
+fj issue block list alice/proj#8
+fj issue browse alice/proj#1
+fj issue browse alice/proj#99
+fj issue templates -r alice/proj
+fj issue close alice/proj#8 --with-msg=done
+fj issue view alice/proj#8 comments
+$ git clone -q $SERVER/alice/proj clone
+cd clone
+fj issue view 1
+fj issue view 1 -R origin
+fj issue view 1 -R nope
+fj issue search -s closed
+$ git config core.editor 'sh -c "printf edited >> \$0"'
+fj issue comment 9
+fj issue edit 9 title
+fj issue edit 9 body
+fj issue edit 9 comment 0
+fj issue edit 9 comment 9
+fj issue create edited
+fj issue close 9 -w
+fj issue view 9 comments
+GET /repos/alice/proj/issues/9
+GET /repos/alice/proj/issues/11
+$ git config core.editor false
+fj issue comment 9

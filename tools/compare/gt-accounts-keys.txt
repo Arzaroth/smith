@@ -1,0 +1,56 @@
+# SSH and GPG keys, and the activity feed.
+gt ssh-key create --title laptop << ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f alice@box\n
+gt ssh-key create << ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f alice@box\n
+gt ssh-key create --dry-run --json id << no-pty ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f   alice@box\n
+gt ssh-key create --dry-run --json id << ---- BEGIN SSH2 PUBLIC KEY ----\nComment: "a b"\nAAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwN\nDg8QERITFBUWFxgZGhscHR4f\n---- END SSH2 PUBLIC KEY ----\n
+gt ssh-key create << -----BEGIN OPENSSH PRIVATE KEY-----\nx\n-----END OPENSSH PRIVATE KEY-----\n
+gt ssh-key create << ssh-ed25519 AAAA\n
+gt ssh-key create ' '
+gt ssh-key create missing.pub
+gt ssh-key create --title '' << ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f alice@box\n
+gt ssh-key view 1
+gt ssh-key view '#1'
+gt ssh-key view 9
+gt ssh-key view x
+@bob gt ssh-key view 1
+gt ssh-key delete 1
+gt ssh-key delete x
+gt ssh-key delete 1 --yes --dry-run
+gt ssh-key delete 1 --yes
+gt ssh-key delete 1 --yes
+gt gpg-key create << -----BEGIN PGP PUBLIC KEY BLOCK-----\n\nmDMEay8HCBYJKwYBBAHaRw8BAQdAnPQBGIwJh0usaMK3r/mB67A0YzCypXXpZyDR\niVWqZGu0GWFsaWNlIDxhbGljZUBleGFtcGxlLmNvbT6IkAQTFgoAOBYhBO9q48w4\nnfN3qa3K5NoM3+xSdghGBQJrLwcIAhsDBQsJCAcCBhUKCQgLAgQWAgMBAh4BAheA\nAAoJENoM3+xSdghGt3EA/0l9gqmGgJgmqZp1NojG005/7dbWULAMOQIEU2enLg9P\nAP4gMJ4cVHWrTRpefQ/tJD4POWmcDDM1ypURDDZxtvWhAQ==\n=Iqh8\n-----END PGP PUBLIC KEY BLOCK-----\n
+gt gpg-key create << -----BEGIN PGP PUBLIC KEY BLOCK-----\n\nmDMEay8HCBYJKwYBBAHaRw8BAQdAnPQBGIwJh0usaMK3r/mB67A0YzCypXXpZyDR\niVWqZGu0GWFsaWNlIDxhbGljZUBleGFtcGxlLmNvbT6IkAQTFgoAOBYhBO9q48w4\nnfN3qa3K5NoM3+xSdghGBQJrLwcIAhsDBQsJCAcCBhUKCQgLAgQWAgMBAh4BAheA\nAAoJENoM3+xSdghGt3EA/0l9gqmGgJgmqZp1NojG005/7dbWULAMOQIEU2enLg9P\nAP4gMJ4cVHWrTRpefQ/tJD4POWmcDDM1ypURDDZxtvWhAQ==\n=Iqh8\n-----END PGP PUBLIC KEY BLOCK-----\n
+gt gpg-key create - --signature-file -
+gt gpg-key create << nonsense\n
+gt gpg-key create << -----BEGIN PGP PRIVATE KEY BLOCK-----\n-----END PGP PRIVATE KEY BLOCK-----\n
+gt gpg-key view 1
+gt gpg-key view 9
+gt gpg-key list
+$ mkdir -m 700 gpg; gpg --homedir gpg --batch --quiet --passphrase '' --quick-gen-key 'other <other@example.com>' ed25519 default never 2>/dev/null; gpg --homedir gpg --armor --export > o.asc; echo x | gpg --homedir gpg --batch --quiet --armor --detach-sign > bad.sig; t=$(sed 's|http://alice:||;s|@.*||' home/.git-credentials); curl -s -H "Authorization: token $t" $SERVER/api/v1/user/gpg_key_token | gpg --homedir gpg --batch --quiet --armor --detach-sign -u other > good.sig; gpgconf --homedir gpg --kill all
+gt gpg-key create o.asc
+gt gpg-key create o.asc --signature-file o.asc
+gt gpg-key create o.asc --signature-file bad.sig
+~gt gpg-key create o.asc --signature-file good.sig
+~gt gpg-key create o.asc --signature-file good.sig --dry-run --json id
+gt gpg-key view 3 --json can_certify,can_encrypt_comms,can_encrypt_storage,can_sign,emails,expires_at,id,verified
+~gt gpg-key token
+~gt gpg-key token --json token
+gt gpg-key verify 1 o.asc
+gt gpg-key verify 9 good.sig
+gt gpg-key verify 1 good.sig
+~gt gpg-key verify 3 good.sig --json verified
+gt gpg-key delete 1
+gt gpg-key delete 1 --yes
+gt gpg-key delete 1 --yes
+gt gpg-key list --json id,verified
+# The seed's events fall in one second, in no fixed order.
+gt activity --limit 100 --jq 'map(del(.id, .comment_id, .content)) | sort_by(.type, .actor, .ref)'
+gt activity --limit 3 --page 2 --json repository,private
+gt activity bob --json actor,type,repository,ref,content,created_at
+gt activity bob --only-performed-by --json actor,type,repository,ref,content,created_at
+gt activity acme
+gt activity acme --only-performed-by
+gt activity nobody
+gt activity --date 2020-01-01
+gt activity --date yesterday
+gt activity ' '

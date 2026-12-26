@@ -1,0 +1,32 @@
+# fj's milestones, and which one a title finds.
+fj milestone search -r alice/proj
+fj milestone search -r alice/proj --state all
+fj milestone search -r alice/proj --title 2
+fj milestone search -r alice/proj --state x
+fj milestone view -r alice/proj v2
+fj milestone view -r alice/proj V1
+fj milestone view -r alice/proj 1
+fj milestone view -r alice/proj nope
+fj milestone create -r alice/proj v3
+fj milestone create -r alice/proj v3 --state open --description 'hey\nyou\n'
+fj milestone create -r alice/proj v4 --state closed
+fj milestone create -r alice/proj v5 --state all
+fj milestone create -r alice/proj v3 --state open --description
+fj milestone view -r alice/proj v4
+fj milestone view -r alice/proj 4
+fj milestone search -r alice/proj --state closed
+fj milestone edit -r alice/proj v3 --new-title 'v3 final' --description other
+fj milestone edit -r alice/proj 'v3 final' --state closed
+fj milestone edit -r alice/proj 3 --state open
+fj milestone edit -r alice/proj nope --state open
+fj milestone edit -r alice/proj v1 --state x
+fj milestone create -r alice/proj v1.1 --state open
+fj milestone view -r alice/proj v1
+fj milestone delete -r alice/proj v1.1
+fj milestone delete -r alice/proj nope
+fj milestone delete -r alice/proj 2
+GET /repos/alice/proj/milestones?state=all
+fj milestone view v1
+$ git clone -q $SERVER/alice/proj clone
+cd clone
+fj milestone view v1

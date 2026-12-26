@@ -1,0 +1,58 @@
+# Server administration: users, their keys, organizations, tasks and emails.
+gt admin user list
+gt admin user list --limit 1
+gt admin user view BOB
+gt admin user view nobody
+gt admin user view a/b
+gt admin user create carol --email carol@example.com --password-file - << s3cretpass\n
+gt admin user create --username dave --email dave@example.com --password passw0rd1 --full-name 'Dave D' --must-change-password=false --admin --visibility private
+gt admin user create eve --email eve@example.com --password passw0rd1 --dry-run --json id
+~gt admin user create frank --email frank@example.com --password passw0rd1
+gt admin user create carol --email other@example.com --password passw0rd1
+gt admin user create grace --email grace@example.com
+gt admin user create grace --password passw0rd1
+gt admin user create grace --email nope --password passw0rd1
+gt admin user create grace --email grace@example.com --password x
+gt admin user create grace --username grace --email grace@example.com --password passw0rd1
+gt admin user create 'a b' --email grace@example.com --password passw0rd1
+gt admin user edit carol --full-name 'Carol C' --location here --website https://example.com --description hey --max-repo-creation 3
+gt admin user edit carol --restricted --active=false --visibility limited
+gt admin user edit carol --allow-git-hook --allow-import-local --allow-create-organization=false --prohibit-login=false
+gt admin user edit carol --password-file - --email new@example.com << other-pass\n
+gt admin user edit carol --full-name '' --dry-run --json id
+gt admin user edit carol
+gt admin user edit carol --max-repo-creation -2
+gt admin user edit nobody --admin
+GET /users/carol
+gt admin user rename carol caroline
+gt admin user rename nobody other
+gt admin user rename caroline carol --dry-run --json id
+gt admin user key create bob --title t << ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f bob@box\n
+gt admin user key create bob << ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f\n
+gt admin user key create bob --title t << nonsense\n
+gt admin user key delete bob 1
+gt admin user key delete bob 1 --yes
+gt admin user key delete bob 1 --yes
+gt admin user key delete bob x --yes
+gt admin user delete dave
+gt admin user delete dave --yes
+gt admin user delete dave --yes
+gt admin user delete bob --yes
+gt admin org list
+gt admin org list --limit 1
+gt admin org create guild --owner bob --repo-admins-can-change-team-access -d d
+gt admin org create guild2 --owner bob --repo-admins-can-change-team-access --dry-run --json name
+gt admin org create guild
+gt admin org create guild --owner bob
+gt admin org create guild3 --owner nobody
+~gt admin org create guild4 --owner caroline
+gt admin user delete bob --yes --purge --dry-run
+gt admin user delete bob --yes --purge
+GET /orgs/guild
+gt admin user list --json username
+gt admin cron list --json name,schedule
+gt admin cron run update_checker
+gt admin cron run nope
+gt admin email list
+gt admin email list --query alice
+gt admin email list --query none

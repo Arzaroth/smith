@@ -1,0 +1,41 @@
+# Organizations: made, changed, their members, and deleted.
+gt org view acme
+gt org view nope
+gt org view ' '
+gt org create new --full-name 'New Org' -d about --website https://example.com --location here --visibility limited --repo-admins-can-change-team-access
+~gt org create newer
+gt org create new
+gt org create newest --dry-run --json name
+gt org create bad --visibility secret
+gt org edit new
+gt org edit new --full-name '' --repo-admins-can-change-team-access=false --visibility private
+gt org edit new -d other --dry-run --json name
+gt org edit nope -d other
+gt org edit new --full-name '' --dry-run --json name
+GET /orgs/new
+gt org member list acme
+gt org member list acme --json username
+gt org member list acme --public
+gt org member list acme --limit 1
+gt org member list acme --limit 1 --page 2 --csv username,visibility
+gt org member list nope
+gt org member publicize acme bob
+gt org member publicize acme bob
+gt org member list acme --public
+@bob gt org member list acme
+@bob gt org member conceal acme bob
+@bob gt org member conceal acme alice
+gt org member publicize acme nobody
+gt org member conceal nope bob
+gt org member remove acme bob
+gt org member remove acme bob --dry-run
+gt org member remove acme bob --yes
+gt org member remove acme bob --yes
+gt org member publicize acme bob
+@bob gt org member remove acme alice --yes
+GET /orgs/acme/members
+gt org delete acme --yes
+gt org delete new
+gt org delete new --yes
+gt org delete new --yes
+GET /orgs/new

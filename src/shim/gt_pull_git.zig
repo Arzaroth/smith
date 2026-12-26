@@ -189,12 +189,28 @@ pub fn remoteRepository(c: *const Clone, name: []const u8) !?[]const u8 {
 /// The repository of this server that a remote pushes to; null when it has
 /// several that differ.
 pub fn pushRepository(c: *const Clone, name: []const u8) !?[]const u8 {
+    return c.pushTargetRepository(name, false);
+}
+
+fn pushTargetRepository(c: *const Clone, name: []const u8, verify_ssh: bool) !?[]const u8 {
     if (name.len == 0) return null;
     const urls = try c.read(&.{ "remote", "get-url", "--push", "--all", "--", name }) orelse return null;
     var found: ?[]const u8 = null;
     var lines = std.mem.tokenizeScalar(u8, urls, '\n');
     while (lines.next()) |url| {
         const this = try c.located(url) orelse return null;
+        if (verify_ssh) {
+            const parsed = git.parseRemoteUrl(url) orelse return null;
+            if (parsed.ssh) {
+                const path = try std.fmt.allocPrint(c.ctx.alloc, "/repos/{s}", .{this});
+                const repo = try c.place.client.getValue(path);
+                const ssh = @import("shape.zig").text(repo, "ssh_url");
+                const trusted = git.parseRemoteUrl(ssh) orelse return null;
+                if (!trusted.ssh or !git.rootRemote(ssh) or trusted.ssh_port != parsed.ssh_port or
+                    !eqlIgnoreCase(trusted.host, parsed.host) or !eqlIgnoreCase(trusted.owner, parsed.owner) or
+                    !eqlIgnoreCase(trusted.repo, parsed.repo)) return null;
+            }
+        }
         if (found) |f| if (!eqlIgnoreCase(f, this)) return null;
         found = this;
     }
@@ -202,7 +218,7 @@ pub fn pushRepository(c: *const Clone, name: []const u8) !?[]const u8 {
 }
 
 pub fn checkPush(c: *const Clone, remote: []const u8, expected: []const u8) !void {
-    const destination = try c.pushRepository(remote) orelse "";
+    const destination = try c.pushTargetRepository(remote, true) orelse "";
     if (!eqlIgnoreCase(destination, expected)) return c.ctx.fail("Git remote \"{s}\" does not push exclusively to {s}", .{ remote, expected });
 }
 

@@ -1,0 +1,71 @@
+# fj's pull requests made, found and checked out from a clone.
+$ git clone -q $SERVER/alice/proj clone
+cd clone
+fj pr view
+$ git checkout -q feat
+fj pr view
+fj pr view labels
+fj pr view :body
+fj pr checkout 5 --ssh=false
+$ git status -sb | head -1; git log -1 --format=%s; git branch --show-current
+fj pr view
+fj pr checkout 2 -S false --branch-name mine
+$ git branch --show-current; git config --get-regexp '^branch.mine' | sort
+$ echo new > untracked.txt
+fj pr checkout 5 --ssh=false
+$ rm -f untracked.txt; echo x >> README.md
+fj pr checkout 5 --ssh=false
+$ git checkout -q -- README.md
+fj pr checkout 5 --ssh=false
+$ git branch --show-current
+fj pr checkout 99 --ssh=false
+fj pr checkout ^2 --ssh=false
+fj pr checkout nope
+$ git checkout -q main; git checkout -q -b topic; echo t > t.txt; git add t.txt; git -c user.name=a -c user.email=a@example.com commit -qm 'Topic subject' -m 'Topic body'
+fj pr create --autofill --base main
+fj pr create topic
+$ git push -q origin topic 2>/dev/null; git branch -q --set-upstream-to origin/topic
+fj pr create --base main --autofill
+GET /repos/alice/proj/pulls/7
+fj pr create again --body b --base main
+fj pr view
+fj pr view body
+$ git checkout -q -b two/parts; echo u > u.txt; git add u.txt; git -c user.name=a -c user.email=a@example.com commit -qm 'Second subject'; git push -q origin two/parts 2>/dev/null
+fj pr create -r alice/proj --base main --head two/parts 'By flags' --body-file - << from stdin\n
+GET /repos/alice/proj/pulls/8
+fj pr create --base main --head two/parts 'By flags' --body x
+fj pr create --base nope --head two/parts t --body x
+fj pr create --base main --head nope t --body x
+fj pr create --base main --head two/parts
+fj pr create --base main --head two/parts t --web
+fj pr create --base main --head two/parts t --autofill
+fj pr create --base main --head two/parts t --body x --body-file y
+fj pr create --web --base main --head two/parts
+$ git branch -q --set-upstream-to origin/two/parts
+fj pr view
+$ curl -s -o /dev/null -w '%{http_code}' -u alice:oracle-Pass1 -H 'content-type: application/json' -d '{"state":"pending","context":"ci/x"}' $SERVER/api/v1/repos/alice/proj/statuses/$(git rev-parse HEAD)
+fj pr status
+fj pr close -w
+fj pr comment 8 'hi there'
+fj pr edit 8 title 'WIP: by number'
+fj pr view 8
+$ git checkout -q -b filled; echo v > v.txt; git add v.txt; git -c user.name=a -c user.email=a@example.com commit -qm 'Fill one'; echo w > w.txt; git add w.txt; git -c user.name=a -c user.email=a@example.com commit -qm 'Fill two' -m 'with body'; git push -q -u origin filled 2>/dev/null
+fj pr create -A --base main
+GET /repos/alice/proj/pulls/9
+$ curl -s -o /dev/null -w '%{http_code}' -u bob:oracle-Pass1 -X POST -H 'content-type: application/json' -d '{}' $SERVER/api/v1/repos/alice/proj/forks
+fj pr create -r alice/proj --base main --head bob:main 'from fork' --body x
+GET /repos/alice/proj/pulls/10
+$ curl -s -o /dev/null -w '%{http_code}' -u bob:oracle-Pass1 -H 'content-type: application/json' -d '{"event":"APPROVED","body":"ok"}' $SERVER/api/v1/repos/alice/proj/pulls/9/reviews
+fj pr merge 9 -M rebase --delete
+GET /repos/alice/proj/branches/filled
+$ git checkout -q main; git checkout -q -b agit; echo z > z.txt; git add z.txt; git -c user.name=a -c user.email=a@example.com commit -qm 'Agit subject'
+fj pr create --agit --base main 'Agit title' --body 'one line'
+GET /repos/alice/proj/pulls/11
+fj pr create --agit help
+fj pr view 11
+$ git checkout -q -b second main; echo y > y.txt; git add y.txt; git -c user.name=a -c user.email=a@example.com commit -qm 'Second agit' -m 'its body'
+fj pr create --agit --base main 'Two lines' --body-file - << one\n\ntwo\n
+GET /repos/alice/proj/pulls/12
+$ git checkout -q -b third main; echo q > q.txt; git add q.txt; git -c user.name=a -c user.email=a@example.com commit -qm 'Third agit' -m 'its body'
+fj pr create --agit --base main --autofill
+GET /repos/alice/proj/pulls/13

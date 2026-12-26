@@ -1,0 +1,56 @@
+# Repository views, stars and watches, and clones over HTTPS, fj's default.
+$ sed -i 's/.scheme = "http"/&, .git_protocol = .https/' home/.config/smith/hosts.zon
+fj repo view alice/proj
+@bob fj repo view bob/proj
+@bob fj repo view bob/proj2
+fj repo view acme/tools
+fj repo view
+fj repo view alice/none
+fj repo view nonsense
+fj repo view $SERVER/alice/proj
+fj repo readme alice/proj
+fj repo readme alice/none
+fj repo star-status alice/proj
+fj repo star alice/proj
+fj repo star-status alice/proj
+fj repo star-status --list
+fj repo star-status -l
+fj repo star acme/tools
+fj repo star-status --list
+fj repo unstar alice/proj
+fj repo unstar alice/proj
+fj repo star-status alice/proj
+fj repo star-status
+fj repo watch-status alice/proj
+fj repo watch-status --list
+fj repo unwatch alice/proj
+fj repo watch-status alice/proj
+fj repo watch alice/proj
+fj repo watch-status alice/proj
+fj repo star alice/none
+fj repo watch alice/none
+fj repo clone alice/proj
+$ git -C proj log --oneline | wc -l; git -C proj remote -v; git -C proj branch -a; git -C proj config --local --list | sort
+fj repo clone alice/proj
+fj repo clone alice/proj other/dir
+$ ls other/dir
+fj repo clone alice/none
+fj repo clone $SERVER/alice/proj three
+$ git -C three remote -v
+@bob fj repo clone bob/proj four
+$ git -C four remote -v; git -C four branch -a; git -C four config --get-regexp '^branch'
+fj repo clone --ssh true alice/none five
+$ ls -d five
+cd proj
+fj repo view
+fj repo readme
+fj repo star
+fj repo star-status
+fj repo unstar
+fj repo watch
+fj repo unwatch
+fj repo view -R origin
+fj repo view -R nowhere
+fj repo create plain -r plain
+$ git rm -q README.md && printf 'one line that goes on well past the seventy-eighth column, so that it has to be broken somewhere\n\n  short\n%0100d\n' 5 > README && git add -A && git -c user.name=a -c user.email=a@b commit -qm x && git push -q plain HEAD:main && ls
+fj repo readme alice/plain

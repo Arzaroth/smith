@@ -19,6 +19,17 @@ pub const in_repo = page_flags ++ repo_flags;
 pub const write_flags = output.flags ++ repo_flags ++ [_][]const u8{ "host", "user" };
 pub const view_flags = output.flags ++ repo_flags ++ [_][]const u8{ "host", "user", "web" };
 
+pub fn waitForPoll(io: std.Io, start: std.Io.Timestamp, interval_ns: i96, timeout_ns: i96) std.Io.Cancelable!bool {
+    if (timeout_ns == 0) {
+        try io.sleep(.fromNanoseconds(interval_ns), .awake);
+        return true;
+    }
+    const remaining = timeout_ns - start.durationTo(std.Io.Clock.awake.now(io)).nanoseconds;
+    if (remaining <= 0) return false;
+    try io.sleep(.fromNanoseconds(@min(remaining, interval_ns)), .awake);
+    return remaining > interval_ns and start.durationTo(std.Io.Clock.awake.now(io)).nanoseconds < timeout_ns;
+}
+
 pub fn usage(ctx: *Ctx, comptime fmt: []const u8, args: anytype) error{Usage} {
     ctx.err.print(fmt ++ "\n", args) catch {};
     return error.Usage;
@@ -216,9 +227,10 @@ pub fn warn(ctx: *Ctx, comptime fmt: []const u8, args: anytype) !void {
 }
 
 /// Asks before something is lost. `question` ends in a question mark. A no
-/// is exit code 3, and no terminal to ask on is a usage error.
+/// is exit code 3, and no terminal to ask on is a usage error. A rehearsal
+/// loses nothing.
 pub fn confirm(ctx: *Ctx, inv: *const Invocation, comptime fmt: []const u8, args: anytype) !void {
-    if (inv.on("yes")) return;
+    if (inv.on("yes") or ctx.dry_run != null) return;
     const question = try std.fmt.allocPrint(ctx.alloc, fmt, args);
     if (!ctx.interactive()) return usage(ctx, "confirmation required to {c}{s}; rerun with --yes", .{ std.ascii.toLower(question[0]), std.mem.trimEnd(u8, question[1..], "?") });
     if (!try ctx.confirm(question, false)) return error.Canceled;
@@ -239,9 +251,9 @@ pub fn readInput(ctx: *Ctx, path: []const u8) ![]const u8 {
     return std.Io.Dir.cwd().readFileAlloc(ctx.io, try inCwd(ctx, path), ctx.alloc, .limited(64 << 20)) catch |e| ctx.fail("cannot read {s}: {t}", .{ path, e });
 }
 
-/// Paths in arguments are relative to `--cwd`, like the clone.
+/// A path in an argument; `--cwd` picks the clone, not where paths start.
 pub fn inCwd(ctx: *Ctx, path: []const u8) ![]const u8 {
-    const dir = ctx.cwd orelse return path;
+    const dir = ctx.started_in orelse ctx.cwd orelse return path;
     return if (std.fs.path.isAbsolute(path)) path else std.fs.path.join(ctx.alloc, &.{ dir, path });
 }
 

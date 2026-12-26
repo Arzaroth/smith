@@ -119,7 +119,13 @@ fn execute(tool: *const Tool, ctx: *Ctx, given: []const []const u8) !u8 {
         return error.Usage;
     };
     if (inv.get("style")) |style| ctx.color = std.mem.eql(u8, style, "fancy");
-    if (inv.get("cwd")) |dir| ctx.cwd = dir;
+    if (inv.get("cwd")) |dir| {
+        const path_name = if (ctx.cwd != null and !std.fs.path.isAbsolute(dir)) try std.fs.path.join(ctx.alloc, &.{ ctx.cwd.?, dir }) else dir;
+        var opened = std.Io.Dir.cwd().openDir(ctx.io, path_name, .{}) catch |e| return ctx.fail("cannot enter {s}: {t}", .{ dir, e });
+        opened.close(ctx.io);
+        ctx.started_in = ctx.cwd orelse ".";
+        ctx.cwd = path_name;
+    }
     if (inv.on("no-input")) ctx.prompts = false;
     if (inv.on("interactive") and !ctx.interactive()) {
         try ctx.err.writeAll("--interactive needs a terminal\n");
@@ -231,8 +237,12 @@ pub fn validate(comptime tool: Tool) Tool {
         if (!c.runs) @compileError(tool.name ++ " " ++ a.path ++ " only groups commands");
         for (tool.answers[0..i]) |b| if (std.mem.eql(u8, a.path, b.path)) @compileError(a.path ++ " is answered twice");
         flags: for (a.takes) |name| {
-            for (c.flags) |f| if (std.mem.eql(u8, f.long, name)) continue :flags;
             if (surface.contains(c.inherits, name) or surface.contains(g.everywhere, name)) continue;
+            for (c.flags) |f| if (std.mem.eql(u8, f.long, name)) continue :flags;
+            // A group's own flags (`fj org --remote`) reach the commands below it.
+            for (g.surface.commands) |group| if (covers(group.path, a.path)) {
+                for (group.flags) |f| if (std.mem.eql(u8, f.long, name)) continue :flags;
+            };
             @compileError(tool.name ++ " " ++ a.path ++ " has no flag --" ++ name);
         }
     }

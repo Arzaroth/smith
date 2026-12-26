@@ -1,0 +1,18 @@
+$ sed -i 's/.scheme = "http"/&, .git_protocol = .https/' home/.config/smith/hosts.zon
+fj wiki contents -r alice/proj
+fj wiki view Home -r alice/proj
+fj wiki view Nope -r alice/proj
+fj wiki contents -r acme/tools
+fj wiki view Home -r acme/tools
+fj wiki clone -r alice/proj
+$ git -C proj-wiki remote -v; ls proj-wiki; ls
+fj wiki clone -r alice/proj -p some/where
+$ git -C some/where log --oneline | wc -l
+fj wiki clone -r alice/proj -p some/where
+fj wiki clone -r acme/tools -p none
+$ cd some/where && printf 'spaced\n\nlast\n\n\n' > 'A-Page.md' && printf '' > Empty.md && git add -A && git -c user.name=a -c user.email=a@b commit -qm x && git push -q 2>&1 | tail -1
+fj wiki contents -r alice/proj
+fj wiki view 'A Page' -r alice/proj
+fj wiki view A-Page -r alice/proj
+fj wiki view Empty -r alice/proj
+fj wiki contents

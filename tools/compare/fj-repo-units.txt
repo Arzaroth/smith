@@ -1,0 +1,28 @@
+# Every unit of a repository, and what is left of its settings.
+fj repo units alice/proj
+fj repo units alice/proj issues
+fj repo units alice/proj issues -e false
+fj repo units alice/proj issue -e true
+fj repo units alice/proj packages -e false
+fj repo units alice/proj projects -e false
+fj repo units alice/proj releases -e false
+fj repo units alice/proj actions -e false
+fj repo units alice/proj wiki -e false
+GET /repos/alice/proj
+fj repo units alice/proj wiki -e true --globally-editable true --branch pages
+fj repo units alice/proj actions -e true
+fj repo units alice/proj prs --allow-fast-forward-only-merge true --allow-manual-merge true --allow-merge-commits false --allow-rebase false --allow-rebase-explicit false --allow-rebase-update false --allow-squash-merge true --autodetect-manual-merge true --default-allow-maintainer-edit true --default-delete-branch-after-merge true --default-merge-style squash --ignore-whitespace-conflicts true
+GET /repos/alice/proj
+fj repo units alice/proj prs --default-update-style rebase
+fj repo units alice/proj pr --default-merge-style nonsense
+fj repo units alice/proj prs -e false
+fj repo units alice/proj wiki --external-url https://example.com/wiki
+fj repo units alice/none issues -e true
+fj repo units issues -e true
+@bob fj repo units alice/proj issues -e false
+GET /repos/alice/proj
+$ git clone -q $SERVER/alice/proj clone
+cd clone
+fj repo units packages -e true
+fj repo units alice/proj releases -e true
+GET /repos/alice/proj

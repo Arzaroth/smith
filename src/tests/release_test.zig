@@ -227,3 +227,17 @@ test "delete-asset removes the named asset, asking first" {
     try h.expectErr("Deleted SHA256SUMS from v1.0.0");
     try std.testing.expectEqual(@as(usize, 1), h.mock.count(.DELETE, releases ++ "/9/assets/2"));
 }
+
+test "rename-asset renames one asset, unless the name is taken" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try setRoutes(&h, &.{
+        .{ .path = releases ++ "/tags/v1.0.0", .body = try releaseJson(&h) },
+        .{ .method = .PATCH, .path = releases ++ "/9/assets/2", .body = "{}" },
+    });
+    try h.expectRun(1, &.{ "release", "rename-asset", "v1.0.0", "SHA256SUMS", "SHA256SUMS", "-R", "owner/repo" });
+    try h.expectErr("already has an asset");
+    try h.expectRun(0, &.{ "release", "rename-asset", "v1.0.0", "SHA256SUMS", "sums.txt", "-R", "owner/repo" });
+    try std.testing.expectEqualStrings("{\"name\":\"sums.txt\"}", h.mock.lastBody(.PATCH, releases ++ "/9/assets/2").?);
+}

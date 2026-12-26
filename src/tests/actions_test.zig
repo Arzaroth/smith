@@ -5,7 +5,7 @@ const fx = @import("fixtures.zig");
 const actions = "/api/v1/repos/owner/repo/actions";
 
 /// A zip archive holding one stored (uncompressed) file.
-fn zip(alloc: std.mem.Allocator, name: []const u8, data: []const u8) ![]const u8 {
+pub fn zip(alloc: std.mem.Allocator, name: []const u8, data: []const u8) ![]const u8 {
     var out: std.Io.Writer.Allocating = .init(alloc);
     const w = &out.writer;
     const crc = std.hash.Crc32.hash(data);
@@ -40,7 +40,7 @@ fn zip(alloc: std.mem.Allocator, name: []const u8, data: []const u8) ![]const u8
     return out.written();
 }
 
-fn setRoutes(h: *Harness, routes: []const Harness.Mock.Route) !void {
+pub fn setRoutes(h: *Harness, routes: []const Harness.Mock.Route) !void {
     h.mock.routes = try h.arena.allocator().dupe(Harness.Mock.Route, routes);
     h.mock.used = try h.arena.allocator().alloc(u32, routes.len);
     @memset(h.mock.used, 0);
@@ -182,4 +182,54 @@ test "secret set prompts on a terminal; secret and variable lists, as JSON or em
     try h.expectRun(0, &.{ "secret", "set", "TOKEN", "-R", "owner/repo" });
     try h.expectErr("Value for TOKEN:");
     try std.testing.expectEqualStrings("{\"data\":\"typed\"}", h.mock.lastBody(.PUT, actions ++ "/secrets/TOKEN").?);
+}
+
+test "secret and variable set take every line of a dotenv file" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .method = .PUT, .path = actions ++ "/secrets/A", .status = 201 },
+        .{ .method = .PUT, .path = actions ++ "/secrets/B", .status = 201 },
+        .{ .method = .PUT, .path = actions ++ "/variables/A", .status = 204 },
+        .{ .path = actions ++ "/variables/A", .body = "{\"name\":\"A\",\"data\":\"1\"}" },
+    }, .{});
+    defer h.deinit();
+    try h.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "env", .data = "A=1\nexport B='two words'\n" });
+    try h.expectRun(0, &.{ "secret", "set", "--env-file", try h.path("env"), "-R", "owner/repo" });
+    try std.testing.expectEqualStrings("{\"data\":\"two words\"}", h.mock.lastBody(.PUT, actions ++ "/secrets/B").?);
+    h.ctx.stdin_data = "A=1\n";
+    try h.expectRun(0, &.{ "variable", "set", "-f", "-", "-R", "owner/repo" });
+    try h.expectRun(0, &.{ "variable", "get", "A", "--json", "-R", "owner/repo" });
+    try h.expectOut("\"data\": \"1\"");
+    h.ctx.stdin_data = "nonsense\n";
+    try h.expectRun(1, &.{ "variable", "set", "-f", "-", "-R", "owner/repo" });
+    try h.expectErr("line 1: use NAME=value");
+    try h.expectRun(1, &.{ "variable", "set", "A", "-f", "-" });
+    try h.expectRun(1, &.{ "variable", "set" });
+}
+
+test "artifact clobber preserves the original after a corrupt ZIP fails to decode" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    const data = try h.ctx.alloc.dupe(u8, try zip(h.ctx.alloc, "existing.txt", "incoming"));
+    data[14] ^= 1;
+    try h.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "existing.txt", .data = "original" });
+    try h.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "bad.zip", .data = data });
+    try std.testing.expectError(error.Reported, @import("../unpack.zig").unpack(&h.ctx, try h.path("bad.zip"), h.root, .replace));
+    try std.testing.expectEqualStrings("original", try h.tmp.dir.readFileAlloc(std.testing.io, "existing.txt", h.ctx.alloc, .limited(16)));
+}
+
+test "artifact preflight keeps deeply nested path storage within a small allocation budget" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    const name = fx.repeat("./", 256) ++ "existing.txt";
+    const archive = try h.path("nested.zip");
+    try h.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "existing.txt", .data = "old" });
+    try h.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "nested.zip", .data = try zip(h.ctx.alloc, name, "new") });
+    var buf: [64 * 1024]u8 = undefined;
+    var budget = std.heap.FixedBufferAllocator.init(&buf);
+    h.ctx.alloc = budget.allocator();
+    try std.testing.expectError(error.Usage, @import("../unpack.zig").unpack(&h.ctx, archive, h.root, .refuse));
+    try h.expectErr("already exists");
 }

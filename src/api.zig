@@ -216,7 +216,7 @@ pub const Client = struct {
         return base.resolveInPlace(location.len, &aux) catch base;
     }
 
-    fn sameHost(a: std.Uri, b: std.Uri) bool {
+    pub fn sameHost(a: std.Uri, b: std.Uri) bool {
         var ab: [std.Io.net.HostName.max_len]u8 = undefined;
         var bb: [std.Io.net.HostName.max_len]u8 = undefined;
         const ha = Io.net.HostName.fromUri(a, &ab) catch return false;
@@ -431,7 +431,7 @@ pub const Client = struct {
     }
 
     /// The server's `max_response_items`, when it says.
-    fn maxPageSize(c: *Client) !?u32 {
+    pub fn maxPageSize(c: *Client) !?u32 {
         const r = try c.raw(.GET, "/settings/api", .{});
         if (!r.ok()) return null;
         const Settings = struct { max_response_items: ?u32 = null };
@@ -508,9 +508,10 @@ const Head = struct {
 };
 
 fn jqFilter(ctx: *Ctx, text: []const u8, expr: []const u8) !void {
+    const raw = if (@import("builtin").os.tag == .windows) "-br" else "-r";
     try ctx.out.flush();
     var child = ctx.spawn(.{
-        .argv = &.{ ctx.getenv("SMITH_JQ") orelse "jq", if (@import("builtin").os.tag == .windows) "-br" else "-r", expr },
+        .argv = &.{ ctx.getenv("SMITH_JQ") orelse "jq", if (ctx.stdout_tty) raw else raw ++ "c", expr },
         .stdin = .pipe,
         .stdout = .pipe,
         .stderr = .pipe,
@@ -544,6 +545,17 @@ fn jqFilter(ctx: *Ctx, text: []const u8, expr: []const u8) !void {
         return ctx.fail("jq rejected the expression: {s}", .{expr});
     }
     try ctx.err.writeAll(complaint);
+}
+
+pub fn refPath(ctx: *Ctx, name: []const u8) ![]const u8 {
+    var parts = std.mem.splitScalar(u8, name, '/');
+    while (parts.next()) |part| {
+        if (part.len == 0 or std.mem.eql(u8, part, ".") or std.mem.eql(u8, part, "..")) {
+            try ctx.err.writeAll("invalid reference path component\n");
+            return error.Usage;
+        }
+    }
+    return escape(ctx.alloc, name);
 }
 
 /// Percent-encodes a query or path component.

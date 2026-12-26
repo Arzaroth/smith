@@ -1,0 +1,89 @@
+# `fj org visibility --set public` is left out: fj 0.7.0 hides the membership there too.
+fj org list
+fj org list --page 2
+fj org list -o
+fj org list -o -p 1
+fj org view acme
+fj org view nope
+fj org create new-org -f "New Org" -d "line one" -e n@example.com -l Paris -w https://x.example -v limited -a true
+fj org create plain
+fj org create -v private hidden
+fj org create -- -bad
+fj org create bad-
+fj org create "b--d"
+fj org create "b d"
+fj org create acme
+fj org create x -v nope
+fj org create x -a maybe
+fj org view new-org
+fj org view plain
+GET /orgs/new-org
+fj org edit new-org -f Newer -v public -a false
+fj org edit plain -d "two\nlines"
+fj org edit nope
+fj org edit plain
+GET /orgs/new-org
+fj org view plain
+fj org list
+fj org activity acme
+fj org activity nope
+fj org members acme
+fj org members acme -p 2
+fj org members nope
+@bob fj org members acme
+fj org visibility acme
+fj org visibility acme
+GET /orgs/acme/public_members
+fj org visibility acme -s private
+fj org visibility nope
+fj org label list acme
+fj org label list plain
+fj org label add acme bug "#ff0000" -d "a bug"
+fj org label add acme kind/ui 00ff00 -e
+fj org label add acme bad zzz
+fj org label edit acme bug -n bugs -c "#0000ff" -d new -a true
+fj org label edit acme nope -n x
+fj org label edit acme kind/ui -e
+fj org label list acme
+GET /orgs/acme/labels
+fj org label rm acme bugs
+fj org label rm acme nope
+GET /orgs/acme/labels
+fj org repo list acme
+fj org repo list acme -p 2
+fj org repo list plain
+fj org repo list nope
+fj org repo create acme fresh -d desc -P
+fj org repo create acme fresh
+fj org repo create nope fresh
+GET /repos/acme/fresh
+fj -R nope org list
+fj org -R nope list
+fj org
+fj org list -p 0
+fj org list -p x
+fj org list -p -1
+fj org list -p 1.5
+@bob fj org view plain
+@bob fj org members plain
+@bob fj org visibility acme
+@bob fj org create bobs
+@bob fj org edit acme -d x
+fj org label edit acme kind/ui -c 202020
+fj org label add acme a/b/c 446688 -e
+fj org label add acme plain 7f7f7f
+fj org label add acme x/ 7f7f7f -e
+fj org label edit acme x/ -a nope
+$ printf '%s\n' 'case $SERVER in *[02468]) set -- /opt/fj "$@";; *) set -- /opt/smith shim run fj -- "$@";; esac' 'FJ_FALLBACK_HOST=$SERVER "$@"' > t; mkdir work
+$ sh t org create nl -d "$(printf 'one\ntwo\n\nthree ')"; sh t org view nl; sh t org view hidden
+fj org repo create acme none -p
+fj org repo create acme none -r up
+$ cd work; git init -q; git commit -q --allow-empty -m first; sh ../t org repo create acme pushed --push -S false; echo $?; git remote -v; git status -sb
+GET /repos/acme/pushed/branches
+$ cd work; sh ../t org repo create acme other -r up -S; echo $?; git remote -v | sed "s/[0-9]*$//"; sh ../t org repo create acme other2 --push; echo $?; sh ../t org repo create acme other2 -r up; echo $?
+$ cd work; git checkout -q --detach; sh ../t org repo create acme third -r det -p -S false; echo $?; git remote
+GET /repos/acme/third
+GET /repos/acme/other2
+fj org repo create acme bad -S nope
+fj org repo list acme
+$ cd work; sh ../t org -R origin list 2>&1

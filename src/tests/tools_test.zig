@@ -93,7 +93,7 @@ test "--jq hands the JSON and the expression to jq and reports its complaints" {
     defer h.deinit();
     const fake =
         \\#!/bin/sh
-        \\[ "$1" = -r ] || exit 9
+        \\[ "$1" = -rc ] || exit 9
         \\case $2 in
         \\  bad) echo "jq: error: syntax error, unexpected INVALID_CHARACTER" >&2; exit 3 ;;
         \\  *) printf '%s:' "$2"; head -c 1; echo ;;

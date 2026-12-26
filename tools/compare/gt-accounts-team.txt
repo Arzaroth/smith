@@ -1,0 +1,70 @@
+# Teams: their units, members and repositories.
+gt team list acme
+gt team list acme --limit 1
+gt team list nope
+gt team view acme/devs
+gt team view acme/DEVS
+gt team view acme/2
+gt team view 2
+gt team view '#1'
+gt team view acme/nope
+gt team view 99
+gt team view devs
+gt team create acme readers
+gt team create acme/writers --permission write -d 'may write' --can-create-repo --all-repositories
+gt team create acme --name mixed --unit repo.code=write,repo.wiki=read --unit repo.ext_wiki=read
+gt team create acme admins --permission admin
+gt team create acme over --permission write --unit repo.wiki=none --dry-run --json name
+~gt team create acme plain
+gt team create acme plain
+gt team create acme/a b
+gt team create acme
+gt team create acme bad --unit repo.code
+gt team create acme bad --unit repo.nope=read
+gt team create acme bad --unit repo.ext_wiki=write
+gt team create acme bad --permission admin --unit repo.code=read
+gt team create acme bad --permission owner
+gt team create nope any
+gt team list acme
+gt team edit acme/readers -d changed --name lectors
+gt team edit acme/lectors --permission write
+gt team edit acme/mixed --unit repo.issues=read
+gt team edit acme/mixed --unit repo.issues=write --unit-replace
+gt team edit acme/mixed --all-repositories
+gt team edit acme/writers --all-repositories=false --can-create-repo=false
+gt team edit acme/mixed --permission admin
+gt team edit acme/admins --unit repo.code=read
+gt team edit acme/admins --permission read --unit repo.code=write
+gt team edit acme/writers --unit repo.code=read --dry-run --json name
+gt team edit acme/writers
+gt team edit acme/writers --unit-replace
+gt team edit acme/writers --name ''
+gt team edit acme/Owners --permission read
+gt team edit acme/Owners --name bosses
+gt team edit acme/Owners -d chiefs
+gt team edit acme/nope -d x
+gt team list acme
+gt team member list acme/devs
+gt team member add acme/writers bob alice
+gt team member add acme/writers nobody bob
+gt team member remove acme/writers bob
+gt team member remove acme/writers bob --yes
+gt team member remove acme/writers bob nobody --yes
+gt team member list acme/writers
+gt team repo add acme/devs tools
+gt team repo add acme/devs alice/proj
+gt team repo add acme/devs nope tools
+gt team repo list acme/devs
+gt team repo remove acme/devs acme/tools
+gt team repo remove acme/devs acme/tools --yes
+gt team repo remove acme/mixed tools --yes
+gt team repo remove acme/Owners tools --yes
+gt team repo list acme/devs
+gt team delete acme/devs
+gt team delete acme/devs --dry-run --yes
+gt team delete acme/devs --yes
+gt team delete acme/devs --yes
+gt team delete acme/Owners --yes
+gt team delete acme/Owners --yes --force
+@bob gt team view acme/writers
+gt team list acme

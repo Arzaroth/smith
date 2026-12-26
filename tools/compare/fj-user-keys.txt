@@ -1,0 +1,42 @@
+# fj 0.7.0 reports `gpg verify` as failed after it worked, so that one is left out.
+# Forgejo 17 takes no SSH key from a token, so `key upload` fails on both and curl adds one.
+fj user key list
+$ ssh-keygen -q -t ed25519 -N "" -C me@box -f k; ssh-keygen -q -t ed25519 -N "" -C other -f k2; ls
+fj user key upload k.pub -t mine
+fj user key upload k.pub -t again
+fj user key upload k -t priv
+fj user key upload k2.pub
+fj user key upload k2.pub << n\n
+fj user key upload k2.pub << y\n
+fj user key upload
+fj user key upload nope.pub -t x
+$ cp k.pub bad; mkdir -p home/.ssh
+fj user key upload bad -t x
+fj user key upload
+fj user key upload - -t x -r << ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHlWzjTuFKxEyO0tZ4k2bCwM4cYQ0v4sOa8p6sKc0d3Q z\n
+fj user key list
+fj user key list -v
+$ curl -s -o /dev/null -w '%{http_code}' -u alice:oracle-Pass1 -H 'content-type: application/json' -d '{"title":"box","key":"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHlWzjTuFKxEyO0tZ4k2bCwM4cYQ0v4sOa8p6sKc0d3Q z"}' $SERVER/api/v1/user/keys
+fj user key view 1
+fj user key list
+fj user key view 99
+fj user key delete 1
+fj user key delete 99
+fj user key delete x
+$ printf '%s\n' 'case $SERVER in *[02468]) set -- /opt/fj "$@";; *) set -- /opt/smith shim run fj -- "$@";; esac' 'FJ_FALLBACK_HOST=$SERVER "$@"; c=$?; gpgconf --kill all; exit $c' > t; mkdir -m 700 home/.gnupg; gpg --batch --passphrase '' --quick-gen-key 'Alice <alice@example.com>' ed25519 sign,cert never >/dev/null 2>&1; gpgconf --kill all
+$ sh t user gpg list >out 2>/dev/null; echo $?; sed -E 's/[0-9A-F]{16}/KEYID/; s/^( *)[A-Za-z0-9+\/]{40,}=*$/\1KEY/' out
+fj user gpg upload nope@x
+$ sh t user gpg upload alice@example.com -n >out 2>/dev/null; echo $?; sed -E 's/[0-9A-F]{16}/KEYID/; s/^( *)[A-Za-z0-9+\/]{40,}=*$/\1KEY/' out
+$ sh t user gpg list >out 2>/dev/null; echo $?; sed -E 's/[0-9A-F]{16}/KEYID/; s/^( *)[A-Za-z0-9+\/]{40,}=*$/\1KEY/' out
+$ sh t user gpg list -v >out 2>/dev/null; echo $?; sed -E 's/[0-9A-F]{16}/KEYID/; s/^( *)[A-Za-z0-9+\/]{40,}=*$/\1KEY/' out
+$ sh t user gpg view 1 >out 2>/dev/null; echo $?; sed -E 's/[0-9A-F]{16}/KEYID/; s/^( *)[A-Za-z0-9+\/]{40,}=*$/\1KEY/' out
+fj user gpg view 99
+fj user gpg verify 99
+$ sh t user gpg view 1 >out 2>/dev/null; echo $?; sed -E 's/[0-9A-F]{16}/KEYID/; s/^( *)[A-Za-z0-9+\/]{40,}=*$/\1KEY/' out
+fj user gpg delete 1
+fj user gpg delete 1 << n\n
+fj user gpg delete 1 -f
+$ sh t user gpg upload alice@example.com >out 2>/dev/null; echo $?; sed -E 's/[0-9A-F]{16}/KEYID/; s/^( *)[A-Za-z0-9+\/]{40,}=*$/\1KEY/' out
+fj user gpg delete 2 << y\n
+fj user gpg delete 99 -f
+fj user

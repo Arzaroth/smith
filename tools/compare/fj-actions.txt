@@ -1,0 +1,28 @@
+fj actions tasks -r alice/proj
+fj actions tasks -r alice/proj -p 0
+fj actions tasks -r alice/proj -p 2
+fj actions tasks -r alice/none
+fj actions variables list -r alice/proj
+fj actions variables list -r alice/proj -v
+fj actions variables create level2 5 -r alice/proj
+fj actions variables create level2 5 -r alice/proj
+fj actions variables create bad-name 5 -r alice/proj
+fj actions variables list -r alice/proj -v
+fj actions variables delete level2 -r alice/proj
+fj actions variables delete level2 -r alice/proj
+fj actions variables list -r alice/proj
+GET /repos/alice/proj/actions/variables
+~fj actions secrets list -r alice/proj
+fj actions secrets create SEC value -r alice/proj
+fj actions secrets create bad-name value -r alice/proj
+~fj actions secrets list -r alice/proj
+fj actions secrets delete SEC -r alice/proj
+fj actions secrets delete SEC -r alice/proj
+fj actions secrets list -r acme/tools
+fj actions dispatch ci.yml main -r alice/proj -I a=b
+fj actions dispatch ci.yml main -r alice/proj -I a
+fj actions dispatch nope.yml main -r alice/proj
+fj actions dispatch ci.yml nope -r alice/proj
+fj actions tasks -r alice/proj
+fj actions tasks
+@bob fj actions variables list -r alice/proj
