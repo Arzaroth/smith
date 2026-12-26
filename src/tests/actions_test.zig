@@ -206,3 +206,15 @@ test "secret and variable set take every line of a dotenv file" {
     try h.expectRun(1, &.{ "variable", "set", "A", "-f", "-" });
     try h.expectRun(1, &.{ "variable", "set" });
 }
+
+test "artifact clobber preserves the original after a corrupt ZIP fails to decode" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    const data = try h.ctx.alloc.dupe(u8, try zip(h.ctx.alloc, "existing.txt", "incoming"));
+    data[14] ^= 1;
+    try h.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "existing.txt", .data = "original" });
+    try h.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "bad.zip", .data = data });
+    try std.testing.expectError(error.Reported, @import("../unpack.zig").unpack(&h.ctx, try h.path("bad.zip"), h.root, .replace));
+    try std.testing.expectEqualStrings("original", try h.tmp.dir.readFileAlloc(std.testing.io, "existing.txt", h.ctx.alloc, .limited(16)));
+}

@@ -132,3 +132,65 @@ test "gt run download picks the latest artifact and refuses drive-qualified arch
     try gt.run(&h, 0, &.{ "run", "download", "54", "-n", "build", "-D", "out" });
     try expect("ok", try h.tmp.dir.readFileAlloc(std.testing.io, "out/a.txt", h.ctx.alloc, .limited(8)));
 }
+
+test "gt run refuses a job URL for an earlier attempt before rerun or logs" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = runs, .query = "run_number=7", .body = "{\"workflow_runs\":[" ++ failed ++ "]}" },
+        .{ .path = run, .body = failed },
+        .{ .path = run ++ "/jobs", .body = "[" ++ job_data ++ "]" },
+    }, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    const url = try std.fmt.allocPrint(h.ctx.alloc, "{s}/o/r/actions/runs/7/jobs/0/attempt/1", .{try h.base()});
+    for ([_][]const u8{ "rerun", "logs" }) |action| {
+        try gt.run(&h, 1, &.{ "run", action, url });
+        try h.expectErr("does not match attempt 1");
+    }
+    try std.testing.expectEqual(0, h.mock.count(.POST, job ++ "/rerun"));
+    try std.testing.expectEqual(0, h.mock.count(.GET, job ++ "/logs"));
+}
+
+test "gt workflow escapes YAML on a terminal and omits optional blank answers" {
+    const source = "on:\n  workflow_dispatch:\n    inputs:\n      release:\n        type: boolean\n# \x1b[0m\n";
+    const enc = std.base64.standard.Encoder;
+    var buf: [enc.calcSize(source.len)]u8 = undefined;
+    var storage: [buf.len + 32]u8 = undefined;
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = workflows, .body = contents },
+        .{ .path = file, .body = try std.fmt.bufPrint(&storage, "{{\"content\":\"{s}\"}}", .{enc.encode(&buf, source)}) },
+        .{ .method = .POST, .path = dispatch, .status = 201, .body = "{\"id\":54,\"run_number\":7}" },
+    }, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 0, &.{ "workflow", "view", "ci.yml", "--yaml" });
+    try expect(source, h.stdout());
+    h.ctx.stdin_tty = true;
+    h.ctx.stdout_tty = true;
+    h.ctx.stdin_data = "\n";
+    try gt.run(&h, 0, &.{ "workflow", "view", "ci.yml", "--yaml" });
+    try h.expectOut("# ?[0m");
+    try gt.run(&h, 0, &.{ "workflow", "run", "ci.yml", "--ref", "main" });
+    try expect("{\"ref\":\"main\",\"inputs\":{},\"return_run_info\":true}", h.mock.lastBody(.POST, dispatch).?);
+}
+
+test "gt rerun follows transitive dependencies through shared and cyclic jobs only once" {
+    const jobs =
+        \\[{"id":23,"name":"root","status":"failure"},
+        \\ {"id":24,"name":"a","status":"success","needs":["root","b"]},
+        \\ {"id":25,"name":"b","status":"success","needs":["root","a"]},
+        \\ {"id":26,"name":"leaf","status":"failure","needs":["a","b"]}]
+    ;
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = run, .body = failed },
+        .{ .path = run ++ "/jobs", .body = jobs },
+        .{ .path = job ++ "/rerun", .method = .POST, .status = 204 },
+    }, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 0, &.{ "run", "rerun", "54", "--failed" });
+    try std.testing.expectEqual(1, h.mock.count(.POST, job ++ "/rerun"));
+    try std.testing.expectEqual(0, h.mock.count(.POST, base ++ "/actions/jobs/26/rerun"));
+}
