@@ -53,7 +53,7 @@ const Hook = struct {
     }
 
     fn label(h: Hook, ctx: *Ctx) ![]const u8 {
-        return std.fmt.allocPrint(ctx.alloc, "webhook {d} ({s})", .{ h.id, try webhook.redacted(ctx.alloc, h.setting("url"), h.type) });
+        return std.fmt.allocPrint(ctx.alloc, "webhook {d} ({s})", .{ h.id, try webhook.redacted(ctx.alloc, h.setting("url")) });
     }
 };
 
@@ -76,7 +76,7 @@ fn list(ctx: *Ctx, args: *const cli.Args) !u8 {
     var table: term.Table = .{};
     for (try api.decodeAll(Hook, ctx, values)) |h| try table.add(ctx.alloc, &.{
         .{ .text = try std.fmt.allocPrint(ctx.alloc, "{d}", .{h.id}), .color = .dim },
-        .{ .text = try webhook.redacted(ctx.alloc, h.setting("url"), h.type), .color = .bold },
+        .{ .text = try webhook.redacted(ctx.alloc, h.setting("url")), .color = .bold },
         .{ .text = h.type },
         .{ .text = if (h.active) "active" else "disabled", .color = if (h.active) .green else .dim },
         .{ .text = try eventList(ctx, h) },
@@ -123,7 +123,7 @@ fn events(ctx: *Ctx, args: *const cli.Args) !?[]const []const u8 {
 }
 
 fn address(ctx: *Ctx, url: []const u8) ![]const u8 {
-    return if (webhook.deliverable(url)) url else ctx.fail("expected an http(s) URL without a user or fragment, got \"{s}\"", .{url});
+    return if (webhook.deliverable(url)) url else ctx.fail("expected an http(s) URL without a user or fragment", .{});
 }
 
 fn addSettings(ctx: *Ctx, args: *const cli.Args, config: *json.ObjectMap) !void {
@@ -147,7 +147,9 @@ fn create(ctx: *Ctx, args: *const cli.Args) !u8 {
     if (args.get("secret-file")) |file| {
         const text = if (std.mem.eql(u8, file, "-")) try ctx.readStdin() else std.Io.Dir.cwd().readFileAlloc(ctx.io, file, ctx.alloc, .limited(1024 * 1024)) catch |e|
             return ctx.fail("cannot read {s}: {t}", .{ file, e });
-        try config.put(ctx.alloc, "secret", .{ .string = std.mem.trimEnd(u8, text, "\r\n") });
+        const secret = std.mem.trimEnd(u8, text, "\r\n");
+        if (secret.len == 0) return ctx.fail("empty webhook secret", .{});
+        try config.put(ctx.alloc, "secret", .{ .string = secret });
     }
     var s = try owner.resolve(ctx, args);
     if (s.kind == .server) try config.put(ctx.alloc, "is_system_webhook", .{ .string = "true" });
@@ -176,7 +178,13 @@ fn edit(ctx: *Ctx, args: *const cli.Args) !u8 {
     const now = try api.decode(Hook, ctx, try s.client.getValue(at));
     var config: json.ObjectMap = if (now.config == .object) now.config.object else .empty;
     try addSettings(ctx, args, &config);
-    if (moved) |u| try config.put(ctx.alloc, "url", .{ .string = u });
+    if (moved) |u| {
+        if (now.authorization_header.len > 0 and !args.has("authorization")) {
+            const previous = std.Uri.parse(now.setting("url")) catch return ctx.fail("cannot verify the previous webhook URL", .{});
+            if (!api.Client.sameHost(previous, try std.Uri.parse(u))) return ctx.fail("supply --authorization when changing the origin of an authenticated webhook", .{});
+        }
+        try config.put(ctx.alloc, "url", .{ .string = u });
+    }
     if (now.authorization_header.len > 0 and args.has("authorization") and args.get("authorization").?.len == 0) return ctx.fail("Forgejo's API cannot take an authorization header away; create the webhook again without one", .{});
     // Left out, the API would reset the events and the branch filter.
     try s.client.sendNoContent(.PATCH, at, Change{

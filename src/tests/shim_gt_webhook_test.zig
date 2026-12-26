@@ -11,7 +11,7 @@ test "gt webhook view redacts the URL unless told not to" {
     defer h.deinit();
     try gt.setUp(&h);
     try gt.run(&h, 0, &.{ "webhook", "view", "3", "--json", "url,events,name,content_type,active,created_at,updated_at" });
-    try std.testing.expectEqualStrings("{\"active\":true,\"content_type\":\"json\",\"created_at\":\"2026-01-02T03:04:05Z\",\"events\":[\"issues\",\"push\"],\"name\":null,\"updated_at\":null,\"url\":\"https://h/x?…\"}\n", h.stdout());
+    try std.testing.expectEqualStrings("{\"active\":true,\"content_type\":\"json\",\"created_at\":\"2026-01-02T03:04:05Z\",\"events\":[\"issues\",\"push\"],\"name\":null,\"updated_at\":null,\"url\":\"https://h/…?…\"}\n", h.stdout());
     try gt.run(&h, 0, &.{ "webhook", "view", "3", "--reveal-url", "--jq", ".url" });
     try std.testing.expectEqualStrings("https://h/x?token=1\n", h.stdout());
 }
