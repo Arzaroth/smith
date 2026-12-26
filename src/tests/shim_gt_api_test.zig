@@ -61,3 +61,42 @@ test "gt api validates literal targets and nested nulls before writing" {
     try gt.run(&h, 4, &.{ "api", "-X", "DELETE", "repos/o/r/issues/1" });
     try std.testing.expectEqual(0, h.mock.requests.items.len);
 }
+
+test "gt api omits private headers on redirects and refuses multiline credentials" {
+    var storage: Harness.Mock = undefined;
+    try storage.start(std.testing.io, &.{.{ .path = "/asset", .body = "{}" }});
+    defer storage.stop();
+    var buf: [128]u8 = undefined;
+    const url = try std.fmt.bufPrint(&buf, "http://127.0.0.1:{d}/asset", .{storage.port});
+    var h: Harness = undefined;
+    try h.init(&.{.{ .path = "/api/v1/files", .status = 302, .location = url }}, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 0, &.{ "api", "files", "--sudo", "bob", "-H", "Cookie: example", "-H", "X-Api-Key: example" });
+    const first_request = h.mock.requests.items[0];
+    const redirected = storage.requests.items[0];
+    for ([_][]const u8{ "Cookie", "X-Api-Key", "sudo" }) |name| {
+        try std.testing.expect(first_request.header(name) != null);
+        try std.testing.expect(redirected.header(name) == null);
+    }
+    try gt.run(&h, 2, &.{ "api", "files", "--sudo", "bob\r\nx: y" });
+    try h.env.put("GITEA_TOKEN", "a\nb");
+    try gt.run(&h, 4, &.{ "api", "files" });
+    try std.testing.expectEqual(1, h.mock.requests.items.len);
+}
+
+test "gt api redacts debug, dry-run and included headers without losing pagination" {
+    const raw = "HTTP/1.1 200 OK\r\nSet-Cookie: private\r\nLink: <https://x/a?page=2&sig=private>; rel=\"next\", <https://x/a?token=private&page=1>; rel=\"prev\"\r\nX-Total-Count: 2\r\nConnection: close\r\nContent-Length: 2\r\n\r\n[]";
+    var h: Harness = undefined;
+    try h.init(&.{.{ .path = "/api/v1/files", .raw = raw }}, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 0, &.{ "api", "files?%74oken=private", "--debug", "--include" });
+    try h.expectErr("page=2&sig=REDACTED");
+    try h.expectErr("token=REDACTED&page=1");
+    try h.expectErr("X-Total-Count: 2");
+    try std.testing.expect(std.mem.indexOf(u8, h.stderr(), "private") == null);
+    try gt.run(&h, 0, &.{ "api", "hooks?api_key=private", "--dry-run", "-f", "config[url]=https://x/private" });
+    try h.expectOut("api_key=REDACTED");
+    try std.testing.expect(std.mem.indexOf(u8, h.stdout(), "private") == null);
+}
