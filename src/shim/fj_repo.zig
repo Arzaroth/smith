@@ -300,11 +300,7 @@ fn migrate(ctx: *Ctx, inv: *const Invocation) !u8 {
     const path = "/repos/migrate";
     var answer = try client.raw(.POST, path, .{ .body = try std.json.Stringify.valueAlloc(ctx.alloc, wanted, .{ .emit_null_optional_fields = false }) });
     if (!answer.ok()) {
-        // The server repeats the URL it could not clone, credentials included.
-        for ([_]?[]const u8{ password, token }) |hidden| if (hidden) |secret| if (secret.len > 0) {
-            answer.body = try std.mem.replaceOwned(u8, ctx.alloc, answer.body, secret, "***");
-            answer.body = try std.mem.replaceOwned(u8, ctx.alloc, answer.body, try api.escape(ctx.alloc, secret), "***");
-        };
+        answer.body = "";
         return client.failStatus(.POST, path, answer);
     }
     const item = try client.parseValue(answer.body);

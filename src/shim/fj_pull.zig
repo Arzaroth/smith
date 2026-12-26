@@ -74,7 +74,9 @@ fn numbered(ctx: *Ctx, inv: *const Invocation, arg: ?[]const u8) !common.Issue {
     if (arg) |a| return common.issue(ctx, inv, a);
     var t = try common.repository(ctx, inv, null);
     const pr = try guess(ctx, &t.client, t.repo) orelse return ctx.fail("could not guess pull request number, please specify", .{});
-    return .{ .client = t.client, .repo = baseRepo(t.repo, pr), .number = @intCast(shape.int(pr, "number")) };
+    const n = shape.int(pr, "number");
+    if (n <= 0) return ctx.fail("invalid pull request number", .{});
+    return .{ .client = t.client, .repo = baseRepo(t.repo, pr), .number = @intCast(n) };
 }
 
 const Pull = struct { at: common.Issue, item: json.Value };
@@ -102,7 +104,7 @@ fn baseRepo(r: repo.Repo, pr: json.Value) repo.Repo {
 fn sameServer(r: repo.Repo, repository: json.Value) ?repo.Repo {
     const owner = shape.text(repository, "owner.login");
     const name = shape.text(repository, "name");
-    if (owner.len == 0 or name.len == 0) return null;
+    if (!common.segment(owner) or !common.segment(name)) return null;
     return .{ .host = r.host, .owner = owner, .name = name, .remote = r.remote };
 }
 
@@ -136,8 +138,11 @@ fn intoAnyBranch(ctx: *Ctx, client: *api.Client, r: repo.Repo, head: []const u8)
 }
 
 fn between(ctx: *Ctx, client: *api.Client, r: repo.Repo, base: []const u8, head: []const u8) !?json.Value {
-    const answer = try client.raw(.GET, try r.path(ctx.alloc, "/pulls/{s}/{s}", .{ try api.escape(ctx.alloc, base), try api.escape(ctx.alloc, head) }), .{});
-    return if (answer.ok()) try client.parseValue(answer.body) else null;
+    const path = try r.path(ctx.alloc, "/pulls/{s}/{s}", .{ try api.escape(ctx.alloc, base), try api.escape(ctx.alloc, head) });
+    const answer = try client.raw(.GET, path, .{});
+    if (answer.status == 404) return null;
+    if (!answer.ok()) return client.failStatus(.GET, path, answer);
+    return try client.parseValue(answer.body);
 }
 
 fn search(ctx: *Ctx, inv: *const Invocation) !u8 {
@@ -264,7 +269,7 @@ fn viewCommits(ctx: *Ctx, inv: *const Invocation) !u8 {
         const sha = shape.text(c, "sha");
         const message = try term.clean(ctx.alloc, try std.mem.replaceOwned(u8, ctx.alloc, shape.text(c, "commit.message"), "\r\n", "\n"), true);
         var lines = std.mem.splitScalar(u8, if (std.mem.endsWith(u8, message, "\n")) message[0 .. message.len - 1] else message, '\n');
-        if (inv.given("oneline")) {
+        if (inv.on("oneline")) {
             try ctx.out.print("{s} ", .{sha[0..@min(7, sha.len)]});
             try counts(ctx, c, "stats.", w);
             try ctx.out.print("{s}\n", .{lines.first()});
@@ -339,35 +344,44 @@ fn showStatus(ctx: *Ctx, pr: json.Value, checks: []const json.Value) !void {
     }
 }
 
+fn forIssueWrite(ctx: *Ctx, inv: *const Invocation, arg: ?[]const u8) !common.Issue {
+    var at = try numbered(ctx, inv, arg);
+    if (arg != null) {
+        const item = try at.client.getValue(try pullPath(&at, ctx, "", .{}));
+        if (shape.int(item, "number") != at.number) return ctx.fail("the server did not return the selected pull request", .{});
+    }
+    return at;
+}
+
 fn assign(ctx: *Ctx, inv: *const Invocation) !u8 {
-    var at = try numbered(ctx, inv, inv.get("pr"));
+    var at = try forIssueWrite(ctx, inv, inv.get("pr"));
     return issue.assign(ctx, &at, inv.positionals);
 }
 
 fn unassign(ctx: *Ctx, inv: *const Invocation) !u8 {
-    var at = try numbered(ctx, inv, inv.get("pr"));
+    var at = try forIssueWrite(ctx, inv, inv.get("pr"));
     return issue.unassign(ctx, &at, inv.positionals);
 }
 
 fn link(ctx: *Ctx, inv: *const Invocation) !u8 {
     const targets = try issue.readTargets(ctx, inv.positionals);
-    var at = try numbered(ctx, inv, inv.get("pr"));
+    var at = try forIssueWrite(ctx, inv, inv.get("pr"));
     return issue.link(ctx, inv, &at, targets);
 }
 
 fn editTitle(ctx: *Ctx, inv: *const Invocation) !u8 {
-    var at = try named(ctx, inv);
+    var at = try forIssueWrite(ctx, inv, lead(inv));
     return issue.editTitle(ctx, inv, &at);
 }
 
 fn editBody(ctx: *Ctx, inv: *const Invocation) !u8 {
-    var at = try named(ctx, inv);
+    var at = try forIssueWrite(ctx, inv, lead(inv));
     return issue.editBody(ctx, inv, &at);
 }
 
 fn editComment(ctx: *Ctx, inv: *const Invocation) !u8 {
     _ = try issue.index(ctx, inv.arg(0).?);
-    var at = try named(ctx, inv);
+    var at = try forIssueWrite(ctx, inv, lead(inv));
     return issue.editComment(ctx, inv, &at);
 }
 
@@ -383,13 +397,13 @@ fn editMilestone(ctx: *Ctx, inv: *const Invocation) !u8 {
 }
 
 fn close(ctx: *Ctx, inv: *const Invocation) !u8 {
-    var at = try named(ctx, inv);
+    var at = try forIssueWrite(ctx, inv, lead(inv));
     return issue.close(ctx, inv, &at);
 }
 
 fn comment(ctx: *Ctx, inv: *const Invocation) !u8 {
     try issue.exclusive(ctx, "a comment", inv.arg(1) != null, "--body-file", inv.given("body-file"));
-    var at = try named(ctx, inv);
+    var at = try forIssueWrite(ctx, inv, lead(inv));
     return issue.comment(ctx, inv, &at);
 }
 
@@ -603,7 +617,7 @@ fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
         return 0;
     }
     const given = inv.get("body") orelse try issue.bodyFile(ctx, inv);
-    if (agit) return pushForReview(ctx, inv, &t, if (upstream) null else t.repo.remote, shape.text(target, "clone_url"), base, given);
+    if (agit) return pushForReview(ctx, inv, &t, into, if (upstream) null else t.repo.remote, base, given);
 
     const milestone = if (inv.get("milestone")) |m| try issue.milestoneId(ctx, &t.client, into, m) else null;
     const text = try describe(ctx, inv, &t, given, .{ .compare = .{ .into = into, .base = base, .head = head, .branch = branch } });
@@ -661,14 +675,33 @@ fn describe(ctx: *Ctx, inv: *const Invocation, t: *common.Target, given: ?[]cons
     return .{ .title = title, .body = given orelse if (fill) guessed.body else try issue.edit(ctx, "fj.md", guessed.body) };
 }
 
+fn checkDestination(ctx: *Ctx, into: repo.Repo, url: []const u8) !void {
+    try common.checkPath(ctx, url, false);
+    const parsed = git.parseRemoteUrl(url) orelse return ctx.fail("cannot verify Git destination", .{});
+    const matches = if (parsed.ssh) into.host.matches(parsed.host) else std.ascii.eqlIgnoreCase(into.host.name, parsed.host) and std.mem.eql(u8, into.host.scheme, parsed.scheme);
+    if (!matches or !std.ascii.eqlIgnoreCase(into.owner, parsed.owner) or !std.ascii.eqlIgnoreCase(into.name, parsed.repo))
+        return ctx.fail("Git destination does not match the selected repository", .{});
+}
+
+fn checkRemote(ctx: *Ctx, into: repo.Repo, remote: []const u8) !void {
+    const fetch_url = try git.capture(ctx, &.{ "remote", "get-url", "--", remote }) orelse return ctx.fail("cannot verify fetch URL", .{});
+    try checkDestination(ctx, into, fetch_url);
+    const push = try git.capture(ctx, &.{ "remote", "get-url", "--push", "--all", "--", remote }) orelse return ctx.fail("cannot verify push URL", .{});
+    if (push.len == 0) return ctx.fail("missing push URL", .{});
+    var lines = std.mem.splitScalar(u8, push, '\n');
+    while (lines.next()) |url| try checkDestination(ctx, into, url);
+}
+
 /// Opens a pull request by pushing to `refs/for/<base>`, with no branch.
-fn pushForReview(ctx: *Ctx, inv: *const Invocation, t: *common.Target, known: ?[]const u8, clone_url: []const u8, base: []const u8, given: ?[]const u8) !u8 {
+fn pushForReview(ctx: *Ctx, inv: *const Invocation, t: *common.Target, into: repo.Repo, known: ?[]const u8, base: []const u8, given: ?[]const u8) !u8 {
     const branch = try git.currentBranch(ctx) orelse return ctx.fail("HEAD is not on a branch", .{});
-    const remote = known orelse clone_url;
+    const remote = known orelse try into.webUrl(ctx.alloc, ".git", .{});
+    if (known != null) try checkRemote(ctx, into, remote);
     _ = try git.safeName(ctx, "base branch", base);
     try git.run(ctx, &.{ "fetch", "-q", "--", remote, base });
     const from = try git.capture(ctx, &.{ "merge-base", "FETCH_HEAD", "HEAD" }) orelse return ctx.fail("{s} and {s} have no commit in common", .{ base, branch });
     const text = try describe(ctx, inv, t, given, .{ .local = .{ .range = try std.fmt.allocPrint(ctx.alloc, "{s}..HEAD", .{from}), .branch = branch } });
+    if (known != null) try checkRemote(ctx, into, remote);
     try git.run(ctx, &.{
         "push",
         "-q",
@@ -746,8 +779,14 @@ fn checkout(ctx: *Ctx, inv: *const Invocation) !u8 {
         const command = try std.fmt.allocPrint(ctx.alloc, "core.sshCommand=ssh -o IdentitiesOnly=yes -i '{s}'", .{quoted});
         try git.run(ctx, &.{ "-c", command, "fetch", "-q", "--", url, ref });
     } else try git.run(ctx, &.{ "fetch", "-q", "--", url, ref });
-    const existed = try git.capture(ctx, &.{ "rev-parse", "--verify", "--quiet", try std.fmt.allocPrint(ctx.alloc, "refs/heads/{s}", .{branch}) }) != null;
-    try git.run(ctx, &.{ "checkout", "-q", "--no-overwrite-ignore", "--no-track", "-B", branch, "FETCH_HEAD" });
+    const dest = try std.fmt.allocPrint(ctx.alloc, "refs/heads/{s}", .{branch});
+    const existed = try git.capture(ctx, &.{ "rev-parse", "--verify", "--quiet", dest }) != null;
+    if (existed) {
+        if (try git.capture(ctx, &.{ "merge-base", "--is-ancestor", dest, "FETCH_HEAD" }) == null)
+            return ctx.fail("branch {s} has commits outside the pull request; choose a different --branch-name", .{branch});
+        try git.run(ctx, &.{ "switch", "-q", "--no-overwrite-ignore", "--", branch });
+        try git.run(ctx, &.{ "merge", "--ff-only", "--quiet", "FETCH_HEAD" });
+    } else try git.run(ctx, &.{ "checkout", "-q", "--no-overwrite-ignore", "--no-track", "-b", branch, "FETCH_HEAD" });
 
     try ctx.out.print("Checked out PR #{d}: {s}\n", .{ number, try render.line(ctx, pr, "title") });
     if (existed) try ctx.out.writeAll("Updated branch to latest commit\n") else try ctx.out.print("On new branch {s}\n", .{branch});

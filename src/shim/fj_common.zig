@@ -31,15 +31,24 @@ pub const Place = struct {
 /// otherwise the only one, the one the branch tracks, or one on `--host`.
 pub fn place(ctx: *Ctx, inv: *const Invocation, arg: ?[]const u8) !Place {
     const cfg = try config.load(ctx);
-    if (arg) |raw| try checkPath(ctx, raw);
+    if (arg) |raw| try checkPath(ctx, raw, true);
     const spec: ?repo.Spec = if (arg) |a| repo.parseSpec(a) orelse return usage(ctx, "invalid repository \"{s}\": use [HOST/]OWNER/NAME", .{a}) else null;
-    if (spec) |s| if (s.host) |h| return .{ .host = try exact(ctx, cfg, h, if (std.mem.startsWith(u8, arg.?, "http://")) "http" else "https"), .owner = s.owner, .name = s.name };
+    if (spec) |s| {
+        if (!segment(s.owner) or !segment(s.name)) return usage(ctx, "invalid repository name", .{});
+        if (s.host) |h| {
+            const u = git.parseRemoteUrl(arg.?);
+            const ssh = u != null and u.?.ssh and std.mem.eql(u8, u.?.host, h);
+            const selected = if (ssh) try known(ctx, cfg, h, "https") else try exact(ctx, cfg, h, if (std.mem.startsWith(u8, arg.?, "http://")) "http" else "https");
+            return .{ .host = selected, .owner = s.owner, .name = s.name };
+        }
+    }
     const host: ?config.Host = if (inv.get("host")) |url| try fromUrl(ctx, cfg, url) else null;
     const wanted = inv.get("remote");
     const remote = try chooseRemote(ctx, cfg, wanted, host);
     if (wanted != null and remote == null) return ctx.fail("no remote named {s} points at a repository", .{wanted.?});
     const url: ?git.RemoteUrl = if (remote) |r| r.parse() else null;
-    if (remote) |r| try checkPath(ctx, if (git.parseRemoteUrl(r.url) != null) r.url else r.configured orelse r.url);
+    if (remote) |r| try checkPath(ctx, if (git.parseRemoteUrl(r.url) != null) r.url else r.configured orelse r.url, false);
+    if (url) |u| if (!segment(u.owner) or !segment(u.repo)) return usage(ctx, "invalid repository in remote", .{});
     const remote_host: ?config.Host = if (url) |u| (if (u.ssh) try known(ctx, cfg, u.host, "https") else try exact(ctx, cfg, u.host, u.scheme)) else null;
     const remote_name: ?[]const u8 = if (remote) |r| r.name else null;
     if (spec) |s| {
@@ -84,14 +93,31 @@ fn fallback(ctx: *Ctx, cfg: config.Config) !?config.Host {
 
 fn fromUrl(ctx: *Ctx, cfg: config.Config, url: []const u8) !config.Host {
     const bare = std.mem.trimEnd(u8, url, "/");
+    if (std.mem.indexOfAny(u8, bare, "?#@") != null) return usage(ctx, "invalid host", .{});
     const at = std.mem.indexOf(u8, bare, "://") orelse return exact(ctx, cfg, bare, "https");
     return exact(ctx, cfg, bare[at + 3 ..], bare[0..at]);
 }
 
-fn checkPath(ctx: *Ctx, raw: []const u8) !void {
-    const start = std.mem.indexOf(u8, raw, "://") orelse return;
-    const rest = std.mem.trimEnd(u8, raw[start + 3 ..], "/");
-    if (std.mem.countScalar(u8, rest, '/') != 2 or std.mem.indexOfAny(u8, rest, "?#") != null)
+pub fn segment(value: []const u8) bool {
+    if (value.len == 0 or std.mem.eql(u8, value, ".") or std.mem.eql(u8, value, "..")) return false;
+    for (value) |ch| if (ch <= 32 or ch == 127 or std.mem.indexOfScalar(u8, "/\\?#%", ch) != null) return false;
+    return true;
+}
+
+pub fn checkPath(ctx: *Ctx, raw: []const u8, allow_port: bool) !void {
+    if (std.mem.indexOfAny(u8, raw, "?#%\\") != null) return usage(ctx, "invalid repository URL", .{});
+    const path = if (std.mem.indexOf(u8, raw, "://")) |i| blk: {
+        const rest = raw[i + 3 ..];
+        const slash = std.mem.indexOfScalar(u8, rest, '/') orelse return usage(ctx, "missing repository path", .{});
+        break :blk rest[slash + 1 ..];
+    } else if (std.mem.indexOfScalar(u8, raw, ':')) |colon| blk: {
+        const end = std.mem.indexOfScalar(u8, raw, '/') orelse return usage(ctx, "missing repository path", .{});
+        if (end <= colon) return;
+        const port = raw[colon + 1 .. end];
+        if (allow_port and std.mem.indexOfScalar(u8, raw[0..colon], '@') == null and (std.fmt.parseInt(u16, port, 10) catch null) != null) return;
+        break :blk raw[colon + 1 ..];
+    } else return;
+    if (std.mem.countScalar(u8, std.mem.trimEnd(u8, path, "/"), '/') != 1)
         return usage(ctx, "expected a repository URL ending in /OWNER/NAME at the server root", .{});
 }
 
@@ -129,7 +155,9 @@ pub const Issue = struct { client: api.Client, repo: repo.Repo, number: u64 };
 /// `[[HOST/]OWNER/NAME#]<number>`, for issues and pull requests.
 pub fn issue(ctx: *Ctx, inv: *const Invocation, arg: []const u8) !Issue {
     const hash = std.mem.lastIndexOfScalar(u8, arg, '#');
-    const number = std.fmt.parseInt(u64, if (hash) |h| arg[h + 1 ..] else arg, 10) catch return usage(ctx, "invalid issue \"{s}\": use [OWNER/NAME#]NUMBER", .{arg});
+    const digits = if (hash) |h| arg[h + 1 ..] else arg;
+    for (digits) |c| if (!std.ascii.isDigit(c)) return usage(ctx, "invalid issue number", .{});
+    const number = std.fmt.parseInt(u64, digits, 10) catch return usage(ctx, "invalid issue \"{s}\": use [OWNER/NAME#]NUMBER", .{arg});
     const t = try repository(ctx, inv, if (hash) |h| (if (h > 0) arg[0..h] else null) else null);
     return .{ .client = t.client, .repo = t.repo, .number = number };
 }
