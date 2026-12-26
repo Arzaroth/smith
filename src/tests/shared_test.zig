@@ -82,3 +82,16 @@ test "native organization label arguments never select the clone" {
     try h.expectRun(0, &.{ "org", "label", "list", "acme", "--json" });
     try h.expectOut("\"name\":\"bug\"");
 }
+
+test "PowerShell completion lists nested smith commands, local and implicit flags" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "completion", "powershell" });
+    try h.expectOut("-CommandName 'smith'");
+    try h.expectOut("'team member add' = @{");
+    try h.expectOut("'pr reviews request' = @{");
+    try h.expectOut("--reviewer");
+    try h.expectOut("--jq -q");
+    try h.expectOut("--version -V");
+}
