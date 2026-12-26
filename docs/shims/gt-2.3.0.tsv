@@ -21,7 +21,7 @@ issue delete	improve	issue delete	--dry-run:layer		handler	-	rm	--cwd --remote -
 issue edit	improve-flags	issue edit	--add-assignee:same --add-blocked-by:new --add-blocking:new --add-label:same --add-project:server --body:same --body-file:same --deadline:new --dry-run:layer --editor:layer --milestone:same --ref:new --remove-assignee:same --remove-blocked-by:new --remove-blocking:new --remove-label:same --remove-milestone:new --remove-project:server --set-assignees:new --set-labels:new --title:same		handler	-	-	--csv --cwd --jq --json --remote --repo --template
 issue list	improve-flags	issue list	--assignee:same --author:same --kind:new --label:same --limit:layer --mention:same --mentions:new --milestone:same --no-assignee:new --page:layer --search:same --select:new --since:new --state:same --until:new --web:layer		handler	-	ls	--csv --cwd --jq --json --remote --repo --template
 issue lock	improve	issue lock	--dry-run:layer --reason:new		handler	-	-	--csv --cwd --jq --json --remote --repo --template
-issue move	server		--dry-run:layer --project:new	needs the projects API	refused	-	-	--cwd --remote --repo
+issue move	server		--dry-run:layer --project:new	No API for moving an issue between board columns	refused	-	-	--cwd --remote --repo
 issue pin	improve	issue pin	--dry-run:layer		handler	-	-	--csv --cwd --jq --json --remote --repo --template
 issue reopen	direct	issue reopen	--comment:same --dry-run:layer		handler	-	-	--csv --cwd --jq --json --remote --repo --template
 issue timeline	improve	issue timeline	--limit:layer --page:layer		handler	-	-	--csv --cwd --jq --json --remote --repo --template
@@ -174,13 +174,13 @@ package unlink	improve	package unlink	--dry-run:layer --owner:new		handler	-	-	-
 package upload	improve	package upload	--dry-run:layer --owner:new		handler	-	-	--cwd --remote --repo
 package versions	improve	package versions	--limit:layer --owner:new --page:layer		handler	-	-	--csv --cwd --jq --json --remote --repo --template
 package view	improve	package view	--owner:new		handler	-	-	--csv --cwd --jq --json --remote --repo --template
-project close	server		--account:new --by-name:new --dry-run:layer --org:new	Forgejo has no projects API; real gt fails with 404	refused	-	-	--csv --cwd --jq --json --remote --repo --template
-project create	server		--account:new --card-type:new --description:new --dry-run:layer --force:new --org:new --template:layer --title:new	Forgejo has no projects API; real gt fails with 404	refused	-	new	--csv --cwd --jq --json --remote --repo
-project delete	server		--account:new --by-name:new --dry-run:layer --org:new	Forgejo has no projects API; real gt fails with 404	refused	-	rm	--cwd --remote --repo --yes
-project edit	server		--account:new --by-name:new --card-type:new --description:new --dry-run:layer --org:new --title:new	Forgejo has no projects API; real gt fails with 404	refused	-	-	--csv --cwd --jq --json --remote --repo --template
-project list	server		--account:new --limit:layer --org:new --page:layer --state:new	Forgejo has no projects API; real gt fails with 404	refused	-	ls	--csv --cwd --jq --json --remote --repo --template
-project reopen	server		--account:new --by-name:new --dry-run:layer --org:new	Forgejo has no projects API; real gt fails with 404	refused	-	-	--csv --cwd --jq --json --remote --repo --template
-project view	server		--account:new --by-name:new --org:new --web:layer	Forgejo has no projects API; real gt fails with 404	refused	-	-	--csv --cwd --jq --json --remote --repo --template
+project close	improve	project close	--account:new --by-name:new --dry-run:layer --org:new	Forgejo 18 or later	handler	-	-	--csv --cwd --jq --json --remote --repo --template
+project create	improve	project create	--account:new --card-type:new --description:new --dry-run:layer --force:new --org:new --template:→board-template --title:new	Forgejo 18 or later	handler	-	new	--csv --cwd --jq --json --remote --repo
+project delete	improve	project delete	--account:new --by-name:new --dry-run:layer --org:new	Forgejo 18 or later	handler	-	rm	--cwd --remote --repo --yes
+project edit	improve	project edit	--account:new --by-name:new --card-type:new --description:new --dry-run:layer --org:new --title:new	Forgejo 18 or later	handler	-	-	--csv --cwd --jq --json --remote --repo --template
+project list	improve	project list	--account:new --limit:layer --org:new --page:layer --state:new	Forgejo 18 or later	handler	-	ls	--csv --cwd --jq --json --remote --repo --template
+project reopen	improve	project reopen	--account:new --by-name:new --dry-run:layer --org:new	Forgejo 18 or later	handler	-	-	--csv --cwd --jq --json --remote --repo --template
+project view	improve	project view	--account:new --by-name:new --org:new --web:layer	Forgejo 18 or later	handler	-	-	--csv --cwd --jq --json --remote --repo --template
 search code	server		--limit:layer --page:layer --ref:new	real gt refuses on Forgejo: "requires Gitea 29"	refused	-	-	--csv --cwd --jq --json --remote --repo --template
 search issue	improve-flags	search issues	--assignee:new --author:new --include-prs:new --label:new --limit:layer --mentions:new --milestone:new --owner:same --page:layer --since:new --state:same --team:new --until:new		handler	-	issues	--csv --cwd --jq --json --remote --repo --template
 search pr	improve-flags	search prs	--assignee:new --author:new --label:new --limit:layer --mentions:new --merged:new --milestone:new --owner:same --page:layer --review-requested:new --reviewed:new --since:new --state:same --team:new --until:new		handler	-	prs	--csv --cwd --jq --json --remote --repo --template
@@ -262,12 +262,12 @@ pr review delete	improve	pr reviews delete	--dry-run:layer		handler	-	rm	--cwd -
 pr review dismiss	improve	pr reviews dismiss	--body:new --body-file:new --dry-run:layer --editor:layer		handler	-	-	--csv --cwd --jq --json --remote --repo --template --yes
 pr review edit	server		--body:new --body-file:new --dry-run:layer --editor:layer	real gt refuses on Forgejo: "requires Gitea 29"	refused	-	-	--csv --cwd --jq --json --remote --repo --template
 pr review list	improve	pr reviews list	--limit:layer --page:layer		handler	-	ls	--csv --cwd --jq --json --remote --repo --template
-pr review reply	improve	pr reviews reply	--body:new --body-file:new --dry-run:layer --editor:layer	Same-line comment where the server lacks threaded replies	handler	-	-	--csv --cwd --jq --json --remote --repo --template
+pr review reply	improve	pr reviews reply	--body:new --body-file:new --dry-run:layer --editor:layer	Threaded on Forgejo 18, same line on earlier servers	handler	-	-	--csv --cwd --jq --json --remote --repo --template
 pr review request	improve	pr reviews request	--dry-run:layer --reviewer:new		handler	-	-	--csv --cwd --jq --json --remote --repo --template
-pr review resolve	server		--dry-run:layer	Forgejo has no resolve endpoint	refused	-	-	--cwd --remote --repo
+pr review resolve	improve	pr reviews resolve	--dry-run:layer	Forgejo 18 or later	handler	-	-	--cwd --remote --repo
 pr review submit	improve	pr reviews submit	--approve:new --body:new --body-file:new --comment:new --dry-run:layer --editor:layer --request-changes:new		handler	-	-	--csv --cwd --jq --json --remote --repo --template
 pr review undismiss	improve	pr reviews undismiss	--dry-run:layer		handler	-	-	--csv --cwd --jq --json --remote --repo --template
-pr review unresolve	server		--dry-run:layer	Forgejo has no resolve endpoint	refused	-	-	--cwd --remote --repo
+pr review unresolve	improve	pr reviews unresolve	--dry-run:layer	Forgejo 18 or later	handler	-	-	--cwd --remote --repo
 pr review view	improve	pr reviews view			handler	-	-	--csv --cwd --jq --json --remote --repo --template
 release asset delete	improve-flags	release delete-asset	--by-name:new --dry-run:layer		handler	-	rm	--cwd --remote --repo --yes
 release asset download	improve-flags	release download	--archive:new --clobber:same --dir:same --output:new --pattern:same --skip-existing:new		handler	-	-	--cwd --remote --repo
@@ -304,13 +304,13 @@ branch protection view	improve	branch protection view			handler	-	-	--csv --cwd 
 milestone issue add	improve	milestone issue add	--by-name:new --dry-run:layer		handler	-	-	--csv --cwd --jq --json --remote --repo --template
 milestone issue list	improve	milestone issue list	--by-name:new --kind:new --limit:layer --page:layer --state:new		handler	-	ls	--csv --cwd --jq --json --remote --repo --template
 milestone issue remove	improve	milestone issue remove	--by-name:new --dry-run:layer		handler	-	-	--csv --cwd --jq --json --remote --repo --template
-project workflow create	server		--account:new --add-label:new --by-name:new --column:new --disabled:new --dry-run:layer --event:new --from-column:new --issue-state:new --issue-type:new --label:new --org:new --remove-label:new --to-column:new	Forgejo has no projects API; real gt fails with 404	refused	-	new	--csv --cwd --jq --json --remote --repo --template
-project workflow delete	server		--account:new --by-name:new --dry-run:layer --org:new	Forgejo has no projects API; real gt fails with 404	refused	-	rm	--cwd --remote --repo --yes
-project workflow disable	server		--account:new --by-name:new --dry-run:layer --org:new	Forgejo has no projects API; real gt fails with 404	refused	-	-	--csv --cwd --jq --json --remote --repo --template
-project workflow edit	server		--account:new --add-label:new --by-name:new --column:new --dry-run:layer --from-column:new --issue-state:new --issue-type:new --label:new --org:new --remove-label:new --to-column:new	Forgejo has no projects API; real gt fails with 404	refused	-	-	--csv --cwd --jq --json --remote --repo --template
-project workflow enable	server		--account:new --by-name:new --dry-run:layer --org:new	Forgejo has no projects API; real gt fails with 404	refused	-	-	--csv --cwd --jq --json --remote --repo --template
-project workflow list	server		--account:new --all:new --by-name:new --limit:layer --org:new --page:layer	Forgejo has no projects API; real gt fails with 404	refused	-	ls	--csv --cwd --jq --json --remote --repo --template
-project workflow view	server		--account:new --by-name:new --org:new	Forgejo has no projects API; real gt fails with 404	refused	-	-	--csv --cwd --jq --json --remote --repo --template
+project workflow create	server		--account:new --add-label:new --by-name:new --column:new --disabled:new --dry-run:layer --event:new --from-column:new --issue-state:new --issue-type:new --label:new --org:new --remove-label:new --to-column:new	No project workflow API in Forgejo 18	refused	-	new	--csv --cwd --jq --json --remote --repo --template
+project workflow delete	server		--account:new --by-name:new --dry-run:layer --org:new	No project workflow API in Forgejo 18	refused	-	rm	--cwd --remote --repo --yes
+project workflow disable	server		--account:new --by-name:new --dry-run:layer --org:new	No project workflow API in Forgejo 18	refused	-	-	--csv --cwd --jq --json --remote --repo --template
+project workflow edit	server		--account:new --add-label:new --by-name:new --column:new --dry-run:layer --from-column:new --issue-state:new --issue-type:new --label:new --org:new --remove-label:new --to-column:new	No project workflow API in Forgejo 18	refused	-	-	--csv --cwd --jq --json --remote --repo --template
+project workflow enable	server		--account:new --by-name:new --dry-run:layer --org:new	No project workflow API in Forgejo 18	refused	-	-	--csv --cwd --jq --json --remote --repo --template
+project workflow list	server		--account:new --all:new --by-name:new --limit:layer --org:new --page:layer	No project workflow API in Forgejo 18	refused	-	ls	--csv --cwd --jq --json --remote --repo --template
+project workflow view	server		--account:new --by-name:new --org:new	No project workflow API in Forgejo 18	refused	-	-	--csv --cwd --jq --json --remote --repo --template
 tag protection list	improve	tag protection list			handler	-	ls	--csv --cwd --jq --json --remote --repo --template
 team member add	improve	team member add	--dry-run:layer		handler	-	-	-
 team member list	improve	team member list	--limit:layer --page:layer		handler	-	ls	--csv --jq --json --template

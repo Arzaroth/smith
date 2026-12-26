@@ -38,6 +38,7 @@ source of truth: when a doc disagrees with it, fix the doc.
 | tag | list, view, create, delete, protect, unprotect, protection | [features/tag.md](features/tag.md) |
 | commit | list, view, status, diff, compare, pr | [features/commit.md](features/commit.md) |
 | wiki | list, view, create, edit, delete, history, clone | [features/wiki.md](features/wiki.md) |
+| project | list, view, create, edit, close, reopen, delete | [features/project.md](features/project.md) |
 | package | list, versions, view, upload, delete, link, unlink | [features/package.md](features/package.md) |
 | runner | list, view, delete, token | [features/runner.md](features/runner.md) |
 | webhook | list, view, create, edit, delete, test | [features/webhook.md](features/webhook.md) |

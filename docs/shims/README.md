@@ -5,7 +5,7 @@ Use `smith shim run gt -- pr list --json number,title` or
 
 | Pinned CLI | Runnable paths | Handlers | Explicit refusals |
 | --- | ---: | ---: | ---: |
-| [Gitea CLI 2.3.0](gt-2.3.0.tsv) | 345 | 293 | 52 |
+| [Gitea CLI 2.3.0](gt-2.3.0.tsv) | 345 | 302 | 43 |
 | [forgejo-cli 0.7.0](fj-0.7.0.tsv) | 173 | 173 | 0 |
 
 ## Reading the inventories
@@ -48,13 +48,15 @@ Use `fj version` for fj.
 - In dry runs, URLs in request bodies are masked. Webhook URLs can contain
   a credential anywhere in the path. This intentionally changes the value of
   `requests[].body.config.url` compared with gt.
-- Forgejo lacks the project, merge queue, runner group, workflow source,
+- Forgejo lacks the project workflow, merge queue, runner group, workflow source,
   badge, code search and webhook delivery operations in the refused rows.
   Related options on other commands also fail, including project assignment,
   merge queue policy, runner groups and forced run cancellation.
 - Some operations depend on the server version. Workflows are discovered
-  from repository files. A review reply posts on the same line when the
-  API lacks threaded replies. Fork synchronization needs a local clone.
+  from repository files. Forgejo 18 adds [project boards](../../brain/features/project.md),
+  threaded replies and conversation resolution. Earlier servers accept
+  same-line review comments. Smith checks the API before posting and never
+  retries a failed threaded reply as a separate comment. Fork synchronization needs a local clone.
   Package version lookup uses the owner's package listing. Bulk package
   deletion depends on server support for deleting the collection.
 - gt extensions, skills and self-upgrade are outside smith's installation
@@ -65,7 +67,8 @@ Use `fj version` for fj.
 ## Reproducing the comparison
 
 `mise run upstream` compares the recorded releases to new releases of gh,
-gt and fj. `mise run upstream-pin <tool> <version>` refreshes a record.
+gt and fj. It also checks the Forgejo API against the pinned release.
+`mise run upstream-pin <tool> <version>` refreshes a record.
 The crawler reads release help in bubblewrap with an isolated home.
 The [crawler](../../tools/surface.py) also records gt's typed JSON schema
 and accounts for hidden flags and commands confirmed in source.

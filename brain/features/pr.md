@@ -93,7 +93,11 @@ is looked for first, then the most recently updated closed or merged one.
 `pr reviews` lists and manages individual reviews under
 `/pulls/{number}/reviews`. The singular `pr review` retains its existing
 flags. The plural group includes review requests, pending submissions,
-comments, dismissal and deletion. Replies use the same file and line.
+comments, dismissal and deletion. On Forgejo 18, `reply` uses
+`/pulls/{index}/comments/{id}/replies`. On older servers it posts on the
+same file and line. `resolve` and `unresolve` take a comment ID and an
+optional preceding PR selector, checked before posting to
+`/pulls/comments/{id}/resolve` or `/unresolve`.
 `pr commits` reads the commit list. See [discussion commands](issue.md).
 
 `pr backport` applies a change to another branch. `pr clean` checks branch

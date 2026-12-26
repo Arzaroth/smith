@@ -104,11 +104,17 @@ compared: it shows new gh features smith may want to follow. gh and gt
 downloads are checked against their published checksums; fj publishes none. The
 check needs the network, so it is not part of the gate.
 
+The same check compares Forgejo releases against `tools/forgejo-api.tsv`.
+Use `mise run upstream-pin forgejo 17.0.5` to reproduce the baseline.
+The release tag supplies the Swagger template. The comparison includes
+paths, methods, parameters, success responses and model fields. An added
+endpoint is a cue to check refused commands and server-dependent options.
+
 ## Release coverage
 
 The [inventory](../../docs/shims/README.md) includes gt 2.3.0's 345 runnable
-paths and fj 0.7.0's 173. All fj paths have handlers. gt has 293 handlers,
-39 server limitations and 13 installation or extension commands refused.
+paths and fj 0.7.0's 173. All fj paths have handlers. gt has 302 handlers,
+30 server limitations and 13 installation or extension commands refused.
 Every runnable path needs an answer or a reason. The crawler also checks for
 leaves incorrectly classified as groups. It records hidden Git credential and
 manual commands and the types, nullability and formats used by `gt schema`.

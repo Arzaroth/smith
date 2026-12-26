@@ -153,7 +153,8 @@ API reference: `https://<host>/swagger.v1.json`. Developed against Forgejo
 The [compatibility tables](docs/shims/README.md) track commands and flags
 against the pinned releases, including explicit refusals.
 
-- [x] Record grammars and compare gh, gt and fj with `mise run upstream`.
+- [x] Compare gh, gt, fj and the Forgejo API with `mise run upstream`.
+- [x] Manage project boards and review conversations on Forgejo 18.
 - [x] Parse both command trees and check each path for a handler or refusal.
 - [x] Support gt JSON fields, schema queries, exit codes and dry runs.
 - [x] Compare fj's piped English output on disposable Forgejo instances.
@@ -168,7 +169,6 @@ against the pinned releases, including explicit refusals.
 - `codespace`, `copilot`, `attestation`, `ruleset`, `cache`: no Forgejo
   equivalent.
 - `gist`: Forgejo has no gists.
-- `project`: Forgejo projects have no API.
 - `release edit --latest` promoting an older release: Forgejo shows the
   newest full release as latest and has no field or endpoint to choose
   another, so `--latest` only clears the pre-release flag.

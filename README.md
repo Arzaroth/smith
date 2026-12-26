@@ -157,6 +157,7 @@ smith runner list | view | delete | token
 smith webhook list | view | create | edit | delete | test
 smith release list | view | create | edit | upload | download | delete
 smith release list-assets | rename-asset | delete-asset
+smith project list | view | create | edit | close | reopen | delete
 smith package list | versions | view | upload | delete | link | unlink
 smith wiki list | view | create | edit | delete | history | clone
 smith label list | create | edit | delete | clone | import | export
@@ -299,12 +300,16 @@ picks another place). The tool must have that directory on its `PATH`; restart
 it afterwards. `smith shim run gt -- auth status` tries it without installing.
 
 The stand-ins use smith's logins. They cover all 173 runnable paths in
-forgejo-cli 0.7.0 and implement 293 of 345 paths in Gitea CLI 2.3.0. The
-remaining 52 gt paths return an error. These include operations Forgejo
+forgejo-cli 0.7.0 and implement 302 of 345 paths in Gitea CLI 2.3.0. The
+remaining 43 gt paths return an error. These include operations Forgejo
 doesn't expose and managing gt's own extensions, skills and updates.
 The [compatibility tables](docs/shims/README.md) list each command, flag,
 smith counterpart and known differences. Use `gt schema` to see the JSON
 fields and types that scripts can request.
+
+Forgejo 18 adds project boards and review conversations. Try
+`smith project list --org acme` or `smith pr reviews resolve 42 17`.
+On older servers, replies post on the same line as the original comment.
 
 smith never copies credentials into either CLI's files. For T3 Code, install
 gt. T3 Code reads fj credentials directly from `keys.json` and falls back

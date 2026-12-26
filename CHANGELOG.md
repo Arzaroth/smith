@@ -20,7 +20,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Runners, webhooks, workflow inspection, job and artifact listings, inbox
   updates, label import and export, milestone membership and release assets.
 - Login renewal, connection checks, PowerShell completion and an upstream
-  command comparison for gh, gt and fj.
+  comparison for gh, gt, fj and the Forgejo API.
+- Project boards, threaded pull request replies and conversation resolution
+  on Forgejo 18 through both smith and gt.
 - `smith time` logs time, manages time entries and controls stopwatches
   on issues and pull requests.
 

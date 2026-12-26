@@ -8,6 +8,7 @@ One doc per command group.
 | Tags | [tag.md](tag.md) |
 | Commits | [commit.md](commit.md) |
 | Wiki pages | [wiki.md](wiki.md) |
+| Project boards | [project.md](project.md) |
 | Packages | [package.md](package.md) |
 | Actions runners | [runner.md](runner.md) |
 | Webhooks | [webhook.md](webhook.md) |
