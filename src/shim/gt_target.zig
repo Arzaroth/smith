@@ -45,7 +45,7 @@ fn loginAt(ctx: *Ctx, inv: *const Invocation, at: ?[]const u8) !?config.Host {
             const h = try parseInstance(ctx, theirs);
             if (try names(ctx, h, url)) {
                 if (user != null) return ctx.fail("smith cannot check whose GITEA_TOKEN is; leave out --user and GITEA_CLI_USER, or unset it", .{});
-                return .{ .name = h.name, .scheme = h.scheme, .token = token };
+                return .{ .name = h.name, .scheme = h.scheme, .token = token, .git_protocol = (try @import("../settings.zig").load(ctx)).git_protocol orelse .https };
             }
         }
         try ctx.err.writeAll("GITEA_TOKEN requires GITEA_CLI_HOST or GITEA_INSTANCE_URL naming the server this command is for\n");

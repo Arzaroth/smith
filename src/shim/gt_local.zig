@@ -247,7 +247,7 @@ fn settingValue(ctx: *Ctx, inv: *const Invocation, s: settings.Settings, host: ?
         .remote => Value.pref(s.gt_remote, ""),
         .version => Value.str("1", "default"),
         .default_host => Value.str(base orelse return null, if (inv.given("host")) "--host" else if (ctx.getenv("GITEA_CLI_HOST") != null) "GITEA_CLI_HOST" else if (ctx.getenv("GITEA_INSTANCE_URL") != null) "GITEA_INSTANCE_URL" else source),
-        .git_protocol => if (host) |h| Value.str(@tagName(h.git_protocol), source) else Value.pref(if (s.git_protocol) |p| @tagName(p) else null, "https"),
+        .git_protocol => if (ctx.getenv("GITEA_TOKEN") != null and target.environmentInstance(ctx) != null) Value.pref(if (s.git_protocol) |p| @tagName(p) else null, "https") else if (host) |h| Value.str(@tagName(h.git_protocol), source) else Value.pref(if (s.git_protocol) |p| @tagName(p) else null, "https"),
         .user => Value.str((host orelse return null).user orelse return null, source),
         .ssh_host => Value.str((host orelse return null).ssh_host orelse return null, source),
         .oauth_client_id => Value.str((host orelse return null).oauth_client_id orelse "", source),

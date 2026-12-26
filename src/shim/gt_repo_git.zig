@@ -31,7 +31,7 @@ pub fn remoteName(ctx: *Ctx, s: []const u8) ![]const u8 {
 
 pub fn cloneUrl(c: Clone, item: json.Value) ![]const u8 {
     const h = c.place.client.host;
-    const ssh = h.git_protocol == .ssh and c.ctx.getenv("GITEA_TOKEN") == null;
+    const ssh = h.git_protocol == .ssh;
     const url = shape.text(item, if (ssh) "ssh_url" else "clone_url");
     const u = git.parseRemoteUrl(url) orelse return c.ctx.fail("invalid clone URL", .{});
     if (!target.segment(u.owner) or !target.segment(u.repo) or u.ssh != ssh or !same(shape.text(item, "full_name"), try std.mem.join(c.ctx.alloc, "/", &.{ u.owner, u.repo }))) return c.ctx.fail("clone URL does not match the repository", .{});
