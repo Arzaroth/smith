@@ -126,7 +126,7 @@ def arity(parts):
             continue
         if part in ("[flags]", "[OPTIONS]", "<COMMAND>", "[COMMAND]", "<command>") or part.startswith("[--"):
             continue
-        many = many or part.endswith("...")
+        many = many or part.rstrip("]").endswith("...")
         flag_instead = "|--" in part or "| --" in part
         low += not part.startswith("[") and not flag_instead
         # `{<base>...<head> | <base> <head>}`
