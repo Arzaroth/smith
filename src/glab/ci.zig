@@ -11,11 +11,14 @@ const Invocation = surface.Invocation;
 const Place = common.Place;
 const eql = common.eql;
 
+const actions = @import("../actions.zig");
 const git = @import("../git.zig");
 const query = @import("../cmd/common.zig").query;
 const select_flags = [_][]const u8{ "repo", "branch", "pipeline-id" };
 
 pub const answers = [_]Tool.Answer{
+    .{ .path = "ci run", .takes = &.{ "branch", "input", "repo", "web" }, .run = dispatch },
+    .{ .path = "job artifact", .takes = &.{ "repo", "path", "list-paths" }, .run = artifact },
     .{ .path = "ci list", .takes = &(common.list_flags ++ [_][]const u8{ "ref", "sha", "name", "source", "status", "username", "updated-after", "updated-before", "order", "sort" }), .run = list },
     .{ .path = "ci get", .takes = &(select_flags ++ common.out_flags ++ [_][]const u8{ "merge-request", "status", "with-job-details" }), .run = details },
     .{ .path = "ci status", .takes = &(select_flags ++ common.out_flags ++ [_][]const u8{ "wait", "live", "compact" }), .run = details },
@@ -30,10 +33,8 @@ pub const refusals = [_]Tool.Refusal{
     .{ .path = "ci cancel job", .why = "Forgejo cancels whole runs. Use smith --mode glab ci cancel pipeline" },
     .{ .path = "ci config", .why = "Forgejo uses Actions workflows" },
     .{ .path = "ci lint", .why = "Forgejo cannot lint GitLab CI files" },
-    .{ .path = "ci run", .why = "Forgejo needs a named workflow. Use smith --mode gh workflow run" },
     .{ .path = "ci run-trig", .why = "Forgejo has no GitLab pipeline trigger tokens" },
     .{ .path = "ci trigger", .why = "Forgejo has no manual GitLab jobs" },
-    .{ .path = "job artifact", .why = "Forgejo addresses artifacts by run. Use smith --mode gh run download" },
     .{ .path = "schedule", .why = "Forgejo keeps schedules in workflow files" },
 };
 
@@ -160,5 +161,87 @@ fn change(ctx: *Ctx, inv: *const Invocation) !u8 {
         if (eql(inv.path(), "ci delete")) try at.delete("/actions/runs/{d}", .{id}) else _ = try at.client.call(.POST, try at.path("/actions/runs/{d}/cancel", .{id}), .{});
         try ctx.out.print("{s} #{d}\n", .{ if (eql(inv.path(), "ci delete")) "Deleted" else "Canceled", id });
     }
+    return 0;
+}
+
+fn dispatch(ctx: *Ctx, inv: *const Invocation) !u8 {
+    var at = try common.place(ctx, inv, null);
+    if (inv.on("web")) {
+        try common.only(ctx, inv, &.{ "repo", "web" });
+        try ctx.openBrowser(try at.repo.webUrl(ctx.alloc, "/actions", .{}));
+        return 0;
+    }
+    const ref = inv.get("branch") orelse (if (!inv.given("repo")) try git.currentBranch(ctx) else null) orelse shape.text(try at.get("", .{}), "default_branch");
+    if (ref.len == 0) return common.usage(ctx, "supply a nonempty --branch", .{});
+    var selected: ?actions.Workflow = null;
+    var specs: []const actions.Input = &.{};
+    for (try actions.workflows(&at.client, at.repo, ref)) |workflow| {
+        const inputs = try actions.dispatchInputs(ctx, workflow) orelse continue;
+        if (selected != null) return ctx.fail("multiple workflows accept dispatches; select one with smith --mode gh workflow run FILE", .{});
+        selected = workflow;
+        specs = inputs;
+    }
+    const workflow = selected orelse return ctx.fail("no workflow on {s} accepts workflow_dispatch", .{ref});
+    var values: json.ObjectMap = .empty;
+    for (inv.names, inv.values) |flag, pair| {
+        if (!eql(flag, "input")) continue;
+        const split = std.mem.indexOfScalar(u8, pair, ':') orelse return common.usage(ctx, "use --input name:value", .{});
+        const key = pair[0..split];
+        var value = pair[split + 1 ..];
+        for (specs) |spec| {
+            if (!eql(key, spec.name)) continue;
+            inline for (.{ "int(", "float(", "string(", "bool(", "array(" }) |prefix| {
+                if (std.mem.startsWith(u8, value, prefix) and std.mem.endsWith(u8, value, ")")) {
+                    if (eql(prefix, "array(")) return common.usage(ctx, "Forgejo Actions inputs cannot be arrays", .{});
+                    value = value[prefix.len .. value.len - 1];
+                    break;
+                }
+            }
+            if (eql(spec.type, "choice") and !surface.contains(spec.options, value)) return common.usage(ctx, "invalid choice for {s}", .{key});
+            if (eql(spec.type, "boolean") and !eql(value, "true") and !eql(value, "false")) return common.usage(ctx, "{s} requires true or false", .{key});
+            if (eql(spec.type, "number")) _ = std.fmt.parseFloat(f64, value) catch return common.usage(ctx, "{s} requires a number", .{key});
+            try values.put(ctx.alloc, key, .{ .string = value });
+            break;
+        } else return common.usage(ctx, "unknown workflow input {s}", .{key});
+    }
+    for (specs) |spec| {
+        if (spec.required and spec.default.len == 0 and (values.get(spec.name) == null or values.get(spec.name).?.string.len == 0)) return common.usage(ctx, "supply --input {s}:value", .{spec.name});
+    }
+    const response = try at.send(.POST, "/actions/workflows/{s}/dispatches", .{try api.escape(ctx.alloc, workflow.file)}, .{ .ref = ref, .inputs = json.Value{ .object = values }, .return_run_info = true });
+    try ctx.out.print("Dispatched {s} on {s}\n", .{ try common.clean(ctx, workflow.file), try common.clean(ctx, ref) });
+    if (shape.text(response, "html_url").len != 0) try ctx.out.print("{s}\n", .{try common.clean(ctx, shape.text(response, "html_url"))});
+    return 0;
+}
+
+fn artifact(ctx: *Ctx, inv: *const Invocation) !u8 {
+    var at = try common.place(ctx, inv, null);
+    const ref = try branchRef(ctx, inv.arg(0).?);
+    const name = inv.arg(1).?;
+    const path = try query(ctx, try at.path("/actions/runs", .{}), &.{ .{ "ref", ref }, .{ "status", "success" } });
+    const runs = try at.client.listValues(path, 1, "workflow_runs");
+    if (runs.len == 0 or !eql(shape.text(runs[0], "status"), "success")) return ctx.fail("no successful run on {s}", .{ref});
+    const id = shape.int(runs[0], "id");
+    const tasks = try jobs(&at, runs[0]);
+    if (tasks.len != 1) return ctx.fail("Forgejo cannot separate artifacts by job in run {d}; use smith --mode gh run download {d}", .{ id, id });
+    if (!eql(shape.text(tasks[0], "name"), name)) return ctx.fail("run {d} has no job named {s}", .{ id, name });
+    const response = try at.get("/actions/runs/{d}/artifacts", .{id});
+    const items = if (response == .array) response.array.items else shape.elements(response, "artifacts");
+    const dir = try @import("../shim/gt_common.zig").inCwd(ctx, inv.get("path") orelse ".");
+    const cwd = std.Io.Dir.cwd();
+    var count: usize = 0;
+    for (items) |item| {
+        if (shape.on(item, "expired")) continue;
+        const artifact_id = shape.int(item, "id");
+        if (artifact_id <= 0 or (shape.int(item, "run_id") != 0 and shape.int(item, "run_id") != id)) return ctx.fail("invalid artifact in run {d}", .{id});
+        try cwd.createDirPath(ctx.io, dir);
+        const tmp = try std.fs.path.join(ctx.alloc, &.{ dir, try ctx.nonce() });
+        _ = try at.client.download(try at.path("/actions/artifacts/{d}/zip", .{artifact_id}), tmp, false);
+        defer cwd.deleteFile(ctx.io, tmp) catch {};
+        var files: std.ArrayList([]const u8) = .empty;
+        try @import("../unpack.zig").unpackListing(ctx, tmp, dir, .refuse, if (inv.on("list-paths")) &files else null);
+        for (files.items) |file| try ctx.out.print("{s}\n", .{try common.clean(ctx, file)});
+        count += 1;
+    }
+    if (count == 0) return ctx.fail("no unexpired artifacts in run {d}", .{id});
     return 0;
 }
