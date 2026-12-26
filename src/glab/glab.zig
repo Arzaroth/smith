@@ -95,6 +95,7 @@ pub fn shared(argv: []const []const u8) bool {
     const cmd = argv[0];
     if (surface.contains(&.{ "shim", "help", "--version", "-V" }, cmd)) return true;
     if (argv.len < 2) return false;
+    if (common.eql(cmd, "auth")) return common.eql(argv[1], "git-credential");
     if (common.eql(cmd, "config")) return surface.contains(&.{ "list", "unset" }, argv[1]);
     return common.eql(cmd, "completion") and !std.mem.startsWith(u8, argv[1], "-");
 }

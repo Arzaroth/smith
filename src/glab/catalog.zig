@@ -17,7 +17,7 @@ const Argv = common.Argv;
 const fmt = std.fmt.allocPrint;
 
 pub const answers = [_]Tool.Answer{
-    .{ .path = "label list", .takes = &common.list_flags, .run = list },
+    .{ .path = "label list", .takes = &(common.list_flags ++ [_][]const u8{"group"}), .run = list },
     .{ .path = "label get", .takes = &common.read_flags, .run = get },
     .{ .path = "label create", .takes = &.{ "repo", "name", "description", "color" }, .run = label },
     .{ .path = "label edit", .takes = &.{ "repo", "label-id", "new-name", "description", "color" }, .run = label },
@@ -56,6 +56,16 @@ fn target(ctx: *Ctx, inv: *const Invocation) !Place {
 fn list(ctx: *Ctx, inv: *const Invocation) !u8 {
     const as_json = try common.wantsJson(ctx, inv);
     const page = try common.Page.init(ctx, inv);
+    if (inv.get("group")) |org| {
+        try common.exclusive(ctx, inv, &.{ "repo", "group" });
+        if (org.len == 0 or eql(org, ".") or eql(org, "..") or std.mem.indexOfAny(u8, org, "/\\") != null) return common.usage(ctx, "expected an organization name", .{});
+        var client = try common.hostClient(ctx, null);
+        const path = try std.fmt.allocPrint(ctx.alloc, "/orgs/{s}/labels", .{try api.escape(ctx.alloc, org)});
+        const values = try page.all(&client, path, null);
+        if (as_json) return common.printJson(ctx, try shapes.list(ctx, .{ .host = client.host, .owner = org, .name = "" }, values, shapes.label));
+        for (values) |v| try ctx.out.print("{s}\t{s}\n", .{ try common.clean(ctx, shape.text(v, "name")), try common.clean(ctx, try shapes.color(ctx, v)) });
+        return 0;
+    }
     var at = try target(ctx, inv);
     const labels = eql(inv.path(), "label list");
     const releases = eql(inv.path(), "release list");

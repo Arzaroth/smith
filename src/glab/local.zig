@@ -18,14 +18,14 @@ const fmt = std.fmt.allocPrint;
 
 pub const answers = [_]Tool.Answer{
     .{ .path = "api", .takes = &.{ "field", "raw-field", "header", "hostname", "input", "method", "include", "paginate", "silent", "jq", "output" }, .run = request },
-    .{ .path = "auth login", .takes = &.{ "hostname", "api-protocol", "ssh-hostname", "git-protocol", "stdin", "token", "web", "insecure-storage" }, .run = auth },
+    .{ .path = "auth login", .takes = &.{ "hostname", "api-protocol", "ssh-hostname", "git-protocol", "setup-git-credential-helper", "stdin", "token", "web", "insecure-storage" }, .run = auth },
     .{ .path = "auth logout", .takes = &.{"hostname"}, .run = auth },
     .{ .path = "auth status", .takes = &.{ "hostname", "all", "show-token", "output", "jq" }, .run = auth },
     .{ .path = "config edit", .run = preference },
     .{ .path = "config get", .takes = &.{ "global", "host" }, .run = preference },
     .{ .path = "config set", .takes = &.{ "global", "host" }, .run = preference },
     .{ .path = "config path", .takes = &.{"dir"}, .run = preference },
-    .{ .path = "alias set", .run = alias },
+    .{ .path = "alias set", .takes = &.{"shell"}, .run = alias },
     .{ .path = "alias delete", .run = alias },
     .{ .path = "alias list", .run = alias },
 };
@@ -116,7 +116,11 @@ fn auth(ctx: *Ctx, inv: *const Invocation) !u8 {
         if (hostname == null) return common.usage(ctx, "give the Forgejo --hostname for this token", .{});
         ctx.stdin_data = token;
     }
-    return a.run();
+    if (!inv.on("setup-git-credential-helper")) return a.run();
+    const host = hostname orelse cfg.defaultName(ctx) orelse return common.usage(ctx, "give --hostname to configure the Git credential helper", .{});
+    const result = try a.run();
+    if (result != 0) return result;
+    return common.smith(ctx, &.{ "auth", "setup-git", "--hostname", host });
 }
 
 fn preference(ctx: *Ctx, inv: *const Invocation) !u8 {
@@ -149,9 +153,15 @@ fn alias(ctx: *Ctx, inv: *const Invocation) !u8 {
     const glab = @import("glab.zig");
     if (inv.arg(1)) |text| {
         if (glab.isCommand(name)) return common.usage(ctx, "{s} is a glab command", .{name});
-        const words = settings.split(ctx.alloc, text) catch return common.usage(ctx, "invalid alias expansion", .{});
-        if (words.len == 0 or !glab.isCommand(words[0])) return common.usage(ctx, "supply a glab command", .{});
-        _ = try commands.putAlias(ctx, &prefs.glab_aliases, name, text, true);
+        const expansion = if (inv.on("shell")) blk: {
+            if (std.mem.trim(u8, text, " \t\n").len == 0) return common.usage(ctx, "supply a shell command", .{});
+            break :blk try std.mem.concat(ctx.alloc, u8, &.{ "!", text });
+        } else blk: {
+            const words = settings.split(ctx.alloc, text) catch return common.usage(ctx, "invalid alias expansion", .{});
+            if (words.len == 0 or !glab.isCommand(words[0])) return common.usage(ctx, "supply a glab command", .{});
+            break :blk text;
+        };
+        _ = try commands.putAlias(ctx, &prefs.glab_aliases, name, expansion, true);
     } else try commands.removeAlias(ctx, &prefs.glab_aliases, name);
     try settings.save(ctx, prefs);
     return 0;
