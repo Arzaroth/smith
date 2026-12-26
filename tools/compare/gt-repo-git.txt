@@ -1,0 +1,18 @@
+gt repo sync alice/proj
+gt repo clone alice/proj --depth -1
+gt repo clone alice/proj --no-upstream --upstream-remote-name other
+gt repo fork alice/proj
+gt repo fork alice/proj --clone --add-remote
+gt repo clone alice/proj cloned --depth 1
+$ git -C cloned branch --list
+$ git -C cloned rev-list --count HEAD
+$ git clone -q $SERVER/alice/proj.git clone
+cd clone
+gt repo sync
+gt repo sync --branch feat
+gt repo sync --branch missing
+$ git branch --list
+gt repo archive --yes
+gt repo delete --yes
+@bob gt repo fork --fork-name itsmine
+@bob gt repo view bob/itsmine

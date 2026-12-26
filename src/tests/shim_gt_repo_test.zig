@@ -69,3 +69,27 @@ test "gt repo delete and archive never take yes from an inferred repository" {
     try gt.run(&h, 0, &.{ "repo", "delete", "o/r", "--yes" });
     try std.testing.expectEqual(1, h.mock.count(.DELETE, repo));
 }
+
+test "gt repo clone refuses a response that would send git to another host" {
+    var h: Harness = undefined;
+    try h.init(&.{.{ .path = repo, .body = "{\"full_name\":\"o/r\",\"clone_url\":\"https://other.invalid/o/r.git\",\"ssh_url\":\"git@other.invalid:o/r.git\"}" }}, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 2, &.{ "repo", "clone", "o/r", "--depth", "-1" });
+    try gt.run(&h, 2, &.{ "repo", "fork", "--clone", "--add-remote" });
+    try gt.run(&h, 2, &.{ "repo", "sync", "--branch", "../other" });
+    try std.testing.expectEqual(0, h.mock.count(.GET, repo));
+    try gt.run(&h, 1, &.{ "repo", "clone", "o/r" });
+    try std.testing.expect(std.mem.indexOf(u8, h.stderr(), "remote") != null);
+}
+
+test "gt repo sync starts a mirror update only when no branch is selected" {
+    var h: Harness = undefined;
+    try h.init(&.{ .{ .path = repo, .body = "{\"mirror\":true}" }, .{ .method = .POST, .path = repo ++ "/mirror-sync", .status = 200 } }, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 2, &.{ "repo", "sync", "--branch", "main" });
+    try gt.run(&h, 0, &.{ "repo", "sync", "--json", "branch,remote" });
+    try std.testing.expectEqualStrings("{\"branch\":\"\",\"remote\":\"\"}\n", h.stdout());
+    try std.testing.expectEqual(1, h.mock.count(.POST, repo ++ "/mirror-sync"));
+}
