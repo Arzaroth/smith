@@ -104,6 +104,7 @@ const Creation = struct {
     clone: Clone,
     base: []const u8 = "",
     base_repo: ?json.Value = null,
+    published: []const u8 = "",
 
     fn baseRepository(c: *Creation) !json.Value {
         if (c.base_repo == null) c.base_repo = try c.t.client.getValue(try c.t.repo.path(c.ctx.alloc, "", .{}));
@@ -244,12 +245,14 @@ const Creation = struct {
     fn publish(c: *Creation, given: Head) ![]const u8 {
         const ctx = c.ctx;
         var h = given;
+        c.published = h.repository;
         if (h.newer.len > 0) try common.warn(ctx, "Branch {s} is behind {s}/{s}; the pull request uses the remote branch", .{ h.local, h.remote, h.branch });
         if (!h.push and !h.needs_fork) return h.name(ctx);
         try c.checkEnabled();
         _ = try c.t.client.getValue(try c.t.repo.path(ctx.alloc, "/branches/{s}", .{try api.escape(ctx.alloc, c.base)}));
         if (h.needs_fork) {
             try c.makeFork(&h);
+            c.published = h.repository;
             h.owner = ownerOf(h.repository);
         }
         const r = try c.t.client.raw(.GET, try c.t.repo.path(ctx.alloc, "/pulls/{s}/{s}", .{ try api.escape(ctx.alloc, c.base), try api.escape(ctx.alloc, try h.name(ctx)) }), .{});
@@ -530,9 +533,14 @@ fn option(ctx: *Ctx, comptime name: []const u8, value: []const u8) ![]const u8 {
     return std.mem.concat(ctx.alloc, u8, &.{ name ++ "={base64}", std.base64.standard.Encoder.encode(encoded, value) });
 }
 
-pub fn publishBranch(ctx: *Ctx, inv: *const Invocation, t: *target.Place, base: []const u8, branch: []const u8) ![]const u8 {
+pub fn publishBranch(ctx: *Ctx, inv: *const Invocation, t: *target.Place, base: []const u8, branch: []const u8, tip: []const u8) ![]const u8 {
     var c: Creation = .{ .ctx = ctx, .inv = inv, .t = t, .clone = .{ .ctx = ctx, .place = t }, .base = base };
     const h = try c.head(branch);
     if (h.newer.len > 0) return ctx.fail("the remote backport branch has other commits", .{});
-    return c.publish(h);
+    const name = try c.publish(h);
+    const full = c.published;
+    if (full.len == 0) return ctx.fail("cannot verify the backport destination", .{});
+    const remote = try t.client.getValue(try std.fmt.allocPrint(ctx.alloc, "/repos/{s}/branches/{s}", .{ full, try api.escape(ctx.alloc, branch) }));
+    if (!eql(u8, shape.text(remote, "commit.id"), tip)) return ctx.fail("the remote backport branch changed", .{});
+    return name;
 }

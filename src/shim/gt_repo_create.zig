@@ -130,6 +130,7 @@ fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
         .issue_labels = try spelling(ctx, &client, inv.get("label-template"), "/label/templates"),
     });
     if (ctx.dry_run == null and !same(shape.text(item, "full_name"), full)) return ctx.fail("server created an unexpected repository", .{});
+    if (ctx.dry_run == null and inv.on("private") and !shape.on(item, "private")) return ctx.fail("server did not confirm the repository is private", .{});
     if (ids) |team_ids| _ = try client.call(.PUT, try std.fmt.allocPrint(ctx.alloc, "/teams/{d}/repos/{s}", .{ team_ids[0], full }), .{});
     if (ctx.dry_run != null) return 0;
     var place = target.Place{ .client = client, .repo = .{ .host = client.host, .owner = owner, .name = name } };
