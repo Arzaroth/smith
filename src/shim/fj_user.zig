@@ -466,8 +466,10 @@ fn gpg(ctx: *Ctx, args: []const []const u8, input: ?[]const u8) ![]const u8 {
 fn signedToken(ctx: *Ctx, client: *api.Client, key: []const u8) ![]const u8 {
     try ctx.out.writeAll("Fetching verification token...\n");
     const token = (try client.call(.GET, "/user/gpg_key_token", .{ .accept = "text/plain" })).body;
+    if (token.len != 64) return ctx.fail("invalid Forgejo verification challenge", .{});
+    for (token) |c| if (!std.ascii.isHex(c) or std.ascii.isUpper(c)) return ctx.fail("invalid Forgejo verification challenge", .{});
     try ctx.out.print("Signing verification token with key '{s}'...\n", .{key});
-    return gpg(ctx, &.{ "--armor", "--default-key", key, "--detach-sig" }, token);
+    return gpg(ctx, &.{ "--armor", "--local-user", key, "--detach-sig" }, token);
 }
 
 fn gpgUpload(ctx: *Ctx, inv: *const Invocation) !u8 {
@@ -491,7 +493,8 @@ fn gpgVerify(ctx: *Ctx, inv: *const Invocation) !u8 {
     var client = try common.server(ctx, inv);
     const key = try client.getValue(try numbered(ctx, "/user/gpg_keys", id));
     const key_id = shape.text(key, "key_id");
-    if (key_id.len == 0 or key_id[0] == '-') return ctx.fail("the server did not say which key {d} is", .{id});
+    if (shape.int(key, "id") != id or (key_id.len != 16 and key_id.len != 40 and key_id.len != 64)) return ctx.fail("unexpected identifier for key {d}", .{id});
+    for (key_id) |ch| if (!std.ascii.isHex(ch)) return ctx.fail("invalid identifier for key {d}", .{id});
     try ctx.out.writeAll("Verifying this key:\n");
     try showGpg(ctx, key, 0);
     const signature = try signedToken(ctx, &client, key_id);
