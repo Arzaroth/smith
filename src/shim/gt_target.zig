@@ -209,7 +209,7 @@ fn discover(ctx: *Ctx, inv: *const Invocation) ![]const u8 {
         // A fork's clone tracks origin, but its base repository is upstream.
         if (has_upstream and std.mem.eql(u8, tracked orelse "", "origin")) tracked = null;
     }
-    for ([_]?[]const u8{ try repo.defaultRemote(ctx), tracked, "upstream", "origin" }) |wanted| {
+    for ([_]?[]const u8{ (try @import("../settings.zig").load(ctx)).gt_remote, try repo.defaultRemote(ctx), tracked, "upstream", "origin" }) |wanted| {
         const name = wanted orelse continue;
         for (remotes) |r| if (std.mem.eql(u8, r.name, name) and try usable(ctx, r)) return located(ctx, r);
     }

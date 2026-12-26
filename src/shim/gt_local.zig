@@ -21,6 +21,10 @@ const surface = @import("surface.zig");
 const same = std.ascii.eqlIgnoreCase;
 
 pub const answers = [_]Tool.Answer{
+    .{ .path = "config get", .takes = &(accounts.item_flags ++ [_][]const u8{"show-source"}), .run = readConfig },
+    .{ .path = "config list", .takes = &accounts.item_flags, .run = readConfig },
+    .{ .path = "config path", .run = configPath },
+    .{ .path = "config set", .takes = &.{"host"}, .run = setConfig },
     .{ .path = "alias set", .takes = &.{"clobber"}, .run = alias },
     .{ .path = "alias delete", .takes = &.{ "all", "yes" }, .run = alias },
     .{ .path = "alias list", .takes = &@import("output.zig").flags, .run = alias },
@@ -143,10 +147,13 @@ fn validate(ctx: *Ctx, list: []const settings.Alias, name: []const u8) !void {
 
 pub fn expand(ctx: *Ctx, argv: []const []const u8) ![]const []const u8 {
     const s = try settings.loadLenient(ctx);
-    if (s.editor) |editor| ctx.editor = editor;
+    if (ctx.getenv("GITEA_CLI_EDITOR") orelse s.editor) |editor| ctx.editor = editor;
     if (s.browser) |browser| ctx.browser = browser;
-    if (s.pager) |pager| ctx.pager = pager;
-    if (s.prompt == .disabled or ctx.getenv("GITEA_CLI_NO_INPUT") != null) ctx.prompts = false;
+    if (ctx.getenv("GITEA_CLI_PAGER") orelse s.pager) |pager| ctx.pager = pager;
+    if (s.prompt == .disabled) ctx.prompts = false;
+    if (ctx.getenv("GITEA_CLI_COLOR") orelse s.gt_color) |color| {
+        if (eql(u8, color, "always")) ctx.color = true else if (eql(u8, color, "never")) ctx.color = false;
+    }
     if (argv.len == 0 or known(argv[0]) or lookup(s.gt_aliases, argv[0]) == null) return argv;
     try validate(ctx, s.gt_aliases, argv[0]);
     var args = argv;
@@ -200,5 +207,136 @@ fn alias(ctx: *Ctx, inv: *const Invocation) !u8 {
     }
     prefs.gt_aliases = list.items;
     try settings.save(ctx, prefs);
+    return 0;
+}
+
+fn configPath(ctx: *Ctx, _: *const Invocation) !u8 {
+    try ctx.out.print("{s}\n{s}\n", .{ try settings.path(ctx), try std.fs.path.join(ctx.alloc, &.{ try config.dir(ctx), "hosts.zon" }) });
+    return 0;
+}
+
+const Value = struct {
+    value: json.Value,
+    source: []const u8,
+    fn str(s: []const u8, from: []const u8) Value {
+        return .{ .value = shapes.string(s), .source = from };
+    }
+    fn pref(v: ?[]const u8, default: []const u8) Value {
+        return if (v) |s| str(s, "config.zon") else str(default, "default");
+    }
+    fn env(ctx: *Ctx, key: []const u8, fallback: Value) Value {
+        return if (ctx.getenv(key)) |v| str(v, key) else fallback;
+    }
+};
+const Key = enum { browser, client_cert, client_key, color, default_host, editor, extension_hosts, extension_owners, extensions, git_protocol, headers, http_timeout, hyperlinks, insecure, markdown, oauth_client_id, pager, prompt, remote, ssh_agent, ssh_certificate_principal, ssh_host, ssh_key, ssh_key_fingerprint, update_notifier, user, version };
+
+fn settingValue(ctx: *Ctx, inv: *const Invocation, s: settings.Settings, host: ?config.Host, base: ?[]const u8, key: Key) !?Value {
+    const source = "hosts.zon";
+    const v: Value = switch (key) {
+        .browser => if (s.browser != null) Value.pref(s.browser, "") else Value.env(ctx, "BROWSER", Value.str("", "default")),
+        .editor => Value.env(ctx, "GITEA_CLI_EDITOR", if (s.editor != null) Value.pref(s.editor, "") else Value.env(ctx, "VISUAL", Value.env(ctx, "EDITOR", Value.str("", "default")))),
+        .pager => Value.env(ctx, "GITEA_CLI_PAGER", if (s.pager != null) Value.pref(s.pager, "") else Value.env(ctx, "PAGER", Value.str("", "default"))),
+        .prompt => Value.pref(if (s.prompt) |p| @tagName(p) else null, "enabled"),
+        .color => Value.env(ctx, "GITEA_CLI_COLOR", Value.pref(s.gt_color, "auto")),
+        .remote => Value.pref(s.gt_remote, ""),
+        .version => Value.str("1", "default"),
+        .default_host => Value.str(base orelse return null, if (inv.given("host")) "--host" else if (ctx.getenv("GITEA_CLI_HOST") != null) "GITEA_CLI_HOST" else if (ctx.getenv("GITEA_INSTANCE_URL") != null) "GITEA_INSTANCE_URL" else source),
+        .git_protocol => if (host) |h| Value.str(@tagName(h.git_protocol), source) else Value.pref(if (s.git_protocol) |p| @tagName(p) else null, "https"),
+        .user => Value.str((host orelse return null).user orelse return null, source),
+        .ssh_host => Value.str((host orelse return null).ssh_host orelse return null, source),
+        .oauth_client_id => Value.str((host orelse return null).oauth_client_id orelse "", source),
+        .extensions, .update_notifier => Value.str("disabled", "smith"),
+        .extension_hosts, .extension_owners => .{ .value = .{ .array = .init(ctx.alloc) }, .source = "smith" },
+        .markdown => Value.str("raw", "smith"),
+        .hyperlinks => Value.str("never", "smith"),
+        .insecure => if (host != null) .{ .value = .{ .bool = false }, .source = "smith" } else return null,
+        .headers => if (host != null) .{ .value = .{ .object = .empty }, .source = "smith" } else return null,
+        else => return null,
+    };
+    return v;
+}
+
+fn readConfig(ctx: *Ctx, inv: *const Invocation) !u8 {
+    const s = try settings.load(ctx);
+    const cfg = try config.load(ctx);
+    const requested = target.instance(ctx, inv);
+    const active = if (requested) |url| try target.account(ctx, cfg, url, inv.get("user")) else cfg.defaultHost(ctx);
+    if (inv.given("user") and (!inv.given("host") or active == null)) return common.usage(ctx, "select an account with --host and --user", .{});
+    const base = if (active) |h| try h.webBase(ctx.alloc) else if (requested) |url| try (try target.parseInstance(ctx, url)).webBase(ctx.alloc) else null;
+    const one = if (inv.arg(0)) |raw| std.meta.stringToEnum(Key, raw) orelse return common.usage(ctx, "unknown setting {s}", .{raw}) else null;
+    const out = try @import("output.zig").wanted(ctx, inv);
+    if (one) |key| if (out) |o| if (inv.given("json") or inv.given("csv")) for (o.fields) |f| if (!eql(u8, @tagName(key), f)) return common.usage(ctx, "output field differs from requested setting", .{});
+    var obj: json.ObjectMap = .empty;
+    for (inv.command.?.json) |name| {
+        const key = std.meta.stringToEnum(Key, name) orelse continue;
+        if (one != null and key != one.?) continue;
+        const got = try settingValue(ctx, inv, s, active, base, key) orelse {
+            if (one != null) return 1;
+            continue;
+        };
+        if (out == null) {
+            if (one == null) try ctx.out.print("{s}\t", .{name});
+            try ctx.out.writeAll(try common.plain(ctx.alloc, got.value));
+            if (inv.on("show-source")) try ctx.out.print("\t{s}", .{got.source});
+            try ctx.out.writeByte('\n');
+        } else if (inv.on("show-source")) {
+            var pair: json.ObjectMap = .empty;
+            try pair.put(ctx.alloc, "source", shapes.string(got.source));
+            try pair.put(ctx.alloc, "value", got.value);
+            try obj.put(ctx.alloc, name, .{ .object = pair });
+        } else try obj.put(ctx.alloc, name, got.value);
+    }
+    if (out) |o| {
+        var selected = o;
+        if (!inv.given("json") and !inv.given("csv")) selected.fields = obj.keys();
+        try selected.write(ctx, &.{obj}, true);
+    }
+    return 0;
+}
+
+fn setConfig(ctx: *Ctx, inv: *const Invocation) !u8 {
+    const key = std.meta.stringToEnum(Key, inv.arg(0).?) orelse return common.usage(ctx, "unknown setting", .{});
+    const v = inv.arg(1).?;
+    const per = inv.get("host");
+    if (per != null and key != .git_protocol and key != .ssh_host) return common.usage(ctx, "this preference is global", .{});
+    const lock = try config.lockHosts(ctx);
+    defer lock.close(ctx.io);
+    if (key == .default_host or per != null) {
+        var cfg = try config.load(ctx);
+        const which = per orelse v;
+        if (key == .default_host and v.len == 0) cfg.default_host = null else {
+            const h = try target.account(ctx, cfg, which, null) orelse return common.usage(ctx, "select a configured instance", .{});
+            if (key == .default_host) cfg.default_host = h.name else {
+                const hosts = try ctx.alloc.dupe(config.Host, cfg.hosts);
+                for (hosts) |*account| {
+                    if (!same(account.name, h.name)) continue;
+                    switch (key) {
+                        .git_protocol => account.git_protocol = std.meta.stringToEnum(config.Protocol, v) orelse return common.usage(ctx, "expected ssh or https", .{}),
+                        .ssh_host => {
+                            if (v.len > 0 and (!target.segment(v) or std.mem.indexOfScalar(u8, v, '@') != null)) return common.usage(ctx, "invalid SSH host", .{});
+                            account.ssh_host = if (v.len > 0) v else null;
+                        },
+                        else => unreachable,
+                    }
+                }
+                cfg.hosts = hosts;
+            }
+        }
+        try config.save(ctx, cfg);
+        return 0;
+    }
+    var s = try settings.load(ctx);
+    const optional = if (v.len > 0) v else null;
+    switch (key) {
+        .editor => s.editor = optional,
+        .browser => s.browser = optional,
+        .pager => s.pager = optional,
+        .prompt => s.prompt = std.meta.stringToEnum(settings.Prompt, v) orelse return common.usage(ctx, "expected enabled or disabled", .{}),
+        .git_protocol => s.git_protocol = std.meta.stringToEnum(config.Protocol, v) orelse return common.usage(ctx, "expected ssh or https", .{}),
+        .color => s.gt_color = if (surface.contains(&.{ "auto", "always", "never" }, v)) v else return common.usage(ctx, "invalid color setting", .{}),
+        .remote => s.gt_remote = if (optional) |r| try @import("gt_repo_git.zig").remoteName(ctx, r) else null,
+        else => return common.usage(ctx, "smith cannot set {s}", .{@tagName(key)}),
+    }
+    try settings.save(ctx, s);
     return 0;
 }
