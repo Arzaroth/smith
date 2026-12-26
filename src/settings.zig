@@ -32,7 +32,7 @@ pub const Settings = struct {
 
 pub const Prompt = enum { enabled, disabled };
 
-fn path(ctx: *Ctx) ![]const u8 {
+pub fn path(ctx: *Ctx) ![]const u8 {
     return std.fs.path.join(ctx.alloc, &.{ try config.dir(ctx), "config.zon" });
 }
 

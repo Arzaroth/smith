@@ -376,7 +376,7 @@ fn chosenHost(ctx: *Ctx, cfg: config.Config, args: *const cli.Args) ![]const u8 
     return ctx.fail("pass --hostname; smith is logged in to several hosts ({s})", .{try std.mem.join(ctx.alloc, ", ", names.items)});
 }
 
-fn logout(ctx: *Ctx, args: *const cli.Args) !u8 {
+pub fn logout(ctx: *Ctx, args: *const cli.Args) !u8 {
     const lock = try config.lockHosts(ctx);
     defer lock.close(ctx.io);
     var cfg = try config.load(ctx);
@@ -476,12 +476,12 @@ fn setupGit(ctx: *Ctx, args: *const cli.Args) !u8 {
     return 0;
 }
 
-fn helperKey(ctx: *Ctx, h: config.Host) ![]const u8 {
+pub fn helperKey(ctx: *Ctx, h: config.Host) ![]const u8 {
     return std.fmt.allocPrint(ctx.alloc, "credential.{s}.helper", .{try h.webBase(ctx.alloc)});
 }
 
 /// The helper git runs.
-fn helperCommand(ctx: *Ctx) ![]const u8 {
+pub fn helperCommand(ctx: *Ctx) ![]const u8 {
     return std.fmt.allocPrint(ctx.alloc, "!{s} auth git-credential", .{try shellQuote(ctx.alloc, try ctx.ownPath())});
 }
 
@@ -492,7 +492,7 @@ fn configureGit(ctx: *Ctx, h: config.Host, helper: []const u8) !void {
 }
 
 /// Whether git already asks this very binary for the host's credentials.
-fn gitConfigured(ctx: *Ctx, h: config.Host, helper: []const u8) !bool {
+pub fn gitConfigured(ctx: *Ctx, h: config.Host, helper: []const u8) !bool {
     const helpers = try git.capture(ctx, &.{ "config", "--global", "--get-all", try helperKey(ctx, h) }) orelse return false;
     var lines = std.mem.splitScalar(u8, helpers, '\n');
     while (lines.next()) |line| if (std.mem.eql(u8, line, helper)) return true;

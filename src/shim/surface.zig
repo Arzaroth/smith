@@ -15,7 +15,7 @@ pub const Surface = struct {
     }
 
     /// The command `word` names below `parent` ("" for the top).
-    fn child(s: *const Surface, parent: []const u8, word: []const u8) ?*const Command {
+    pub fn child(s: *const Surface, parent: []const u8, word: []const u8) ?*const Command {
         for (s.commands) |*c| {
             const name = c.below(parent) orelse continue;
             if (std.mem.eql(u8, name, word)) return c;
