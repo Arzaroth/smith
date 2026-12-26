@@ -13,6 +13,7 @@ const fmt = std.fmt.allocPrint;
 const same = std.ascii.eqlIgnoreCase;
 
 fn sameTarget(r: repo.Repo, url: Str) bool {
+    if (!git.rootRemote(url)) return false;
     const u = git.parseRemoteUrl(url) orelse return false;
     const host = if (u.ssh) r.host.matches(u.host) else same(r.host.name, u.host) and same(r.host.scheme, u.scheme);
     return host and same(r.owner, u.owner) and same(r.name, u.repo);

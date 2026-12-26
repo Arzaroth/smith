@@ -568,7 +568,8 @@ fn sourceOf(ctx: *Ctx, inv: *const Invocation, at: *Place, push: bool) !Source {
         var lines = std.mem.tokenizeAny(u8, urls, "\r\n");
         const first = lines.next() orelse return ctx.fail("no push destination for {s}", .{to});
         const u = git.parseRemoteUrl(first) orelse return ctx.fail("unrecognized push destination for {s}", .{to});
-        if (lines.next() != null or !at.repo.host.matches(u.host) or !std.ascii.eqlIgnoreCase(u.owner, owner orelse at.repo.owner) or !std.ascii.eqlIgnoreCase(u.repo, source_repo))
+        const same_host = if (u.ssh) at.repo.host.matches(u.host) else std.ascii.eqlIgnoreCase(at.repo.host.name, u.host) and std.ascii.eqlIgnoreCase(at.repo.host.scheme, u.scheme);
+        if (lines.next() != null or !git.rootRemote(first) or !same_host or !std.ascii.eqlIgnoreCase(u.owner, owner orelse at.repo.owner) or !std.ascii.eqlIgnoreCase(u.repo, source_repo))
             return ctx.fail("refusing to push: {s} must push only to the selected head repository", .{to});
         remote = to;
     } else if (inv.get("source-branch") == null and inv.get("head") == null) {
