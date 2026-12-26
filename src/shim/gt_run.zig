@@ -19,6 +19,8 @@ pub const answers = [_]Tool.Answer{
     .{ .path = "run watch", .takes = &(common.write_flags ++ .{ "interval", "timeout", "expect-head" }), .run = watch },
     .{ .path = "run jobs", .takes = &common.in_repo, .run = jobs },
     .{ .path = "run artifact list", .takes = &common.in_repo, .run = artifacts },
+    .{ .path = "run logs", .takes = &(no_output ++ .{ "clobber", "dir", "failed", "follow", "interval", "job", "output", "skip-existing", "tail", "timeout", "timestamps" }), .run = logs },
+    .{ .path = "run download", .takes = &(no_output ++ .{ "clobber", "dir", "name", "output", "pattern", "skip-existing", "zip" }), .run = @import("gt_artifact.zig").download },
     .{ .path = "run cancel", .takes = &(common.write_flags ++ .{"force"}), .run = change },
     .{ .path = "run rerun", .takes = &(common.write_flags ++ .{ "job", "failed" }), .run = change },
     .{ .path = "run delete", .takes = &(no_output ++ .{"yes"}), .run = change },
@@ -151,28 +153,122 @@ fn view(ctx: *Ctx, inv: *const Invocation) !u8 {
     if (inv.on("web")) {
         try ctx.openBrowser(shape.text(focus, "url"));
     } else if (logging) {
-        try emitLogs(ctx, &reader, shape.elements(run, "jobs"), inv.on("log-failed"));
+        try emitLogs(ctx, &reader, shape.elements(run, "jobs"), .{ .failed = inv.on("log-failed") });
     } else _ = try p.one(run, act.detail_fields);
     return if (inv.on("exit-status") and act.completed(focus) and !eql(u8, act.state(focus), "success")) 5 else 0;
 }
 
-fn emitLogs(ctx: *Ctx, reader: *act.Reader, items: []const json.Value, failed_only: bool) !void {
+const LogOptions = struct {
+    failed: bool = false,
+    timestamps: bool = false,
+    tail: u32 = 0,
+
+    fn write(opts: LogOptions, ctx: *Ctx, data: []const u8, prefix: []const u8) !void {
+        var rest = data;
+        if (opts.tail != 0) {
+            var remaining = opts.tail;
+            var at = data.len;
+            if (at > 0 and data[at - 1] == '\n') at -= 1;
+            while (at > 0) {
+                at -= 1;
+                if (data[at] != '\n') continue;
+                remaining -= 1;
+                if (remaining == 0) {
+                    rest = data[at + 1 ..];
+                    break;
+                }
+            }
+        }
+        while (rest.len > 0) {
+            const end = if (std.mem.indexOfScalar(u8, rest, '\n')) |n| n + 1 else rest.len;
+            var line = rest[0..end];
+            rest = rest[end..];
+            if (!opts.timestamps) {
+                if (std.mem.indexOfScalar(u8, line, ' ')) |i| {
+                    if (term.parseTime(line[0..i]) != null) line = line[i + 1 ..];
+                }
+            }
+            if (prefix.len > 0) try ctx.out.print("{s}\t", .{prefix});
+            try ctx.out.writeAll(if (ctx.stdout_tty) try term.clean(ctx.alloc, line, true) else line);
+        }
+    }
+};
+
+fn emitLogs(ctx: *Ctx, reader: *act.Reader, items: []const json.Value, opts: LogOptions) !void {
     var printed = false;
     for (items) |job| {
-        if (failed_only and !act.failed(job)) continue;
+        if (opts.failed and !act.failed(job)) continue;
         const id = shape.int(job, "id");
         const attempt = shape.int(job, "run_attempt");
-        var steps = false;
-        if (failed_only) for (shape.elements(job, "steps")) |step| {
+        var data: std.ArrayList(u8) = .empty;
+        if (opts.failed) for (shape.elements(job, "steps")) |step| {
             if (!act.failed(step)) continue;
-            const data = try reader.logs(id, attempt, shape.int(step, "number")) orelse continue;
-            try ctx.out.writeAll(data);
-            steps = true;
+            const part = try reader.logs(id, attempt, shape.int(step, "number")) orelse continue;
+            try data.appendSlice(ctx.alloc, part);
         };
-        if (!steps) try ctx.out.writeAll(try reader.logs(id, attempt, null) orelse return ctx.fail("logs unavailable for job {d}", .{id}));
+        const content = if (data.items.len > 0) data.items else try reader.logs(id, attempt, null) orelse continue;
+        try ctx.err.print("{s} (job {d})\n", .{ try term.clean(ctx.alloc, shape.text(job, "name"), false), id });
+        try opts.write(ctx, content, "");
         printed = true;
     }
     if (!printed) return ctx.fail("no matching job logs", .{});
+}
+
+fn logs(ctx: *Ctx, inv: *const Invocation) !u8 {
+    const ref = try act.Reference.parse(ctx, inv);
+    const archive = inv.given("output") or inv.given("dir");
+    const follow = inv.on("follow");
+    const selected = inv.given("job") or ref.job != null;
+    const tail = if (inv.get("tail")) |n| std.fmt.parseInt(u32, n, 10) catch 0 else 0;
+    if (inv.given("tail") and tail == 0) return common.usage(ctx, "--tail must be positive", .{});
+    if (!follow and (inv.given("interval") or inv.given("timeout"))) return common.usage(ctx, "--interval and --timeout require --follow", .{});
+    if (archive and (selected or follow or inv.on("failed") or inv.on("timestamps") or tail > 0)) return common.usage(ctx, "--output and --dir save the whole log archive", .{});
+    if (!archive and (inv.on("clobber") or inv.on("skip-existing"))) return common.usage(ctx, "choose --output or --dir to save logs", .{});
+    if ((follow and tail > 0) or (inv.on("failed") and (follow or selected))) return common.usage(ctx, "incompatible log filters", .{});
+    const poll = try Poll.init(ctx, inv);
+    const s = try forJob(ctx, inv, ref);
+    if (archive) {
+        const d = try @import("gt_artifact.zig").Destination.init(ctx, inv);
+        const reader: act.Reader = .init(ctx, s.place);
+        try d.save(reader.client, try reader.path("/runs/{d}/logs", .{s.id}), try std.fmt.allocPrint(ctx.alloc, "run-{d}-logs.zip", .{s.id}));
+        return 0;
+    }
+    const opts: LogOptions = .{ .failed = inv.on("failed"), .timestamps = inv.on("timestamps"), .tail = tail };
+    const start = std.Io.Clock.awake.now(ctx.io);
+    const outer = ctx.alloc;
+    var progress: std.AutoHashMapUnmanaged(i64, struct { attempt: i64, pos: usize }) = .empty;
+    while (true) {
+        var arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
+        defer arena.deinit();
+        ctx.alloc = arena.allocator();
+        defer ctx.alloc = outer;
+        var reader: act.Reader = .init(ctx, s.place);
+        const raw = try reader.rawRun(s.id);
+        const all = try reader.jobsOf(raw, try reader.rawJobs(s.id), opts.failed);
+        const one = try jobOf(ctx, inv, ref, s.id, all);
+        const items: []const json.Value = if (one) |j| &.{j} else all;
+        if (!follow) {
+            try emitLogs(ctx, &reader, items, opts);
+            return 0;
+        }
+        const focus = one orelse json.Value{ .object = try reader.run(raw) };
+        for (items) |job| {
+            const id = shape.int(job, "id");
+            const attempt = shape.int(job, "run_attempt");
+            const data = try reader.logs(id, attempt, null) orelse continue;
+            const slot = try progress.getOrPut(outer, id);
+            const previous = if (slot.found_existing and slot.value_ptr.attempt == attempt and slot.value_ptr.pos <= data.len) slot.value_ptr.pos else 0;
+            const end = if (act.completed(job) or act.completed(focus)) data.len else if (std.mem.lastIndexOfScalar(u8, data, '\n')) |i| i + 1 else 0;
+            if (end > previous) try opts.write(ctx, data[previous..end], if (items.len > 1) try term.clean(ctx.alloc, shape.text(job, "name"), false) else "");
+            slot.value_ptr.* = .{ .attempt = attempt, .pos = end };
+        }
+        try ctx.out.flush();
+        if (act.completed(focus)) return if (progress.count() > 0) 0 else ctx.fail("no matching job logs", .{});
+        const left = poll.timeout - start.durationTo(std.Io.Clock.awake.now(ctx.io)).nanoseconds;
+        if (left <= 0) return 3;
+        try ctx.io.sleep(.fromNanoseconds(@min(left, poll.interval)), .awake);
+        if (start.durationTo(std.Io.Clock.awake.now(ctx.io)).nanoseconds >= poll.timeout) return 3;
+    }
 }
 
 fn change(ctx: *Ctx, inv: *const Invocation) !u8 {
@@ -228,7 +324,7 @@ pub const Poll = struct {
                 return 6;
             };
             if (act.completed(run)) {
-                if (p) |printer| _ = try printer.one(run, act.detail_fields) else try emitLogs(ctx, &reader, shape.elements(run, "jobs"), false);
+                if (p) |printer| _ = try printer.one(run, act.detail_fields) else try emitLogs(ctx, &reader, shape.elements(run, "jobs"), .{});
                 return if (eql(u8, act.state(run), "success")) 0 else 5;
             }
             const left = poll.timeout - start.durationTo(std.Io.Clock.awake.now(ctx.io)).nanoseconds;

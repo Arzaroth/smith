@@ -116,6 +116,7 @@ test {
     refAll(@import("shim/gt_package.zig"));
     refAll(@import("shim/gt_run.zig"));
     refAll(@import("shim/gt_actions.zig"));
+    refAll(@import("shim/gt_artifact.zig"));
     refAll(@import("shim/gt_workflow.zig"));
     refAll(@import("shim/gt_runner.zig"));
     refAll(@import("shim/gt_scope.zig"));
