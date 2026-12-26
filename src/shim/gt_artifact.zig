@@ -11,7 +11,7 @@ const common = @import("gt_common.zig");
 const act = @import("gt_actions.zig");
 const shape = @import("shape.zig");
 const surface = @import("surface.zig");
-const cwd = std.Io.Dir.cwd();
+const cwd = std.Io.Dir.cwd;
 
 pub const Destination = struct {
     dir: []const u8,
@@ -43,9 +43,9 @@ pub const Destination = struct {
             }
             break :blk try common.inCwd(ctx, out);
         } else try std.fs.path.join(ctx.alloc, &.{ d.dir, name });
-        if (std.fs.path.dirname(path)) |parent| try cwd.createDirPath(ctx.io, parent);
+        if (std.fs.path.dirname(path)) |parent| try cwd().createDirPath(ctx.io, parent);
         if (d.existing != .replace) {
-            if (cwd.statFile(ctx.io, path, .{ .follow_symlinks = false })) |_| {
+            if (cwd().statFile(ctx.io, path, .{ .follow_symlinks = false })) |_| {
                 if (d.existing == .keep) return;
                 return common.usage(ctx, "{s} already exists", .{path});
             } else |e| if (e != error.FileNotFound) return ctx.fail("cannot check {s}: {t}", .{ path, e });
@@ -99,16 +99,16 @@ pub fn download(ctx: *Ctx, inv: *const Invocation) !u8 {
             try dest.save(reader.client, url, try std.fmt.allocPrint(ctx.alloc, "{s}.zip", .{name}));
             continue;
         }
-        try cwd.createDirPath(ctx.io, dest.dir);
+        try cwd().createDirPath(ctx.io, dest.dir);
         const dir = if (single) dest.dir else try std.fs.path.join(ctx.alloc, &.{ dest.dir, name });
         if (!single) {
-            if (cwd.statFile(ctx.io, dir, .{ .follow_symlinks = false })) |stat| {
+            if (cwd().statFile(ctx.io, dir, .{ .follow_symlinks = false })) |stat| {
                 if (stat.kind != .directory) return ctx.fail("unsafe artifact directory", .{});
             } else |e| if (e != error.FileNotFound) return e;
         }
         const path = try std.fs.path.join(ctx.alloc, &.{ dest.dir, try ctx.nonce() });
         _ = try reader.client.download(url, path, false);
-        defer cwd.deleteFile(ctx.io, path) catch {};
+        defer cwd().deleteFile(ctx.io, path) catch {};
         try unpack.unpack(ctx, path, dir, dest.existing);
     }
     return 0;

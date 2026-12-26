@@ -40,12 +40,13 @@ pub const tool: Tool = Tool.validate(.{
     },
     .exit = .{ .usage = 2, .auth = 4, .no_command = 0 },
     .error_format = "GITEA_CLI_ERROR_FORMAT",
+    .expand = @import("gt_local.zig").expand,
     .answers = &([_]Tool.Answer{
         .{ .path = "version", .run = version },
+        .{ .path = "schema", .takes = &.{"jq"}, .run = schema },
         .{ .path = "auth status", .takes = &(output.flags ++ [_][]const u8{ "active", "verify", "host", "user" }), .run = authStatus },
         .{ .path = "auth token", .takes = &.{ "host", "user" }, .run = authToken },
-        .{ .path = "config get", .takes = &(output.flags ++ [_][]const u8{"host"}), .run = configGet },
-    } ++ @import("gt_api.zig").answers ++ read.answers ++ @import("gt_issue.zig").answers ++ @import("gt_discussion.zig").answers ++ @import("gt_label.zig").answers ++ @import("gt_milestone.zig").answers ++ @import("gt_pull.zig").answers ++ @import("gt_review.zig").answers ++ @import("gt_repo.zig").answers ++ @import("gt_branch.zig").answers ++ @import("gt_commit.zig").answers ++ @import("gt_tag.zig").answers ++ @import("gt_release.zig").answers ++ @import("gt_org.zig").answers ++ @import("gt_admin.zig").answers ++ @import("gt_user.zig").answers ++ @import("gt_time.zig").answers ++ @import("gt_package.zig").answers ++ @import("gt_run.zig").answers ++ @import("gt_runner.zig").answers ++ @import("gt_secret.zig").answers ++ @import("gt_webhook.zig").answers ++ @import("gt_wiki.zig").answers ++ @import("gt_local.zig").answers),
+    } ++ @import("gt_api.zig").answers ++ read.answers ++ @import("gt_search.zig").answers ++ @import("gt_checkout.zig").answers ++ @import("gt_backport.zig").answers ++ @import("gt_issue.zig").answers ++ @import("gt_discussion.zig").answers ++ @import("gt_label.zig").answers ++ @import("gt_milestone.zig").answers ++ @import("gt_pull.zig").answers ++ @import("gt_review.zig").answers ++ @import("gt_repo.zig").answers ++ @import("gt_branch.zig").answers ++ @import("gt_commit.zig").answers ++ @import("gt_tag.zig").answers ++ @import("gt_release.zig").answers ++ @import("gt_org.zig").answers ++ @import("gt_admin.zig").answers ++ @import("gt_user.zig").answers ++ @import("gt_time.zig").answers ++ @import("gt_package.zig").answers ++ @import("gt_run.zig").answers ++ @import("gt_runner.zig").answers ++ @import("gt_secret.zig").answers ++ @import("gt_webhook.zig").answers ++ @import("gt_wiki.zig").answers ++ @import("gt_local.zig").answers),
     .refusals = &([_]Tool.Refusal{
         .{ .path = "extension", .why = "extensions are programs written for gt itself" },
         .{ .path = "skill", .why = "it installs agent skills for gt" },
@@ -147,35 +148,36 @@ fn authToken(ctx: *Ctx, inv: *const Invocation) !u8 {
     return 0;
 }
 
-fn configGet(ctx: *Ctx, inv: *const Invocation) !u8 {
-    const key = inv.arg(0).?;
-    const known = enum { default_host, git_protocol, ssh_host, user };
-    const setting = std.meta.stringToEnum(known, key) orelse {
-        try ctx.err.print("smith answers default_host, git_protocol, ssh_host and user, not \"{s}\"\n", .{key});
-        return error.Usage;
-    };
-    const cfg = try config.load(ctx);
-    const value: ?[]const u8 = if (setting == .default_host) blk: {
-        const h = cfg.defaultHost(ctx) orelse break :blk null;
-        break :blk try h.webBase(ctx.alloc);
-    } else blk: {
-        const url = target.instance(ctx, inv) orelse if (cfg.defaultHost(ctx)) |h| try h.webBase(ctx.alloc) else {
-            try ctx.err.print("pass --host with the server's URL to read {s}\n", .{key});
-            return error.Usage;
-        };
-        const h = try target.account(ctx, cfg, url, null) orelse break :blk null;
-        break :blk switch (setting) {
-            .default_host => unreachable,
-            .git_protocol => @tagName(h.git_protocol),
-            .ssh_host => h.ssh_host,
-            .user => h.user,
-        };
-    };
-    if (value == null) return 1;
-    if (try output.wanted(ctx, inv)) |out| {
-        var item: std.json.ObjectMap = .empty;
-        try item.put(ctx.alloc, key, .{ .string = value.? });
-        try out.write(ctx, &.{item}, true);
-    } else try ctx.out.print("{s}\n", .{value.?});
+fn schema(ctx: *Ctx, inv: *const Invocation) !u8 {
+    var path: []const u8 = "";
+    for (inv.positionals) |word| {
+        const child = recorded.child(path, word) orelse return @import("gt_common.zig").usage(ctx, "unknown command {s}", .{word});
+        path = child.path;
+    }
+    const Entry = struct { command: []const u8, fields: []const std.json.Value };
+    var result: std.ArrayList(Entry) = .empty;
+    const a = ctx.alloc;
+    for (recorded.commands) |cmd| {
+        if (cmd.types.len == 0) continue;
+        if (path.len != 0 and (!std.mem.startsWith(u8, cmd.path, path) or (cmd.path.len != path.len and cmd.path[path.len] != ' '))) continue;
+        const fields = try a.alloc(std.json.Value, cmd.types.len);
+        for (fields, cmd.json, cmd.types) |*field, name, t| {
+            var obj: std.json.ObjectMap = .empty;
+            if (t.format) |s| try obj.put(a, "format", .{ .string = s });
+            if (t.items) |s| try obj.put(a, "items", .{ .string = s });
+            try obj.put(a, "name", .{ .string = name });
+            if (t.nullable) try obj.put(a, "nullable", .{ .bool = true });
+            if (t.type) |s| try obj.put(a, "type", .{ .string = s });
+            field.* = .{ .object = obj };
+        }
+        try result.append(a, .{ .command = try std.fmt.allocPrint(a, "gt {s}", .{cmd.path}), .fields = fields });
+    }
+    if (result.items.len == 0) return @import("gt_common.zig").usage(ctx, "gt {s} has no fixed JSON fields", .{path});
+    const report = .{ .commands = result.items, .schema_version = @as(u8, 1) };
+    ctx.jq = inv.get("jq");
+    if (ctx.jq != null or ctx.stdout_tty) try api.printJson(ctx, report) else {
+        try std.json.Stringify.value(report, .{}, ctx.out);
+        try ctx.out.writeByte('\n');
+    }
     return 0;
 }

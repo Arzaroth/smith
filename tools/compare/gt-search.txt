@@ -1,0 +1,16 @@
+gt search issue
+gt search issue --include-prs --state all
+gt search issue --author @me --assignee bob
+gt search issue --label bug
+gt search issue --label nonexistent
+gt search issue --milestone v1
+gt search pr --state all
+gt search pr --merged
+gt search pr --merged=false --state open
+gt search pr --review-requested
+gt search pr --team devs
+gt search pr --merged --state open
+gt pr status
+gt status --runs=false
+gt status --exclude alice/proj
+gt status

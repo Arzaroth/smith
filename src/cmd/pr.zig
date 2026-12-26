@@ -1,3 +1,4 @@
+const shared = @import("shared.zig");
 const std = @import("std");
 const cli = @import("../cli.zig");
 const Ctx = @import("../Ctx.zig");
@@ -211,6 +212,23 @@ pub const command: cli.Command = .{
         discussion.pin,
         discussion.unpin,
         discussion.timeline,
+        shared.command("pr delete", "[<pr>]", "Delete a pull request."),
+        shared.command("pr clean", "[<pr>]", "Clean up a pull request branch."),
+        shared.command("pr backport", "[<pr>]", "Backport a change to another branch."),
+        shared.renamed("view-comment", shared.command("pr comment view", "<id>", "Show a comment.")),
+        shared.group("reviews", "Manage pull request reviews.", &.{
+            shared.command("pr review list", "[<pr>]", "List reviews."),
+            shared.command("pr review view", "<pr> <review>", "View a review."),
+            shared.command("pr review request", "[<pr>]", "Request reviews."),
+            shared.command("pr review cancel-request", "[<pr>]", "Cancel review requests."),
+            shared.command("pr review comments", "[<pr>]", "List inline comments."),
+            shared.command("pr review create", "[<pr>]", "Create a review with optional inline comments."),
+            shared.command("pr review submit", "[<pr> [<review>]]", "Submit a pending review."),
+            shared.command("pr review reply", "<pr> <comment>", "Post a comment on the same line."),
+            shared.command("pr review delete", "<pr> <review>", "Delete a review."),
+            shared.command("pr review dismiss", "<pr> <review>", "Dismiss a review."),
+            shared.command("pr review undismiss", "<pr> <review>", "Restore a dismissed review."),
+        }),
     },
 };
 

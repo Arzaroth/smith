@@ -1,3 +1,4 @@
+const shared = @import("shared.zig");
 const std = @import("std");
 const cli = @import("../cli.zig");
 const Ctx = @import("../Ctx.zig");
@@ -122,6 +123,23 @@ pub const command: cli.Command = .{
             },
             .run = list,
         },
+        shared.command("repo activity", "[<repository>]", "Show recent repository activity."),
+        shared.command("repo rename", "<new-name>", "Rename a repository."),
+        shared.command("repo transfer", "<owner>", "Transfer a repository to a new owner."),
+        shared.command("repo migrate", "[<url>]", "Import a repository into Forgejo."),
+        shared.group("deploy-key", "Manage repository deploy keys.", &.{
+            shared.command("repo deploy-key list", "", "List deploy keys."),
+            shared.command("repo deploy-key add", "<file>", "Add a public key."),
+            shared.command("repo deploy-key delete", "<id>", "Remove a deploy key."),
+        }),
+        shared.group("gitignore", "Inspect gitignore templates.", &.{
+            shared.command("repo gitignore list", "", "List gitignore templates."),
+            shared.command("repo gitignore view", "<name>", "Show a gitignore template."),
+        }),
+        shared.group("license", "Inspect license templates.", &.{
+            shared.command("repo license list", "", "List licenses."),
+            shared.command("repo license view", "<name>", "Show a license."),
+        }),
     },
 };
 

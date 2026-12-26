@@ -18,7 +18,7 @@ pub const answers = [_]Tool.Answer{
 
 pub const refusals = [_]Tool.Refusal{};
 
-const activity_fields = shape.sorted(&.{
+pub const activity_fields = shape.sorted(&.{
     .{ .name = "actor", .from = "act_user", .as = .login },
     .{ .name = "comment_id", .as = .int },
     .{ .name = "content" },

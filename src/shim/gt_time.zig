@@ -16,7 +16,7 @@ const place = common.repo_flags ++ [_][]const u8{ "host", "user" };
 const destructive = place ++ [_][]const u8{"yes"};
 pub const answers = [_]Tool.Answer{
     .{ .path = "time list", .takes = &(common.in_repo ++ [_][]const u8{ "issue", "mine", "since", "total", "until", "username" }), .run = list },
-    .{ .path = "time status", .takes = &(@import("output.zig").flags ++ [_][]const u8{ "host", "user" }), .run = status },
+    .{ .path = "time status", .takes = &common.write_flags, .run = status },
     .{ .path = "time create", .takes = &common.write_flags, .run = change },
     .{ .path = "time delete", .takes = &destructive, .run = change },
     .{ .path = "time reset", .takes = &destructive, .run = change },
@@ -45,7 +45,7 @@ const watches = shape.sorted(&.{
 
 fn status(ctx: *Ctx, inv: *const Invocation) !u8 {
     const p = try common.Printer.init(ctx, inv);
-    var client = try target.server(ctx, inv);
+    var client = (try @import("gt_accounts.zig").scope(ctx, inv, false)).client;
     const items = try client.listValues("/user/stopwatches", std.math.maxInt(u32), null);
     for (items) |*item| {
         if (item.* != .object) return ctx.fail("invalid stopwatch", .{});

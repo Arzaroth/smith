@@ -1,5 +1,6 @@
 //! `config` and `alias`, over `settings.zig`.
 const std = @import("std");
+const shared = @import("shared.zig");
 const cli = @import("../cli.zig");
 const Ctx = @import("../Ctx.zig");
 const config = @import("../config.zig");
@@ -16,6 +17,7 @@ pub const config_command: cli.Command = .{
         .{ .name = "set", .summary = "Change a preference.", .usage = "<key> <value>", .min_args = 2, .max_args = 2, .flags = &.{host_flag}, .run = set },
         .{ .name = "unset", .summary = "Go back to the default for a preference.", .usage = "<key>", .min_args = 1, .max_args = 1, .run = unset },
         .{ .name = "list", .summary = "Print every preference.", .flags = &.{host_flag}, .run = list },
+        shared.command("config path", "", "Show the settings and login file paths."),
     },
 };
 

@@ -1,5 +1,6 @@
 //! `ssh-key`, `gpg-key` and `org`: the account's keys and organizations.
 const std = @import("std");
+const shared = @import("shared.zig");
 const Io = std.Io;
 const cli = @import("../cli.zig");
 const Ctx = @import("../Ctx.zig");
@@ -23,6 +24,7 @@ pub const ssh_command: cli.Command = .{
             .run = sshAdd,
         },
         .{ .name = "delete", .summary = "Delete an SSH key.", .usage = "<id>", .min_args = 1, .max_args = 1, .flags = &.{ cli.yes_flag, hostname_flag }, .run = sshDelete },
+        shared.command("ssh-key view", "<id>", "Inspect an SSH key."),
     },
 };
 
@@ -33,16 +35,13 @@ pub const gpg_command: cli.Command = .{
         .{ .name = "list", .pages = true, .summary = "List your GPG keys.", .flags = &.{ cli.json_flag, hostname_flag }, .run = gpgList },
         .{ .name = "add", .summary = "Add an armored GPG public key (a file, or standard input).", .usage = "[<key-file>]", .max_args = 1, .flags = &.{hostname_flag}, .run = gpgAdd },
         .{ .name = "delete", .summary = "Delete a GPG key.", .usage = "<id>", .min_args = 1, .max_args = 1, .flags = &.{ cli.yes_flag, hostname_flag }, .run = gpgDelete },
+        shared.command("gpg-key view", "<id>", "Inspect a GPG key."),
+        shared.command("gpg-key token", "", "Get the challenge to sign for GPG verification."),
+        shared.command("gpg-key verify", "<key-id> [<signature-file>]", "Verify a GPG key with a signed challenge."),
     },
 };
 
-pub const org_command: cli.Command = .{
-    .name = "org",
-    .summary = "List organizations.",
-    .subs = &.{
-        .{ .name = "list", .pages = true, .summary = "List your organizations, or a user's.", .usage = "[<user>]", .max_args = 1, .flags = &.{ cli.limit_flag, cli.json_flag, hostname_flag }, .run = orgList },
-    },
-};
+pub const org_list: cli.Command = .{ .name = "list", .pages = true, .summary = "List your organizations, or a user's.", .usage = "[<user>]", .max_args = 1, .flags = &.{ cli.limit_flag, cli.json_flag, hostname_flag }, .run = orgList };
 
 fn keyText(ctx: *Ctx, args: *const cli.Args) ![]const u8 {
     const text = if (args.arg(0)) |path|

@@ -1,3 +1,4 @@
+const shared = @import("shared.zig");
 const std = @import("std");
 const cli = @import("../cli.zig");
 const Ctx = @import("../Ctx.zig");
@@ -50,6 +51,8 @@ pub const command: cli.Command = .{
             .flags = &.{ .{ .long = "force", .short = 'f', .help = "Update labels that already exist" }, cli.repo_flag },
             .run = clone,
         },
+        shared.command("label export", "", "Export label definitions."),
+        shared.command("label import", "<file>", "Import label definitions."),
     },
 };
 

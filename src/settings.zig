@@ -27,6 +27,9 @@ pub const Settings = struct {
     /// `disabled` makes smith behave as in a script: no prompts, no editor.
     prompt: ?Prompt = null,
     aliases: []const Alias = &.{},
+    gt_aliases: []const Alias = &.{},
+    gt_remote: ?[]const u8 = null,
+    gt_color: ?[]const u8 = null,
 
     pub fn alias(s: Settings, name: []const u8) ?Alias {
         return s.aliasFor(.gh, name);
@@ -40,7 +43,7 @@ pub const Settings = struct {
 
 pub const Prompt = enum { enabled, disabled };
 
-fn path(ctx: *Ctx) ![]const u8 {
+pub fn path(ctx: *Ctx) ![]const u8 {
     return std.fs.path.join(ctx.alloc, &.{ try config.dir(ctx), "config.zon" });
 }
 

@@ -52,7 +52,6 @@ test "gt refuses what it cannot do rather than ignoring it" {
     defer h.deinit();
     const cases = [_]struct { argv: []const []const u8, says: []const u8 }{
         .{ .argv = &.{ "project", "list" }, .says = "is not available: Forgejo has no API for projects" },
-        .{ .argv = &.{ "config", "get", "--show-source", "user" }, .says = "smith does not support --show-source of `gt config get` yet" },
         .{ .argv = &.{"nonsense"}, .says = "nonsense" },
         .{ .argv = &.{ "version", "--nonsense" }, .says = "nonsense" },
     };

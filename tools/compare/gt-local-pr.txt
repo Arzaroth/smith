@@ -1,0 +1,12 @@
+gt pr list --local --json branch
+$ git clone -q $SERVER/alice/proj.git clone
+cd clone
+gt pr list --local --state all
+gt pr list --local -R alice/proj
+gt pr list --local --json branch,current,number
+$ git branch feat origin/feat
+gt pr list --local --json branch,current,commit,head_sha,number,state,title,url
+gt pr checkout 2 --branch review
+gt pr list --local --json branch,current,commit,head_sha,number,state,title,url
+gt pr close 2
+gt pr list --local --json branch,current,commit,head_sha,number,state,title,url

@@ -1,0 +1,17 @@
+$ git clone -q $SERVER/alice/proj.git clone
+gt pr checkout 2
+cd clone
+gt pr checkout 2 --force --update
+gt pr checkout 2 --detach --branch other
+gt pr checkout 2 --branch main --force --yes
+gt pr checkout 2 --detach
+gt pr checkout 2
+$ git status -sb
+gt pr checkout 2 --update
+gt pr clean 2 --yes
+gt pr close 2
+gt pr clean 2
+gt pr clean 2 --yes
+$ git status -sb
+$ git branch --list
+$ git ls-remote --heads origin feat

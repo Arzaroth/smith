@@ -15,7 +15,7 @@ pub const Surface = struct {
     }
 
     /// The command `word` names below `parent` ("" for the top).
-    fn child(s: *const Surface, parent: []const u8, word: []const u8) ?*const Command {
+    pub fn child(s: *const Surface, parent: []const u8, word: []const u8) ?*const Command {
         for (s.commands) |*c| {
             const name = c.below(parent) orelse continue;
             if (std.mem.eql(u8, name, word)) return c;
@@ -28,6 +28,13 @@ pub const Surface = struct {
         for (s.commands) |c| if (c.below(path) != null) return true;
         return false;
     }
+};
+
+pub const FieldType = struct {
+    type: ?[]const u8 = null,
+    items: ?[]const u8 = null,
+    format: ?[]const u8 = null,
+    nullable: bool = false,
 };
 
 pub const Command = struct {
@@ -43,6 +50,7 @@ pub const Command = struct {
     /// The tool's global flags this command takes, beside those all take.
     inherits: []const []const u8 = &.{},
     json: []const []const u8 = &.{},
+    types: []const FieldType = &.{},
     required: []const []const u8 = &.{},
     /// Takes `-- <args>` for git.
     gitflags: bool = false,
@@ -95,6 +103,7 @@ pub const Invocation = struct {
     values: []const []const u8,
     help: bool,
     local_start: usize = 0,
+    native: ?*const @import("../cli.zig").Args = null,
 
     pub fn path(inv: *const Invocation) []const u8 {
         return if (inv.command) |c| c.path else "";

@@ -1,0 +1,18 @@
+gt package list
+gt package delete generic example
+gt package delete generic example 1.0 --all
+gt package link generic example bob/wrong
+gt package view generic example missing
+$ printf 'example' > sample.txt
+gt package upload example 1.0 sample.txt sample.txt
+gt package upload example 1.0 sample.txt --dry-run
+gt package upload example 1.0 sample.txt
+gt package list --type generic
+gt package upload example 1.0 sample.txt
+gt package view generic example 1.0
+gt package link generic example proj
+gt package list --search example
+gt package unlink generic example
+gt package delete generic example 1.0
+gt package delete generic example 1.0 --yes
+gt package list

@@ -1,0 +1,131 @@
+const std = @import("std");
+const Harness = @import("../testing/Harness.zig");
+const gt = @import("shim_gt.zig");
+const config = @import("../config.zig");
+const git = @import("../git.zig");
+
+test "gt auth switch changes the active account and logout needs consent" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    var cfg = try config.load(&h.ctx);
+    var other = cfg.hosts[0];
+    other.user = "bob";
+    other.active = false;
+    try cfg.put(h.ctx.alloc, other);
+    try config.save(&h.ctx, cfg);
+    try gt.run(&h, 2, &.{ "auth", "switch", "bob", "--user", "me" });
+    try gt.run(&h, 0, &.{ "auth", "switch" });
+    try std.testing.expectEqualStrings("bob", (try config.load(&h.ctx)).defaultHost(&h.ctx).?.user.?);
+    try gt.run(&h, 2, &.{ "auth", "refresh" });
+    try gt.run(&h, 2, &.{ "auth", "logout" });
+    try gt.run(&h, 0, &.{ "auth", "logout", "bob", "--yes" });
+    try std.testing.expectEqualStrings("me", (try config.load(&h.ctx)).defaultHost(&h.ctx).?.user.?);
+}
+
+test "gt auth refuses unsupported credentials before login and keeps git setup local" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try gt.run(&h, 2, &.{ "auth", "login", "--oauth", "--with-token" });
+    try gt.run(&h, 2, &.{ "auth", "login", "--insecure", "--with-token" });
+    try gt.run(&h, 2, &.{ "auth", "login", "--ssh-key", "anything" });
+    try gt.run(&h, 2, &.{ "auth", "setup-git", "--local" });
+    try gt.run(&h, 2, &.{ "auth", "setup-git", "--all", "--user", "me" });
+    try std.testing.expectEqual(0, h.mock.requests.items.len);
+    try h.clone("proj", "o", "r");
+    const key = try std.mem.concat(h.ctx.alloc, u8, &.{ "credential.", try h.base(), ".helper" });
+    try h.git(&.{ "-C", "proj", "config", key, "old" });
+    for (0..2) |_| try gt.run(&h, 0, &.{ "auth", "setup-git", "--local", "--keep-helpers" });
+    const helpers = (try git.capture(&h.ctx, &.{ "config", "--local", "--get-all", key })).?;
+    try std.testing.expect(std.mem.startsWith(u8, helpers, "old\n"));
+    try std.testing.expectEqual(1, std.mem.count(u8, helpers, "auth git-credential"));
+}
+
+test "gt aliases have dynamic fields and cannot run smith shell aliases" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try std.testing.expectEqual(0, h.run(&.{ "alias", "set", "co", "pr checkout" }));
+    try gt.run(&h, 2, &.{ "alias", "set", "danger", "!echo no" });
+    try gt.run(&h, 2, &.{ "alias", "set", "issue", "pr list" });
+    try gt.run(&h, 0, &.{ "alias", "set", "co", "version" });
+    try gt.run(&h, 0, &.{ "alias", "set", "v", "co" });
+    try gt.run(&h, 2, &.{ "alias", "set", "co", "v", "--clobber" });
+    try gt.run(&h, 0, &.{"v"});
+    try std.testing.expect(std.mem.startsWith(u8, h.stdout(), "gt version"));
+    try gt.run(&h, 0, &.{ "alias", "list", "--json", "v,co" });
+    try std.testing.expectEqualStrings("{\"co\":\"version\",\"v\":\"co\"}\n", h.stdout());
+    try gt.run(&h, 2, &.{ "alias", "delete", "--all" });
+    try gt.run(&h, 0, &.{ "alias", "delete", "v", "co" });
+    try std.testing.expectEqualStrings("pr checkout", (try @import("../settings.zig").load(&h.ctx)).alias("co").?.expansion);
+}
+
+test "gt config separates instance and global preferences and validates field selection" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try gt.run(&h, 0, &.{ "config", "set", "editor", "vim" });
+    try gt.run(&h, 0, &.{ "config", "get", "editor", "--show-source", "--json", "editor" });
+    try std.testing.expectEqualStrings("{\"editor\":{\"source\":\"config.zon\",\"value\":\"vim\"}}\n", h.stdout());
+    try gt.run(&h, 2, &.{ "config", "get", "editor", "--json", "browser" });
+    try gt.run(&h, 2, &.{ "config", "set", "ssh_host", "key.example" });
+    try gt.run(&h, 0, &.{ "config", "set", "ssh_host", "key.example", "--host", try h.base() });
+    try gt.run(&h, 0, &.{ "config", "list", "--json", "ssh_host,editor" });
+    try std.testing.expectEqualStrings("{\"editor\":\"vim\",\"ssh_host\":\"key.example\"}\n", h.stdout());
+    try gt.run(&h, 2, &.{ "config", "set", "insecure", "true" });
+    try std.testing.expectEqual(0, h.mock.requests.items.len);
+}
+
+test "gt command coverage includes every runnable path" {
+    try std.testing.expectEqual(0, @import("../shim/gt.zig").tool.pending());
+}
+
+test "gt browse prints escaped URLs for source ranges without opening the browser" {
+    var h: Harness = undefined;
+    try h.init(&.{.{ .path = "/api/v1/repos/o/r/issues/2", .body = "{\"pull_request\":{}}" }}, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 0, &.{ "browse", "-n", "-b", "feature/a", "my dir/a:1-3" });
+    try std.testing.expect(std.mem.endsWith(u8, h.stdout(), "/o/r/src/branch/feature/a/my%20dir/a?display=source#L1-L3\n"));
+    try gt.run(&h, 0, &.{ "browse", "-n", "2" });
+    try std.testing.expect(std.mem.endsWith(u8, h.stdout(), "/o/r/pulls/2\n"));
+    try gt.run(&h, 2, &.{ "browse", "-n", "--actions", "--releases" });
+    try gt.run(&h, 2, &.{ "browse", "-n", "--blame" });
+}
+
+test "gt doctor reports an account failure as a failed check" {
+    var h: Harness = undefined;
+    try h.init(&.{ .{ .path = "/api/v1/version", .body = "{\"version\":\"1\"}" }, .{ .path = "/api/v1/user", .status = 401, .body = "{}" } }, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 1, &.{ "doctor", "--json", "repo,checks" });
+    try std.testing.expect(std.mem.indexOf(u8, h.stdout(), "\"name\":\"Account\",\"status\":\"failed\"") != null);
+    try std.testing.expectEqual(0, h.mock.count(.GET, "/api/v1/repos/o/r"));
+}
+
+test "gt schema covers each fixed JSON shape and resolves command aliases offline" {
+    const tool = @import("../shim/gt.zig").tool;
+    var h: Harness = undefined;
+    try h.init(&.{}, .{ .config = false });
+    defer h.deinit();
+    try gt.run(&h, 0, &.{"schema"});
+    const report = try std.json.parseFromSliceLeaky(std.json.Value, h.ctx.alloc, h.stdout(), .{});
+    const rows = report.object.get("commands").?.array.items;
+    var count: usize = 0;
+    for (tool.grammar.surface.commands) |cmd| {
+        if (!cmd.runs) try std.testing.expect(tool.grammar.surface.isGroup(cmd.path));
+        if (cmd.types.len == 0) continue;
+        try std.testing.expectEqual(cmd.json.len, cmd.types.len);
+        const row = rows[count].object;
+        try std.testing.expectEqualStrings(cmd.path, row.get("command").?.string[3..]);
+        try std.testing.expectEqual(cmd.json.len, row.get("fields").?.array.items.len);
+        count += 1;
+    }
+    try std.testing.expectEqual(count, rows.len);
+    try gt.run(&h, 0, &.{ "schema", "issue", "ls", "--jq", ".commands[0].command" });
+    try std.testing.expectEqualStrings("gt issue list\n", h.stdout());
+    try gt.run(&h, 2, &.{ "schema", "alias", "list" });
+    try gt.run(&h, 2, &.{ "schema", "unknown" });
+    try std.testing.expectEqual(0, h.mock.requests.items.len);
+}

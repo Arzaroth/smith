@@ -529,3 +529,10 @@ fn option(ctx: *Ctx, comptime name: []const u8, value: []const u8) ![]const u8 {
     const encoded = try ctx.alloc.alloc(u8, std.base64.standard.Encoder.calcSize(value.len));
     return std.mem.concat(ctx.alloc, u8, &.{ name ++ "={base64}", std.base64.standard.Encoder.encode(encoded, value) });
 }
+
+pub fn publishBranch(ctx: *Ctx, inv: *const Invocation, t: *target.Place, base: []const u8, branch: []const u8) ![]const u8 {
+    var c: Creation = .{ .ctx = ctx, .inv = inv, .t = t, .clone = .{ .ctx = ctx, .place = t }, .base = base };
+    const h = try c.head(branch);
+    if (h.newer.len > 0) return ctx.fail("the remote backport branch has other commits", .{});
+    return c.publish(h);
+}

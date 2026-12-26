@@ -54,7 +54,7 @@ def tool(name):
 
 
 def fields(gt):
-    schema = json.loads(subprocess.run(["bwrap", "--ro-bind", "/", "/", "--tmpfs", "/home", "--tmpfs", "/tmp", "--ro-bind", gt, "/tmp/gt", "--unshare-all", "/tmp/gt", "schema"], capture_output=True, text=True, check=True).stdout)
+    schema = json.loads(surface.run(gt, "schema"))
     return {c["command"].removeprefix("gt "): [f["name"] for f in c.get("fields") or []] for c in schema["commands"]}
 
 
@@ -154,6 +154,7 @@ class Server:
         text = re.sub(r"#issuecomment-\d+", "#issuecomment-ID", text)  # the server numbers some comments late
         text = re.sub(r"\b[0-9a-f]{40}\b|\b[0-9a-f]{64}\b", "SHA", text)
         text = re.sub(r"\b[0-9a-f]{40}|\b[0-9a-f]{64}", "SHA", text)
+        text = re.sub(r"(?m)^Date: [A-Z][a-z]{2}, \d{1,2} [A-Z][a-z]{2} 20\d\d \d\d:\d\d:\d\d [+-]\d{4}$", "Date: TIME", text)
         return re.sub(r"\b20\d\d-\d\d-\d\d[T ]\d\d:\d\d(:\d\d(\.\d+)?)?( ?UTC|Z| ?[+-]\d\d:?\d\d)?", "TIME", text)
 
     def stop(self):

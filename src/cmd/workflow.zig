@@ -1,3 +1,4 @@
+const shared = @import("shared.zig");
 const std = @import("std");
 const cli = @import("../cli.zig");
 const Ctx = @import("../Ctx.zig");
@@ -31,6 +32,7 @@ pub const command: cli.Command = .{
             },
             .run = run,
         },
+        shared.command("workflow view", "<workflow>", "Show the workflow or its definition."),
     },
 };
 

@@ -15,7 +15,7 @@ class SurfaceTest(unittest.TestCase):
         self.assertEqual(list(surface.differences(formatted, raw.replace('"all"', '"mine"'))),
                          ["  mr list --all: removed", "  mr list --mine: new flag"])
         self.assertEqual(list(surface.differences(formatted, raw.replace('"ls"', '"ls new"'))),
-                         ["  mr list: arguments, aliases or inherited flags changed"])
+                         ["  mr list: arguments, aliases, inherited flags or field types changed"])
 
     def test_default_check_includes_glab(self):
         def compare(tool, refresh):

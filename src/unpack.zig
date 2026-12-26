@@ -95,7 +95,7 @@ fn write(ctx: *Ctx, reader: *std.Io.File.Reader, dest: std.Io.Dir, e: Entry, exi
     };
     var out = dest.createFile(io, e.name, .{
         .exclusive = true,
-        .permissions = if (e.mode & 0o777 != 0) .fromMode(@intCast(e.mode & 0o777)) else .default_file,
+        .permissions = if (@import("builtin").os.tag != .windows and e.mode & 0o777 != 0) .fromMode(@intCast(e.mode & 0o777)) else .default_file,
     }) catch |why| return if (why == error.PathAlreadyExists and existing == .keep) {} else why;
     defer out.close(io);
     var buf: [16 * 1024]u8 = undefined;

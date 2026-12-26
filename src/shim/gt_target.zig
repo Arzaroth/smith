@@ -10,6 +10,7 @@ const Invocation = surface.Invocation;
 
 /// The instance the arguments or gt's environment variables name.
 pub fn instance(ctx: *Ctx, inv: *const Invocation) ?[]const u8 {
+    if (inv.native != null) return null;
     return inv.get("host") orelse environmentInstance(ctx);
 }
 
@@ -35,6 +36,7 @@ pub fn login(ctx: *Ctx, inv: *const Invocation) !?config.Host {
 
 fn loginAt(ctx: *Ctx, inv: *const Invocation, at: ?[]const u8) !?config.Host {
     const cfg = try config.load(ctx);
+    if (inv.native != null) return try repo.hostFor(ctx, cfg, at);
     const url = at orelse instance(ctx, inv) orelse blk: {
         const h = cfg.defaultHost(ctx) orelse return null;
         break :blk try h.webBase(ctx.alloc);
@@ -45,7 +47,7 @@ fn loginAt(ctx: *Ctx, inv: *const Invocation, at: ?[]const u8) !?config.Host {
             const h = try parseInstance(ctx, theirs);
             if (try names(ctx, h, url)) {
                 if (user != null) return ctx.fail("smith cannot check whose GITEA_TOKEN is; leave out --user and GITEA_CLI_USER, or unset it", .{});
-                return .{ .name = h.name, .scheme = h.scheme, .token = token };
+                return .{ .name = h.name, .scheme = h.scheme, .token = token, .git_protocol = (try @import("../settings.zig").load(ctx)).git_protocol orelse .https };
             }
         }
         try ctx.err.writeAll("GITEA_TOKEN requires GITEA_CLI_HOST or GITEA_INSTANCE_URL naming the server this command is for\n");
@@ -128,15 +130,22 @@ pub fn repository(ctx: *Ctx, inv: *const Invocation, selected: ?[]const u8) !Pla
             return usage(ctx, "--repo {s} does not match {s}", .{ r, s });
         if (a.host == null and b.host != null) requested = r;
     };
+    if (inv.native) |args| {
+        const chosen = if (requested) |r| try args.with(ctx.alloc, "repo", r) else args.*;
+        const r = try repo.resolve(ctx, &chosen);
+        if (!segment(r.owner) or !segment(r.name)) return usage(ctx, "invalid repository name", .{});
+        return .{ .repo = r, .client = try r.client(ctx) };
+    }
     const named = requested orelse inv.get("repo") orelse if (inv.given("remote")) null else ctx.getenv("GITEA_CLI_REPO");
     const raw = named orelse try discover(ctx, inv);
     if (std.mem.indexOfAny(u8, raw, "/:") == null) {
-        if (raw.len == 0) return invalid(ctx, raw);
+        if (!segment(raw)) return invalid(ctx, raw);
         var client = try server(ctx, inv);
         const owner = try me(ctx, &client);
         return .{ .client = client, .repo = .{ .host = client.host, .owner = owner, .name = raw } };
     }
     const spec = repo.parseSpec(raw) orelse return invalid(ctx, raw);
+    if (!segment(spec.owner) or !segment(spec.name)) return invalid(ctx, raw);
     const at: ?[]const u8 = if (spec.host) |name| try serverUrl(ctx, name) else null;
     if (at) |url| if (inv.get("host")) |wanted| {
         if (!try names(ctx, try parseInstance(ctx, url), wanted)) return usage(ctx, "--host {s} does not match the server of {s}", .{ wanted, raw });
@@ -147,15 +156,28 @@ pub fn repository(ctx: *Ctx, inv: *const Invocation, selected: ?[]const u8) !Pla
 
 /// The repository a command without a selection would act on, if there is one.
 pub fn current(ctx: *Ctx, inv: *const Invocation) !?[]const u8 {
-    if (!inv.given("remote")) if (ctx.getenv("GITEA_CLI_REPO")) |r| if (r.len > 0) return r;
+    if (inv.native == null and !inv.given("remote")) if (ctx.getenv("GITEA_CLI_REPO")) |r| if (r.len > 0) return r;
     var quiet: std.Io.Writer.Discarding = .init(&.{});
     const err = ctx.err;
     ctx.err = &quiet.writer;
     defer ctx.err = err;
+    if (inv.native) |args| {
+        const r = repo.resolve(ctx, args) catch |e| switch (e) {
+            error.OutOfMemory => return e,
+            else => return null,
+        };
+        return try r.fullName(ctx.alloc);
+    }
     return discover(ctx, inv) catch |e| switch (e) {
         error.OutOfMemory => return e,
         else => null,
     };
+}
+
+pub fn segment(s: []const u8) bool {
+    if (s.len == 0 or std.mem.eql(u8, s, ".") or std.mem.eql(u8, s, "..")) return false;
+    for (s) |c| if (c <= 32 or c == 127 or std.mem.indexOfScalar(u8, "/\\?#%", c) != null) return false;
+    return true;
 }
 
 fn invalid(ctx: *Ctx, raw: []const u8) error{Usage} {
@@ -202,7 +224,7 @@ fn discover(ctx: *Ctx, inv: *const Invocation) ![]const u8 {
         // A fork's clone tracks origin, but its base repository is upstream.
         if (has_upstream and std.mem.eql(u8, tracked orelse "", "origin")) tracked = null;
     }
-    for ([_]?[]const u8{ try repo.defaultRemote(ctx), tracked, "upstream", "origin" }) |wanted| {
+    for ([_]?[]const u8{ (try @import("../settings.zig").load(ctx)).gt_remote, try repo.defaultRemote(ctx), tracked, "upstream", "origin" }) |wanted| {
         const name = wanted orelse continue;
         for (remotes) |r| if (std.mem.eql(u8, r.name, name) and try usable(ctx, r)) return located(ctx, r);
     }
