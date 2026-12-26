@@ -1,0 +1,278 @@
+command	class	flags or reason
+alias delete	translate	-
+alias list	translate	-
+alias set	translate	-
+analytics query	unavailable	Forgejo has no GitLab analytics queries
+api	translate	--field --header --hostname --include --input --jq --method --output --paginate --raw-field --silent
+artifact-central get-token	unavailable	Forgejo uses its own package registry
+artifact-central go-auth	unavailable	Forgejo uses its own package registry
+artifact-central login	unavailable	Forgejo uses its own package registry
+artifact-central publish	unavailable	Forgejo uses its own package registry
+artifact-central status	unavailable	Forgejo uses its own package registry
+attestation verify	unavailable	Forgejo has no GitLab attestation API
+auth configure-docker	unavailable	smith does not configure GitLab registry credentials
+auth docker-helper	unavailable	smith does not serve credentials to Docker
+auth dpop-gen	unavailable	Forgejo does not use GitLab DPoP credentials
+auth login	translate	--api-protocol --git-protocol --hostname --insecure-storage --ssh-hostname --stdin --token --web
+auth logout	translate	--hostname
+auth status	translate	--all --hostname --jq --output --show-token
+changelog generate	unavailable	Forgejo cannot generate a GitLab changelog
+check-update	unavailable	update smith through its installer or package manager
+ci cancel job	unavailable	Forgejo cancels whole runs. Use glab ci cancel pipeline
+ci cancel pipeline	translate	--dry-run --repo
+ci config compile	unavailable	Forgejo uses Actions workflows
+ci delete	translate	--dry-run --repo
+ci get	translate	--branch --jq --merge-request --output --pipeline-id --repo --status --with-job-details
+ci lint	unavailable	Forgejo cannot lint GitLab CI files
+ci list	translate	--jq --name --order --output --page --per-page --ref --repo --sha --sort --source --status --updated-after --updated-before --username
+ci retry	translate	--branch --pipeline-id --repo
+ci run	unavailable	Forgejo needs a named workflow. Use smith workflow run
+ci run-trig	unavailable	Forgejo has no GitLab pipeline trigger tokens
+ci status	translate	--branch --compact --jq --live --output --pipeline-id --repo --wait
+ci trace	translate	--branch --pipeline-id --repo
+ci trigger	unavailable	Forgejo has no manual GitLab jobs
+ci view	translate	--branch --pipelineid --repo --web
+cluster agent bootstrap	unavailable	Forgejo has no GitLab Kubernetes agent
+cluster agent check-manifest-usage	unavailable	Forgejo has no GitLab Kubernetes agent
+cluster agent get-token	unavailable	Forgejo has no GitLab Kubernetes agent
+cluster agent list	unavailable	Forgejo has no GitLab Kubernetes agent
+cluster agent token list	unavailable	Forgejo has no GitLab Kubernetes agent
+cluster agent token revoke	unavailable	Forgejo has no GitLab Kubernetes agent
+cluster agent token-cache clear	unavailable	Forgejo has no GitLab Kubernetes agent
+cluster agent token-cache list	unavailable	Forgejo has no GitLab Kubernetes agent
+cluster agent update-kubeconfig	unavailable	Forgejo has no GitLab Kubernetes agent
+cluster graph	unavailable	Forgejo has no GitLab Kubernetes agent
+completion	translate	--no-desc --shell
+config edit	unavailable	use smith config set to edit smith's preferences
+config get	translate	--global --host
+config path	translate	--dir
+config set	translate	--global --host
+container-registry repository delete	unavailable	Forgejo exposes container versions as packages without GitLab registry repository IDs. Use glab packages list --package-type container
+container-registry repository list	unavailable	Forgejo exposes container versions as packages without GitLab registry repository IDs. Use glab packages list --package-type container
+container-registry repository view	unavailable	Forgejo exposes container versions as packages without GitLab registry repository IDs. Use glab packages list --package-type container
+container-registry tag delete	unavailable	Forgejo exposes container versions as packages without GitLab registry repository IDs. Use glab packages list --package-type container
+container-registry tag list	unavailable	Forgejo exposes container versions as packages without GitLab registry repository IDs. Use glab packages list --package-type container
+container-registry tag view	unavailable	Forgejo exposes container versions as packages without GitLab registry repository IDs. Use glab packages list --package-type container
+dependency-firewall bundle	unavailable	Forgejo has no GitLab dependency firewall
+dependency-firewall cargo	unavailable	Forgejo has no GitLab dependency firewall
+dependency-firewall ci-summary	unavailable	Forgejo has no GitLab dependency firewall
+dependency-firewall gem	unavailable	Forgejo has no GitLab dependency firewall
+dependency-firewall go	unavailable	Forgejo has no GitLab dependency firewall
+dependency-firewall gradle	unavailable	Forgejo has no GitLab dependency firewall
+dependency-firewall job-proxy start	unavailable	Forgejo has no GitLab dependency firewall
+dependency-firewall job-proxy stop	unavailable	Forgejo has no GitLab dependency firewall
+dependency-firewall maven	unavailable	Forgejo has no GitLab dependency firewall
+dependency-firewall npm	unavailable	Forgejo has no GitLab dependency firewall
+dependency-firewall package	unavailable	Forgejo has no GitLab dependency firewall
+dependency-firewall pip	unavailable	Forgejo has no GitLab dependency firewall
+dependency-firewall pipenv	unavailable	Forgejo has no GitLab dependency firewall
+dependency-firewall pnpm	unavailable	Forgejo has no GitLab dependency firewall
+dependency-firewall poetry	unavailable	Forgejo has no GitLab dependency firewall
+dependency-firewall twine	unavailable	Forgejo has no GitLab dependency firewall
+dependency-firewall uv	unavailable	Forgejo has no GitLab dependency firewall
+dependency-firewall yarn	unavailable	Forgejo has no GitLab dependency firewall
+deploy-key add	translate	--can-push --repo --title
+deploy-key delete	translate	--repo
+deploy-key get	translate	--jq --output --repo
+deploy-key list	translate	--jq --output --page --per-page --repo --show-id
+deploy-token create	unavailable	Forgejo has no GitLab deploy tokens
+deploy-token delete	unavailable	Forgejo has no GitLab deploy tokens
+deploy-token get	unavailable	Forgejo has no GitLab deploy tokens
+deploy-token list	unavailable	Forgejo has no GitLab deploy tokens
+duo	unavailable	GitLab Duo requires GitLab
+duo cli	unavailable	GitLab Duo requires GitLab
+duo cli update	unavailable	GitLab Duo requires GitLab
+gpg-key add	translate	--repo
+gpg-key delete	translate	--repo
+gpg-key get	translate	--jq --output --repo
+gpg-key list	translate	--jq --output --repo --show-id
+incident close	unavailable	Forgejo has no incidents
+incident list	unavailable	Forgejo has no incidents
+incident note	unavailable	Forgejo has no incidents
+incident reopen	unavailable	Forgejo has no incidents
+incident subscribe	unavailable	Forgejo has no incidents
+incident unsubscribe	unavailable	Forgejo has no incidents
+incident view	unavailable	Forgejo has no incidents
+issue board create	unavailable	Forgejo has no API for project boards
+issue board view	unavailable	Forgejo has no API for project boards
+issue close	translate	--repo
+issue create	translate	--assignee --description --description-file --due-date --label --linked-mr --milestone --no-editor --repo --title --web --yes
+issue delete	translate	--repo
+issue list	translate	--all --assignee --author --closed --created-after --created-before --in --issue-type --jq --label --milestone --mine --not-assignee --not-author --not-label --opened --order --output --output-format --page --per-page --repo --search --sort --updated-after --updated-before
+issue note	translate	--message --repo
+issue note update	translate	--message --repo
+issue reopen	translate	--repo
+issue subscribe	translate	--repo
+issue unsubscribe	translate	--repo
+issue update	translate	--assignee --description --description-file --due-date --label --lock-discussion --milestone --repo --title --unassign --unlabel --unlock-discussion
+issue view	translate	--comments --jq --output --page --per-page --repo --web
+iteration list	unavailable	Forgejo has no iterations
+job artifact	unavailable	Forgejo addresses artifacts by run. Use smith run download
+label create	translate	--color --description --name --repo
+label delete	translate	--repo
+label edit	translate	--color --description --label-id --new-name --repo
+label get	translate	--jq --output --repo
+label list	translate	--jq --output --page --per-page --repo
+milestone create	translate	--description --due-date --project --repo --title
+milestone delete	translate	--project --repo
+milestone edit	translate	--description --due-date --project --repo --state --title
+milestone get	translate	--jq --output --project --repo
+milestone list	translate	--jq --output --page --per-page --project --repo --search --show-id --state --title
+minder	unavailable	Minder uses a separate client and GitLab settings
+minder audit sync	unavailable	Minder uses a separate client and GitLab settings
+minder doctor	unavailable	Minder uses a separate client and GitLab settings
+minder setup	unavailable	Minder uses a separate client and GitLab settings
+minder update	unavailable	Minder uses a separate client and GitLab settings
+mr approve	translate	--repo --sha
+mr approvers	translate	--jq --output --repo
+mr checkout	translate	--branch --force --repo
+mr close	translate	--repo
+mr create	translate	--allow-collaboration --assignee --auto-merge --copy-issue-labels --description --description-file --draft --fill --fill-commit-body --head --label --milestone --no-editor --push --related-issue --repo --reviewer --signoff --source-branch --target-branch --title --web --wip --yes
+mr delete	translate	--repo
+mr diff	translate	--color --raw --repo
+mr issues	unavailable	Forgejo's API does not say which issues a merge request closes
+mr list	translate	--all --assignee --author --closed --created-after --created-before --draft --jq --label --merged --milestone --mine --not-draft --not-label --opened --order --output --page --per-page --repo --reviewer --search --sort --source-branch --target-branch
+mr merge	translate	--auto-merge --message --rebase --remove-source-branch --repo --sha --squash --squash-message --when-pipeline-succeeds --yes
+mr note	translate	--message --repo --unique
+mr note create	translate	--file --line --message --old-line --repo --unique
+mr note delete	translate	--repo --yes
+mr note draft create	unavailable	Forgejo's API cannot keep one comment aside; `smith pr review` sends a whole review
+mr note draft delete	unavailable	Forgejo's API cannot keep one comment aside; `smith pr review` sends a whole review
+mr note draft list	unavailable	Forgejo's API cannot keep one comment aside; `smith pr review` sends a whole review
+mr note draft publish	unavailable	Forgejo's API cannot keep one comment aside; `smith pr review` sends a whole review
+mr note draft update	unavailable	Forgejo's API cannot keep one comment aside; `smith pr review` sends a whole review
+mr note list	translate	--file --jq --output --repo --state --type
+mr note reopen	unavailable	Forgejo's API cannot resolve or reopen a conversation
+mr note resolve	unavailable	Forgejo's API cannot resolve or reopen a conversation
+mr note update	translate	--message --repo
+mr rebase	translate	--repo
+mr reopen	translate	--repo
+mr revoke	translate	--repo
+mr subscribe	translate	--repo
+mr todo	unavailable	Forgejo has no to-do list; see `smith notification list`
+mr unsubscribe	translate	--repo
+mr update	translate	--assignee --description --description-file --draft --label --lock-discussion --milestone --ready --repo --reviewer --target-branch --title --unassign --unlabel --unlock-discussion --wip --yes
+mr view	translate	--comments --jq --output --page --per-page --repo --resolved --unresolved --web
+opentofu init	unavailable	Forgejo has no managed OpenTofu state
+opentofu state delete	unavailable	Forgejo has no managed OpenTofu state
+opentofu state download	unavailable	Forgejo has no managed OpenTofu state
+opentofu state list	unavailable	Forgejo has no managed OpenTofu state
+opentofu state lock	unavailable	Forgejo has no managed OpenTofu state
+opentofu state unlock	unavailable	Forgejo has no managed OpenTofu state
+orbit	unavailable	Orbit requires GitLab
+orbit update	unavailable	Orbit requires GitLab
+packages delete	translate	--id --name --package-type --repo --version --yes
+packages download	translate	--filename --force --name --no-verify --path --repo --version
+packages list	translate	--jq --name --package-type --page --per-page --repo
+packages upload	translate	--filename --name --repo --version
+release create	translate	--name --no-update --notes --notes-file --ref --repo
+release delete	translate	--repo --with-tag --yes
+release download	translate	--asset-name --clobber --dir --repo --skip-existing
+release list	translate	--jq --output --page --per-page --repo
+release upload	translate	--repo
+release view	translate	--jq --output --repo --web
+repo archive	translate	--format --sha
+repo clone	translate	-
+repo contributors	unavailable	Forgejo's API has no contributor statistics
+repo create	translate	--defaultBranch --description --group --name --private --public --readme --remoteName --skipGitInit
+repo delete	translate	--yes
+repo fork	translate	--clone --name --path --remote
+repo list	translate	--all --archived --group --jq --member --mine --order --output --page --paginate --per-page --sort --starred --user
+repo members add	translate	--repo --role --username
+repo members remove	translate	--repo --username
+repo mirror	unavailable	GitLab mirror settings do not describe Forgejo mirror credentials and schedules
+repo prune	unavailable	Forgejo does not identify merged branches for glab's pruning rules
+repo publish catalog	unavailable	Forgejo has no CI/CD catalog
+repo remote add	translate	--name --protocol
+repo search	translate	--jq --output --page --per-page --search
+repo transfer	translate	--target-namespace --yes
+repo update	translate	--archive --defaultBranch --description
+repo view	translate	--branch --jq --output --web
+runner assign	unavailable	Forgejo registers a runner in one scope
+runner create	translate	--description --group --instance --jq --output --repo
+runner delete	unavailable	Forgejo requires the runner's registration scope as well as an ID
+runner jobs	unavailable	Forgejo has no job history by runner ID
+runner list	translate	--group --instance --jq --output --page --per-page --repo
+runner managers	unavailable	Forgejo has no runner managers
+runner unassign	unavailable	Forgejo registers a runner in one scope
+runner update	unavailable	Forgejo cannot pause a runner through the API
+runner-controller create	unavailable	Forgejo has no GitLab runner controllers
+runner-controller delete	unavailable	Forgejo has no GitLab runner controllers
+runner-controller get	unavailable	Forgejo has no GitLab runner controllers
+runner-controller list	unavailable	Forgejo has no GitLab runner controllers
+runner-controller scope create	unavailable	Forgejo has no GitLab runner controllers
+runner-controller scope delete	unavailable	Forgejo has no GitLab runner controllers
+runner-controller scope list	unavailable	Forgejo has no GitLab runner controllers
+runner-controller token create	unavailable	Forgejo has no GitLab runner controllers
+runner-controller token list	unavailable	Forgejo has no GitLab runner controllers
+runner-controller token revoke	unavailable	Forgejo has no GitLab runner controllers
+runner-controller token rotate	unavailable	Forgejo has no GitLab runner controllers
+runner-controller update	unavailable	Forgejo has no GitLab runner controllers
+schedule create	unavailable	Forgejo keeps schedules in workflow files
+schedule delete	unavailable	Forgejo keeps schedules in workflow files
+schedule list	unavailable	Forgejo keeps schedules in workflow files
+schedule run	unavailable	Forgejo keeps schedules in workflow files
+schedule update	unavailable	Forgejo keeps schedules in workflow files
+search semantic	unavailable	Forgejo has no semantic search endpoint
+securefile create	unavailable	Forgejo has no secure file API
+securefile download	unavailable	Forgejo has no secure file API
+securefile get	unavailable	Forgejo has no secure file API
+securefile list	unavailable	Forgejo has no secure file API
+securefile remove	unavailable	Forgejo has no secure file API
+securefile update	unavailable	Forgejo has no secure file API
+security config disable	unavailable	Forgejo has no GitLab security configuration
+security config enable	unavailable	Forgejo has no GitLab security configuration
+security config status	unavailable	Forgejo has no GitLab security configuration
+service-account create	unavailable	Forgejo has no GitLab service accounts
+service-account delete	unavailable	Forgejo has no GitLab service accounts
+service-account get	unavailable	Forgejo has no GitLab service accounts
+service-account list	unavailable	Forgejo has no GitLab service accounts
+service-account token create	unavailable	Forgejo has no GitLab service accounts
+service-account token list	unavailable	Forgejo has no GitLab service accounts
+service-account token revoke	unavailable	Forgejo has no GitLab service accounts
+service-account token rotate	unavailable	Forgejo has no GitLab service accounts
+service-account update	unavailable	Forgejo has no GitLab service accounts
+skills get	unavailable	these skills belong to the GitLab CLI
+skills install	unavailable	these skills belong to the GitLab CLI
+skills list	unavailable	these skills belong to the GitLab CLI
+skills update	unavailable	these skills belong to the GitLab CLI
+snippet create	unavailable	Forgejo has no snippet API
+ssh-key add	translate	--repo --title --usage-type
+ssh-key delete	translate	--repo
+ssh-key get	translate	--jq --output --repo
+ssh-key list	translate	--jq --output --page --per-page --repo --show-id
+stack amend	unavailable	this requires glab's local stack state and GitLab merge requests
+stack create	unavailable	this requires glab's local stack state and GitLab merge requests
+stack delete	unavailable	this requires glab's local stack state and GitLab merge requests
+stack first	unavailable	this requires glab's local stack state and GitLab merge requests
+stack infer	unavailable	this requires glab's local stack state and GitLab merge requests
+stack last	unavailable	this requires glab's local stack state and GitLab merge requests
+stack list	unavailable	this requires glab's local stack state and GitLab merge requests
+stack move	unavailable	this requires glab's local stack state and GitLab merge requests
+stack next	unavailable	this requires glab's local stack state and GitLab merge requests
+stack prev	unavailable	this requires glab's local stack state and GitLab merge requests
+stack reorder	unavailable	this requires glab's local stack state and GitLab merge requests
+stack save	unavailable	this requires glab's local stack state and GitLab merge requests
+stack switch	unavailable	this requires glab's local stack state and GitLab merge requests
+stack sync	unavailable	this requires glab's local stack state and GitLab merge requests
+timelog list	unavailable	a timelog in GitLab spans projects, which Forgejo has no API for
+todo done	unavailable	Forgejo notifications have no GitLab to-do IDs. Use smith notification list
+todo list	unavailable	Forgejo notifications have no GitLab to-do IDs. Use smith notification list
+token create	unavailable	GitLab token scopes and expiry cannot be applied to Forgejo tokens
+token list	unavailable	GitLab token scopes and expiry cannot be applied to Forgejo tokens
+token revoke	unavailable	GitLab token scopes and expiry cannot be applied to Forgejo tokens
+token rotate	unavailable	GitLab token scopes and expiry cannot be applied to Forgejo tokens
+user events	translate	--all --jq --output --page --per-page
+variable delete	translate	--group --repo --scope
+variable export	translate	--group --jq --output --page --per-page --repo --scope
+variable get	translate	--group --jq --output --repo --scope
+variable import	translate	--group --input-file --repo --skip-existing
+variable list	translate	--group --jq --output --page --per-page --repo
+variable set	translate	--group --raw --repo --scope --type --value
+variable update	translate	--group --raw --repo --scope --type --value
+version	translate	-
+whatsnew	unavailable	see smith's changelog for release notes
+work-items create	unavailable	Forgejo has no work items; use `glab issue`
+work-items delete	unavailable	Forgejo has no work items; use `glab issue`
+work-items list	unavailable	Forgejo has no work items; use `glab issue`
+work-items update	unavailable	Forgejo has no work items; use `glab issue`

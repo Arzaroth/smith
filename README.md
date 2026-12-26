@@ -162,7 +162,8 @@ smith config get | set | unset | list
 smith api <endpoint> [-X METHOD] [-f key=value] [-F key=typed] [--paginate]
 smith browse [<n> | <path>[:<line>]] [--settings] [--actions]
 smith completion bash | zsh | fish
-smith shim install | uninstall | run <gt|fj>
+smith glab <command> [args]
+smith shim install | uninstall | run <gt|fj|glab>
 smith help [<command>] | reference | skill
 ```
 
@@ -264,6 +265,27 @@ that reads `SKILL.md` files) to use smith: install it once with
 mkdir -p ~/.claude/skills/smith
 smith help skill > ~/.claude/skills/smith/SKILL.md
 ```
+
+## glab commands on Forgejo
+
+Run glab commands with smith's Forgejo login. This works alongside GitLab's
+own CLI without installing a shim.
+
+```sh
+smith glab mr list -R team/site -F json
+smith glab mr create -s fix-nav -b main -t 'Fix navigation' -d 'Keep the menu open'
+smith glab issue list --label bug
+smith glab ci list --ref main
+smith glab mr create --help
+```
+
+Here `-b` selects the target branch and `-d` supplies the description. Use
+`--draft` to open a draft. The example assumes `fix-nav` is already pushed.
+With `--fill`, add `--push=false` to keep git from pushing the current branch.
+
+For programs that invoke `glab` directly, `smith shim install glab` opts in
+and `smith shim uninstall glab` removes it. See [glab on Forgejo](docs/shims/glab.md)
+for command coverage, JSON fields, login selection and differences from GitLab.
 
 ## Tools that expect gt or fj
 

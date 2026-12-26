@@ -148,6 +148,12 @@ API reference: `https://<host>/swagger.v1.json`. Developed against Forgejo
 - Packaging: publish the PKGBUILDs on the AUR (`mise run aur` renders them),
   Homebrew tap, Nix flake. The `.deb` and `.rpm` ship with each release.
 
+## glab commands on Forgejo
+
+- [x] Parse glab 1.141.0 commands with `smith glab` or the optional shim.
+      [Coverage](docs/shims/glab-1.141.0.tsv) tracks each command, the flags
+      smith handles and the reasons some commands are unavailable.
+
 ## Full stand-ins for gt and fj
 
 Each step adds the public smith commands it needs. The command-by-command list
