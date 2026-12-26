@@ -238,7 +238,7 @@ pub const Asked = struct {
         if (a.deadline) |d| {
             const due = term.parseTime(shape.text(item, "due_date"));
             // The server ends the day in its own time zone.
-            const close_enough = if (term.parseTime(d)) |want| due != null and @abs(due.? - want) <= 86400 else due == null;
+            const close_enough = if (term.parseTime(d)) |want| due != null and @abs(@as(i128, due.?) - want) <= 14 * 3600 else due == null;
             if (!close_enough) try missing.append(ctx.alloc, "the due date");
         }
         if (missing.items.len == 0) return true;
@@ -329,7 +329,9 @@ fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
         .milestone = if (milestone_id orelse 0 > 0) milestone_id else null,
         .labels = if (label_ids.len > 0) label_ids else if (from_template.len > 0) from_template else null,
     });
-    const n: u64 = @intCast(shape.int(item, "number"));
+    const number = shape.int(item, "number");
+    if (ctx.dry_run == null and number <= 0) return ctx.fail("the server did not return a valid issue number", .{});
+    const n: u64 = @intCast(@max(0, number));
     try common.done(ctx, inv, "Created issue {s}", .{try common.titled(ctx, t.repo, n, item)});
     var complete = try (Asked{ .labels = label_ids, .milestone = milestone_id, .assigned = assignees, .deadline = due }).granted(ctx, item);
     if (!try discussion.attach(ctx, &t.client, try t.repo.path(ctx.alloc, "/issues/{d}/assets", .{n}), files, "the issue")) complete = false;
@@ -445,6 +447,8 @@ fn edit(ctx: *Ctx, inv: *const Invocation) !u8 {
     } else if (inv.given("set-labels")) c.labels.set = &.{};
     c.add_assignees = try people(ctx, &t.client, add_logins);
     c.remove_assignees = try people(ctx, &t.client, remove_logins);
+    try refuseBoth(ctx, "assignee", c.add_assignees, c.remove_assignees);
+    try metadata.checkLabelChanges(ctx, c.labels.add, c.labels.remove);
     if (inv.given("set-assignees")) c.fields.assignees = try people(ctx, &t.client, set_logins);
     if (inv.on("editor")) {
         const current = try t.client.getValue(try t.repo.path(ctx.alloc, "/issues/{d}", .{chosen.numbers[0]}));

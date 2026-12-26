@@ -57,9 +57,9 @@ pub fn checkUsers(ctx: *Ctx, client: *api.Client, list: []const []const u8) !voi
 pub fn labels(ctx: *Ctx, t: *target.Place, wanted: []const []const u8) ![]const i64 {
     var ids: std.ArrayList(i64) = .empty;
     if (wanted.len == 0) return ids.items;
-    const own = try t.client.listValues(try t.repo.path(ctx.alloc, "/labels", .{}), pulls.everything, null);
-    const path = try std.fmt.allocPrint(ctx.alloc, "/orgs/{s}/labels", .{t.repo.owner});
-    const shared: []const json.Value = if ((try t.client.raw(.GET, path, .{})).ok()) try t.client.listValues(path, pulls.everything, null) else &.{};
+    const known = try @import("gt_metadata.zig").Labels.load(ctx, t);
+    const own = known.own;
+    const shared = known.shared;
     for (wanted) |name| {
         var found: ?json.Value = null;
         var count: usize = 0;
