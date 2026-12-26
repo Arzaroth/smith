@@ -1,0 +1,39 @@
+# fj's issue forms, filled in through an editor and read back.
+$ git clone -q $SERVER/alice/proj clone; cd clone; mkdir -p .forgejo/issue_template; printf 'name: Form\nabout: A form\ntitle: "form: "\nlabels: ["bug"]\nbody:\n  - type: input\n    id: version\n    attributes:\n      label: Version\n      description: Which one\n      placeholder: "1.0"\n    validations:\n      required: true\n  - type: textarea\n    id: logs\n    attributes:\n      label: Logs\n      render: shell\n  - type: textarea\n    id: more\n    attributes:\n      label: More\n      value: preset\n  - type: dropdown\n    id: os\n    attributes:\n      label: OS\n      options: [Linux, Mac]\n  - type: checkboxes\n    id: terms\n    attributes:\n      label: Terms\n      options:\n        - label: I agree\n        - label: Also\n' > .forgejo/issue_template/form.yaml; printf 'name: Second\ndescription: Other *form*\nref: main\nassignees: [bob]\nbody:\n  - type: markdown\n    attributes:\n      value: |\n        Hello [there](http://x.invalid).\n\n        * one\n        * two\n  - type: dropdown\n    id: many\n    attributes:\n      label: Many\n      description: Any _number_\n      multiple: true\n      options:\n        - A\n        - B\n        - C\n    validations:\n      required: true\n  - type: checkboxes\n    id: must\n    attributes:\n      label: Must\n      options:\n        - label: Agree\n          required: true\n        - label: Optional\n  - type: input\n    id: num\n    attributes:\n      label: Number\n      value: "3"\n    validations:\n      is_number: true\n  - type: input\n    id: re\n    attributes:\n      label: Pattern\n    validations:\n      regex: "^[a-z]+$"\n  - type: textarea\n    id: long\n    attributes:\n      label: Long\n      description: Say *more*\n      placeholder: "like\\nthis"\n    validations:\n      required: true\n' > .forgejo/issue_template/second.yml; git add -A; git -c user.name=a -c user.email=a@example.com commit -qm templates; git push -q $(echo $SERVER | sed 's,//,//alice:oracle-Pass1@,')/alice/proj HEAD:main 2>/dev/null; sleep 1
+cd clone
+$ printf '#!/bin/sh\n[ -f ../seen ] || cp "$1" ../seen\nsed -i -f ../edits "$1"\n' > ../fill; chmod +x ../fill; git config core.editor "$PWD/../fill"
+fj issue templates
+$ echo 's/^> $/> 2.0 *x*/;s/^> *$/> 2.0 *x*/' > ../edits
+fj issue create first --template form
+GET /repos/alice/proj/issues/7
+$ printf 's/^> *$/> 2.0/\ns/\\[ \\] Mac/[x] Mac/\ns/\\[ \\] Also/[X] Also/\n/^~~~~~ shell/a line one\\n~~~\\nline two\ns/^preset/pre\\nset/\n' > ../edits
+fj issue create second --template form
+GET /repos/alice/proj/issues/8
+$ printf 's/^> *$/> 2.0/\ns/\\[ \\] Mac/[x] Mac/\ns/\\[ \\] Linux/[x] Linux/\n' > ../edits
+fj issue create third --template form
+$ printf 's/^> *$/> 2.0/\n/^### Logs/,/^### More/d\n' > ../edits
+fj issue create fourth --template form
+$ printf 's/^> *$/> 2.0/\n$a more text\n' > ../edits
+fj issue create fifth --template form
+$ printf 's/^> *$/> 2.0/\ns/^### Version/### Versions/\n' > ../edits
+fj issue create sixth --template form
+$ printf 's/^> *$/> 2.0\\n> 3.0/\n' > ../edits
+fj issue create seventh --template form
+$ printf 's/^> *$/2.0/\n' > ../edits
+fj issue create eighth --template form
+$ rm ../seen; : > ../edits
+fj issue create bare --template second
+$ cat ../seen
+$ printf 's/\\[ \\] [AC]$/[x]&/;s/\\[x\\]\\[ \\]/[x]/\n' > ../edits
+fj issue create nomust --template second
+$ printf 's/\\[ \\] [AC]$/[x]&/;s/\\[ \\] (req/[x] (req/;s/\\[x\\]\\[ \\]/[x]/\n' > ../edits
+fj issue create nolong --template second
+$ printf 's/\\[ \\] [AC]$/[x]&/;s/\\[ \\] (req/[x] (req/;s/\\[x\\]\\[ \\]/[x]/\ns/^~~~~~ markdown/&\\nsome\\n\\n* text/\ns/^> *$/> abc/\n' > ../edits
+fj issue create allgood --template second
+$ printf 's/\\[ \\] [AC]$/[x]&/;s/\\[ \\] (req/[x] (req/;s/\\[x\\]\\[ \\]/[x]/\ns/^~~~~~ markdown/&\\nsome\\n\\n* text/\ns/^> *$/> ABC/\n' > ../edits
+fj issue create badregex --template second
+$ printf 's/\\[ \\] [AC]$/[x]&/;s/\\[ \\] (req/[x] (req/;s/\\[x\\]\\[ \\]/[x]/\ns/^~~~~~ markdown/&\\nsome\\n\\n* text/\ns/^> 3$/> three/\n' > ../edits
+fj issue create badnumber --template second
+$ printf 's/\\[ \\] [AC]$/[x]&/;s/\\[ \\] (req/[x] (req/;s/\\[x\\]\\[ \\]/[x]/\ns/^~~~~~ markdown/&\\nsome/\ns/^> 3$/> /\n' > ../edits
+fj issue create nonumber --template second
+GET /repos/alice/proj/issues?state=all&limit=6

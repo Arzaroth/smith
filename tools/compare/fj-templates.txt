@@ -1,0 +1,31 @@
+# fj's issue and pull request templates, Markdown and forms.
+$ git clone -q $SERVER/alice/proj clone; cd clone; mkdir -p .forgejo/issue_template; printf -- '---\nname: Bug\nabout: Something broke\ntitle: "[bug] "\nlabels: [bug, kind/ui]\nref: main\n---\n\n## What\n\ntext\n' > .forgejo/issue_template/bug.md; printf 'name: Form\nabout: A form\ntitle: "form: "\nlabels: ["bug"]\nbody:\n  - type: markdown\n    attributes:\n      value: "Thanks **you**"\n  - type: input\n    id: version\n    attributes:\n      label: Version\n      description: Which one\n      placeholder: "1.0"\n    validations:\n      required: true\n  - type: textarea\n    id: logs\n    attributes:\n      label: Logs\n      render: shell\n  - type: textarea\n    id: more\n    attributes:\n      label: More\n      value: preset\n  - type: dropdown\n    id: os\n    attributes:\n      label: OS\n      options: [Linux, Mac]\n  - type: checkboxes\n    id: terms\n    attributes:\n      label: Terms\n      options:\n        - label: I agree\n        - label: Also\n' > .forgejo/issue_template/form.yaml; printf 'PR template\n' > .forgejo/pull_request_template.md; git add -A; git -c user.name=a -c user.email=a@example.com commit -qm templates; git push -q $(echo $SERVER | sed 's,//,//alice:oracle-Pass1@,')/alice/proj HEAD:main 2>/dev/null; git push -q $(echo $SERVER | sed 's,//,//alice:oracle-Pass1@,')/alice/proj HEAD:main 2>/dev/null; sleep 1
+cd clone
+fj issue templates
+fj issue create x
+fj issue create x --template nope
+$ printf '#!/bin/sh\ncat "$1" >> ../seen\n' > ../show; printf '#!/bin/sh\necho added >> "$1"\n' > ../add; printf '#!/bin/sh\ncp ../filled "$1"\n' > ../put; chmod +x ../show ../add ../put; git config core.editor "$PWD/../show"
+fj issue create x --template bug
+$ cat ../seen; rm ../seen
+fj issue create x --template bug.md
+fj issue create x --template form
+$ cat ../seen; rm -f ../seen
+$ git config core.editor "$PWD/../add"
+fj issue create x --template bug
+fj issue create --template bug
+fj issue create y --no-template
+fj issue create z --body given
+GET /repos/alice/proj/issues/7
+GET /repos/alice/proj/issues/8
+GET /repos/alice/proj/issues/9
+GET /repos/alice/proj/issues/10
+GET /repos/alice/proj/issues/11
+$ git checkout -q -b tpl; echo 1 > one; git add one; git -c user.name=a -c user.email=a@example.com commit -qm tpl; git push -q $(echo $SERVER | sed 's,//,//alice:oracle-Pass1@,')/alice/proj HEAD:tpl 2>/dev/null
+fj pr create 'With template' --base main --head tpl
+$ cat ../seen
+$ git config core.editor "$PWD/../show"; rm -f ../seen; git checkout -q -b tpl2; echo 2 > two; git add two; git -c user.name=a -c user.email=a@example.com commit -qm tpl2; git push -q $(echo $SERVER | sed 's,//,//alice:oracle-Pass1@,')/alice/proj HEAD:tpl2 2>/dev/null
+fj pr create 'With template' --base main --head tpl2
+fj pr create --base main --head tpl2 --autofill
+$ cat ../seen
+GET /repos/alice/proj/pulls/12
+GET /repos/alice/proj/pulls/13

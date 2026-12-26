@@ -1,0 +1,34 @@
+# fj's pull requests between a fork and its parent, and to an organization.
+$ git clone -q $SERVER/bob/proj clone; cd clone; git checkout -q -b mine; echo m > m.txt; git add m.txt; git -c user.name=b -c user.email=b@example.com commit -qm 'From bob' -m 'fork body'; git push -q $(echo $SERVER | sed 's,//,//bob:oracle-Pass1@,')/bob/proj HEAD:mine 2>/dev/null; git fetch -q origin; git branch -q --set-upstream-to origin/mine; curl -s -o /dev/null -w '%{http_code}' -u bob:oracle-Pass1 -X PUT -H 'content-type: application/json' -d '{"permission":"write"}' $SERVER/api/v1/repos/bob/proj/collaborators/alice
+cd clone
+fj pr create --base ^main --autofill
+fj pr create --base ^ 'to parent' --body x
+GET /repos/alice/proj/pulls/7
+fj pr view
+fj pr view ^7
+fj pr checkout ^7 --ssh=false
+$ git branch --show-current; git log -1 --format=%s
+fj pr checkout ^7 --ssh=false --branch-name again
+$ git checkout -q mine
+fj pr create --base main 'inside' --body y
+GET /repos/bob/proj/pulls/1
+fj pr view
+fj pr checkout 1 --ssh=false
+fj issue depend add 1 alice/proj#1
+fj issue depend list 1
+fj issue view alice/proj#7
+fj pr view alice/proj#7
+fj pr search -r bob/proj
+fj issue search -r bob/proj
+$ curl -s -o /dev/null -w '%{http_code}' -u alice:oracle-Pass1 -H 'content-type: application/json' -d '{"username":"guild"}' $SERVER/api/v1/orgs; curl -s -o /dev/null -w '%{http_code}' -u alice:oracle-Pass1 -H 'content-type: application/json' -d '{"name":"devs","permission":"write","units":["repo.code","repo.pulls","repo.issues"],"includes_all_repositories":true}' $SERVER/api/v1/orgs/guild/teams; curl -s -o /dev/null -w '%{http_code}' -u alice:oracle-Pass1 -H 'content-type: application/json' -d '{"organization":"guild"}' $SERVER/api/v1/repos/alice/proj/forks; sleep 1
+fj pr create -r guild/proj --base main --head feat 'org pr' --body z
+fj pr review guild/proj#1 request --team devs
+fj pr review guild/proj#1 request --team nope
+fj pr review guild/proj#1 request bob --team devs
+fj pr review guild/proj#1 list
+fj pr review guild/proj#1 list --all
+GET /repos/guild/proj/pulls/1/reviews
+fj pr view guild/proj#1
+fj pr merge guild/proj#1 -M merge
+fj pr create -r guild/proj --base ^main --head feat 'org up' --body z
+fj pr create -r alice/proj --base ^main --head feat 'no parent' --body z
