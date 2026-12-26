@@ -320,7 +320,7 @@ fn revokeOne(ctx: *Ctx, _: *const Invocation, m: Mr) !void {
     try ctx.out.print("- Revoking approval for merge request !{d}...\n", .{m.number});
     var revoked = false;
     for (try approvals(m)) |r| if (approves(r) and std.ascii.eqlIgnoreCase(shape.text(r, "user.login"), mine)) {
-        try m.at.delete("/pulls/{d}/reviews/{d}", .{ m.number, shape.int(r, "id") });
+        _ = try m.at.send(.POST, "/pulls/{d}/reviews/{d}/dismissals", .{ m.number, shape.int(r, "id") }, .{ .message = "Approval revoked by reviewer" });
         revoked = true;
     };
     if (!revoked) return ctx.fail("you have not approved !{d}", .{m.number});
@@ -440,8 +440,10 @@ fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
     var at = try common.place(ctx, inv, null);
 
     const issue: ?json.Value = if (inv.get("related-issue")) |ref| related: {
-        const n = common.reference(ref, '#').number orelse return common.usage(ctx, "invalid issue \"{s}\"", .{ref});
-        break :related try at.get("/issues/{d}", .{n});
+        const n = try common.linked(&at, ref, '#');
+        const item = try at.get("/issues/{d}", .{n});
+        if (shape.at(item, "pull_request") == .object) return ctx.fail("#{d} is a merge request", .{n});
+        break :related item;
     } else null;
     const push = if (inv.given("push")) inv.on("push") else fill;
     const source = try sourceOf(ctx, inv, &at, push);

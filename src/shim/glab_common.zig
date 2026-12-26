@@ -62,11 +62,23 @@ pub const Place = struct {
 pub fn place(ctx: *Ctx, inv: *const Invocation, named: ?[]const u8) !Place {
     const r = if (named orelse inv.get("repo")) |text| try parseRepo(ctx, text) else try repo.resolve(ctx, &.{ .positionals = &.{}, .names = &.{}, .values = &.{} });
     if (named != null) if (inv.get("repo")) |spec| {
-        const other = try parseRepo(ctx, spec);
-        if (!std.ascii.eqlIgnoreCase(r.host.name, other.host.name) or !std.ascii.eqlIgnoreCase(r.owner, other.owner) or !std.ascii.eqlIgnoreCase(r.name, other.name)) return usage(ctx, "the URL and --repo select different repositories", .{});
+        try sameRepo(ctx, r, spec);
     };
     for ([_][]const u8{ r.owner, r.name }) |part| if (part.len == 0 or eql(part, ".") or eql(part, "..") or std.mem.indexOfAny(u8, part, "/?#%\\") != null) return usage(ctx, "invalid repository path", .{});
     return .{ .ctx = ctx, .client = try r.client(ctx), .repo = r };
+}
+
+fn sameRepo(ctx: *Ctx, r: repo.Repo, spec: []const u8) !void {
+    const other = try parseRepo(ctx, spec);
+    if (!std.ascii.eqlIgnoreCase(r.host.name, other.host.name) or !std.ascii.eqlIgnoreCase(r.owner, other.owner) or !std.ascii.eqlIgnoreCase(r.name, other.name)) return usage(ctx, "the URL and selected repository disagree", .{});
+}
+
+pub fn linked(at: *Place, arg: []const u8, sigil: u8) !i64 {
+    const ref = reference(arg, sigil);
+    if (ref.repo) |spec| try sameRepo(at.ctx, at.repo, spec);
+    const n = ref.number orelse return usage(at.ctx, "invalid reference \"{s}\"", .{arg});
+    if (n == 0) return usage(at.ctx, "expected a positive reference number", .{});
+    return n;
 }
 
 fn parseRepo(ctx: *Ctx, text: []const u8) !repo.Repo {

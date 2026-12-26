@@ -206,7 +206,8 @@ fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
     var body = try common.description(ctx, inv, "ISSUE.md", "") orelse
         if (inv.on("yes") or inv.on("no-editor") or !ctx.interactive()) "" else try ctx.editText("ISSUE.md", "");
     if (inv.get("linked-mr")) |ref| {
-        const n = common.reference(ref, '!').number orelse return common.usage(ctx, "invalid merge request \"{s}\"", .{ref});
+        const n = try common.linked(&at, ref, '!');
+        _ = try at.get("/pulls/{d}", .{n});
         body = try std.fmt.allocPrint(ctx.alloc, "{s}{s}Related to #{d}", .{ body, if (body.len > 0) "\n\n" else "", n });
     }
     const Create = struct { title: []const u8, body: []const u8, labels: []const i64, assignees: []const []const u8, milestone: ?i64, due_date: ?[]const u8 };

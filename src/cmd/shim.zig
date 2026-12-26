@@ -53,7 +53,7 @@ const State = enum { absent, ours, foreign };
 fn chosenTool(ctx: *Ctx, args: *const cli.Args) !*const Tool {
     const name = args.positionals[0];
     return Tool.byName(name) orelse {
-        try ctx.err.print("smith stands in for gt and fj, not {s}\n", .{name});
+        try ctx.err.print("smith stands in for gt, fj or glab, not {s}\n", .{name});
         return error.Usage;
     };
 }
