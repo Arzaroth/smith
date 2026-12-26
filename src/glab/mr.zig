@@ -24,7 +24,7 @@ pub const answers = [_]Tool.Answer{
     .{ .path = "mr approvers", .takes = &common.read_flags, .run = approvers },
     .{ .path = "mr checkout", .takes = &(on_branch ++ [_][]const u8{ "branch", "force" }), .run = checkout },
     .{ .path = "mr close", .takes = &on_branch, .run = close },
-    .{ .path = "mr create", .takes = &(on_branch ++ [_][]const u8{ "attach", "allow-collaboration", "assignee", "auto-merge", "copy-issue-labels", "description", "description-file", "draft", "fill", "fill-commit-body", "head", "label", "milestone", "no-editor", "push", "related-issue", "remove-source-branch", "reviewer", "signoff", "source-branch", "squash-before-merge", "target-branch", "title", "web", "wip", "yes" }), .run = create },
+    .{ .path = "mr create", .takes = &(on_branch ++ [_][]const u8{ "attach", "allow-collaboration", "assignee", "auto-merge", "copy-issue-labels", "description", "description-file", "draft", "fill", "fill-commit-body", "head", "label", "milestone", "no-editor", "push", "related-issue", "remove-source-branch", "reviewer", "signoff", "template", "source-branch", "squash-before-merge", "target-branch", "title", "web", "wip", "yes" }), .run = create },
     .{ .path = "mr delete", .takes = &on_branch, .run = delete },
     .{ .path = "mr diff", .takes = &(on_branch ++ [_][]const u8{ "color", "raw" }), .run = diff },
     .{ .path = "mr list", .takes = &(common.list_flags ++ [_][]const u8{ "all", "assignee", "author", "closed", "created-after", "created-before", "draft", "label", "merged", "milestone", "mine", "not-draft", "not-label", "opened", "order", "reviewer", "search", "sort", "source-branch", "target-branch" }), .run = list },
@@ -488,7 +488,7 @@ fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
     if (inv.on("auto-merge") and pr.withoutDraftPrefix(title).len != title.len)
         return common.usage(ctx, "cannot auto-merge a draft", .{});
     const from_commits = if (inv.on("fill-commit-body")) try commitBodies(ctx, at.repo, target) else if (filled) |f| f.body else "";
-    var body = try common.description(ctx, inv, "MERGE_REQUEST.md", from_commits) orelse
+    var body = try common.template(&at, inv, "merge_request_templates") orelse try common.description(ctx, inv, "MERGE_REQUEST.md", from_commits) orelse
         if (filled != null or inv.on("yes") or inv.on("no-editor") or !ctx.interactive()) from_commits else try ctx.editText("MERGE_REQUEST.md", "");
     body = std.mem.trimEnd(u8, body, " \r\n\t");
     if (inv.on("signoff")) body = try std.fmt.allocPrint(ctx.alloc, "{s}{s}Signed-off-by: {s} <{s}>", .{ body, gap(body), try identity(ctx, "user.name"), try identity(ctx, "user.email") });

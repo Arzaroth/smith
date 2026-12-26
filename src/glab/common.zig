@@ -458,3 +458,18 @@ pub const Attachments = struct {
         for (a.files) |file| _ = try discussion.upload(a.ctx, &at.client, path, file);
     }
 };
+
+pub fn template(at: *Place, inv: *const Invocation, comptime folder: []const u8) !?[]const u8 {
+    const name = inv.get("template") orelse return null;
+    const ctx = at.ctx;
+    try exclusive(ctx, inv, &.{ "template", "description", "description-file", "fill" });
+    if (name.len == 0) return usage(ctx, "--template needs a name or path", .{});
+    if (std.mem.indexOfAny(u8, name, "/\\") != null) {
+        const path = if (std.mem.startsWith(u8, name, "~/")) try std.fs.path.join(ctx.alloc, &.{ ctx.getenv("HOME") orelse return ctx.fail("HOME is unset", .{}), name[2..] }) else try @import("../shim/gt_common.zig").inCwd(ctx, name);
+        return try readFile(ctx, path);
+    }
+    const file = try std.fmt.allocPrint(ctx.alloc, ".gitlab/" ++ folder ++ "/{s}{s}", .{ name, if (std.mem.endsWith(u8, name, ".md")) "" else ".md" });
+    if (inv.given("repo")) return try @import("../actions.zig").definition(&at.client, at.repo, file, null);
+    const root = try @import("../git.zig").capture(ctx, &.{ "rev-parse", "--show-toplevel" }) orelse return ctx.fail("a named template needs a checkout or --repo", .{});
+    return try readFile(ctx, try std.fs.path.join(ctx.alloc, &.{ root, file }));
+}

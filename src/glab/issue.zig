@@ -19,7 +19,7 @@ pub const answers = [_]Tool.Answer{
     .{ .path = "work-items list", .takes = &(common.read_flags ++ [_][]const u8{ "after", "type", "per-page", "state", "created-after", "created-before", "updated-after", "updated-before", "closed-after", "closed-before", "due-after", "due-before" }), .run = workList },
     .{ .path = "work-items update", .takes = &(common.read_flags ++ [_][]const u8{ "attach", "title", "description", "description-file", "duedate", "assignee", "milestone" }), .run = update },
     .{ .path = "issue close", .takes = &.{"repo"}, .run = close },
-    .{ .path = "issue create", .takes = &.{ "repo", "attach", "assignee", "description", "description-file", "due-date", "label", "linked-mr", "milestone", "no-editor", "time-spent", "title", "web", "yes" }, .run = create },
+    .{ .path = "issue create", .takes = &.{ "repo", "attach", "assignee", "description", "description-file", "due-date", "label", "linked-issues", "link-type", "template", "linked-mr", "milestone", "no-editor", "time-spent", "title", "web", "yes" }, .run = create },
     .{ .path = "issue delete", .takes = &.{"repo"}, .run = delete },
     .{ .path = "issue list", .takes = &.{ "repo", "jq", "output", "output-format", "page", "per-page", "all", "assignee", "author", "closed", "created-after", "created-before", "in", "issue-type", "label", "milestone", "mine", "not-assignee", "not-author", "not-label", "opened", "order", "search", "sort", "updated-after", "updated-before" }, .run = list },
     .{ .path = "issue note", .takes = &.{ "repo", "attach", "message" }, .run = comment },
@@ -279,12 +279,24 @@ fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
     }
     const title = inv.get("title") orelse if (ctx.interactive()) try ctx.prompt("Title:") else return common.usage(ctx, "--title is needed when not running interactively", .{});
     if (std.mem.trim(u8, title, " ").len == 0) return ctx.fail("an issue needs a title", .{});
-    var body = try common.description(ctx, inv, "ISSUE.md", "") orelse
+    var body = try common.template(&at, inv, "issue_templates") orelse try common.description(ctx, inv, "ISSUE.md", "") orelse
         if (inv.on("yes") or inv.on("no-editor") or !ctx.interactive()) "" else try ctx.editText("ISSUE.md", "");
     if (inv.get("linked-mr")) |ref| {
         const n = try common.linked(&at, ref, '!');
         _ = try at.get("/pulls/{d}", .{n});
         body = try std.fmt.allocPrint(ctx.alloc, "{s}{s}Related to #{d}", .{ body, if (body.len > 0) "\n\n" else "", n });
+    }
+    const relation = try common.choice(ctx, inv, "link-type", &.{ "relates_to", "blocks", "is_blocked_by" });
+    const links = try common.listed(ctx, inv, "linked-issues");
+    if (links.len == 0 and (inv.given("link-type") or inv.given("linked-issues"))) return common.usage(ctx, "supply --linked-issues with an issue number", .{});
+    var ids: std.ArrayList(i64) = .empty;
+    for (links) |text| {
+        const id = try common.id(ctx, text, "linked issue");
+        if (std.mem.indexOfScalar(i64, ids.items, id) != null) continue;
+        const linked = try at.get("/issues/{d}", .{id});
+        if (shape.at(linked, "pull_request") == .object) return common.usage(ctx, "#{d} is a merge request; use --linked-mr", .{id});
+        if (common.eql(relation, "relates_to")) body = try std.fmt.allocPrint(ctx.alloc, "{s}{s}Related to #{d}", .{ body, if (body.len > 0) "\n\n" else "", id });
+        try ids.append(ctx.alloc, id);
     }
     const Create = struct { title: []const u8, body: []const u8, labels: []const i64, assignees: []const []const u8, milestone: ?i64, due_date: ?[]const u8 };
     try ctx.err.print("\n- Creating issue in {s}\n\n", .{try at.name()});
@@ -297,6 +309,13 @@ fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
         .milestone = try smith_common.milestoneId(ctx, &at.client, at.repo, inv.get("milestone")),
         .due_date = if (deadline) |d| (if (d.len > 0) d else null) else null,
     });
+    if (!common.eql(relation, "relates_to")) {
+        const endpoint = if (common.eql(relation, "blocks")) "blocks" else "dependencies";
+        for (ids.items) |id| {
+            const path = try at.path("/issues/{d}/{s}", .{ shape.int(made, "number"), endpoint });
+            try at.client.sendNoContent(.POST, path, .{ .index = id, .owner = at.repo.owner, .repo = at.repo.name });
+        }
+    }
     try files.send(&at, shape.int(made, "number"), .issue);
     if (spent) |seconds| _ = try tracking.record(ctx, &at.client, try at.path("/issues/{d}", .{shape.int(made, "number")}), seconds);
     if (as_json) return common.printJson(ctx, try workItem(ctx, made));
