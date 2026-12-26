@@ -266,7 +266,7 @@ test "gt pr create fails before writing when a name is unknown" {
     try gt.setUp(&h);
     try gt.run(&h, 1, &.{ "pr", "create", "--head", "topic", "--title", "One", "-l", "nosuch" });
     try gt.run(&h, 1, &.{ "pr", "create", "--head", "topic", "--title", "One", "--project", "Board" });
-    try h.expectErr("no API for projects");
+    try h.expectErr("project assignment is unavailable");
     try gt.run(&h, 2, &.{ "pr", "create", "--head", "topic", "--title", "" });
     try gt.run(&h, 2, &.{ "pr", "create" });
     try expectEqual(0, h.mock.count(.POST, pulls));

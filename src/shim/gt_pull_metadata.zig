@@ -172,7 +172,6 @@ pub const Reviewers = struct {
     }
 };
 
-/// Forgejo has no API for projects, so a flag that needs one fails.
 pub fn refuseProjects(ctx: *Ctx, inv: *const Invocation, flags: []const []const u8) !void {
-    for (flags) |flag| if (inv.given(flag)) return ctx.fail("--{s}: Forgejo has no API for projects; use the web interface", .{flag});
+    for (flags) |flag| if (inv.given(flag)) return ctx.fail("--{s}: project assignment is unavailable; use the web interface", .{flag});
 }

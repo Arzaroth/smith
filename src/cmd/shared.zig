@@ -36,7 +36,13 @@ fn bind(comptime source: enum { gt, fj, org_label }, comptime path: []const u8, 
         if (source == .fj and has(&.{ "remote", "repo" }, f.long)) continue;
         if (label and eql(u8, f.long, "org")) continue;
         if (!has(answer.takes, f.long) or has(&.{ "password", "auth-password", "auth-token" }, f.long)) continue;
-        flags = flags ++ &[_]cli.Flag{flag(f)};
+        const native_flag: cli.Flag = if (eql(u8, path, "project create") and eql(u8, f.long, "template"))
+            .{ .long = "board-template", .value = "value", .help = "Initial columns: none, basic_kanban or bug_triage" }
+        else if (eql(u8, path, "project create") and eql(u8, f.long, "force"))
+            .{ .long = "force", .explicit_false = true, .help = "Update an existing project of the same name" }
+        else
+            flag(f);
+        flags = flags ++ &[_]cli.Flag{native_flag};
     }
     const repo_arg = source == .fj and !std.mem.startsWith(u8, path, "org ");
     if (repo_arg or (!label and has(spec.inherits, "repo") and has(answer.takes, "repo"))) flags = flags ++ &[_]cli.Flag{cli.repo_flag};
@@ -128,7 +134,9 @@ const help = [_][2][]const u8{
     .{ "allow-import-local", "Let this account import local repositories" },
     .{ "max-repo-creation", "Maximum repositories the account can create" },
     .{ "purge", "Remove the account's data as well" },
-    .{ "title", "Public key title" },
+    .{ "title", "Title to use" },
+    .{ "account", "Use personal project boards" },
+    .{ "card-type", "Card display: text_only or images_and_text" },
     .{ "only-performed-by", "Only actions performed by this user" },
     .{ "date", "Filter activity by day (YYYY-MM-DD)" },
     .{ "allow-write", "Grant write access" },
@@ -152,7 +160,7 @@ const help = [_][2][]const u8{
     .{ "wiki", "Import the wiki" },
     .{ "org", "Organization to work with" },
     .{ "output", "File to write" },
-    .{ "by-name", "Select a milestone by title" },
+    .{ "by-name", "Select by title even when it is a number" },
     .{ "kind", "Kind of item to list" },
     .{ "state", "State to include" },
     .{ "ref", "Git reference to read" },

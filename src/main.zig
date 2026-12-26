@@ -112,6 +112,7 @@ test {
     refAll(@import("shim/gt_milestone.zig"));
     refAll(@import("shim/gt_pull.zig"));
     refAll(@import("capabilities.zig"));
+    refAll(@import("shim/gt_project.zig"));
     refAll(@import("shim/gt_review.zig"));
     refAll(@import("shim/gt_search.zig"));
     refAll(@import("shim/gt_checkout.zig"));

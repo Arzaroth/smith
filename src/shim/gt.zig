@@ -53,7 +53,7 @@ pub const tool: Tool = Tool.validate(.{
         .{ .path = "formatting", .run = help },
         .{ .path = "auth status", .takes = &(output.flags ++ [_][]const u8{ "active", "verify", "host", "user" }), .run = authStatus },
         .{ .path = "auth token", .takes = &.{ "host", "user" }, .run = authToken },
-    } ++ @import("gt_api.zig").answers ++ read.answers ++ @import("gt_search.zig").answers ++ @import("gt_checkout.zig").answers ++ @import("gt_backport.zig").answers ++ @import("gt_issue.zig").answers ++ @import("gt_discussion.zig").answers ++ @import("gt_label.zig").answers ++ @import("gt_milestone.zig").answers ++ @import("gt_pull.zig").answers ++ @import("gt_review.zig").answers ++ @import("gt_repo.zig").answers ++ @import("gt_branch.zig").answers ++ @import("gt_commit.zig").answers ++ @import("gt_tag.zig").answers ++ @import("gt_release.zig").answers ++ @import("gt_org.zig").answers ++ @import("gt_admin.zig").answers ++ @import("gt_user.zig").answers ++ @import("gt_time.zig").answers ++ @import("gt_package.zig").answers ++ @import("gt_run.zig").answers ++ @import("gt_runner.zig").answers ++ @import("gt_secret.zig").answers ++ @import("gt_webhook.zig").answers ++ @import("gt_wiki.zig").answers ++ @import("gt_local.zig").answers),
+    } ++ @import("gt_api.zig").answers ++ read.answers ++ @import("gt_search.zig").answers ++ @import("gt_checkout.zig").answers ++ @import("gt_backport.zig").answers ++ @import("gt_issue.zig").answers ++ @import("gt_discussion.zig").answers ++ @import("gt_label.zig").answers ++ @import("gt_milestone.zig").answers ++ @import("gt_pull.zig").answers ++ @import("gt_project.zig").answers ++ @import("gt_review.zig").answers ++ @import("gt_repo.zig").answers ++ @import("gt_branch.zig").answers ++ @import("gt_commit.zig").answers ++ @import("gt_tag.zig").answers ++ @import("gt_release.zig").answers ++ @import("gt_org.zig").answers ++ @import("gt_admin.zig").answers ++ @import("gt_user.zig").answers ++ @import("gt_time.zig").answers ++ @import("gt_package.zig").answers ++ @import("gt_run.zig").answers ++ @import("gt_runner.zig").answers ++ @import("gt_secret.zig").answers ++ @import("gt_webhook.zig").answers ++ @import("gt_wiki.zig").answers ++ @import("gt_local.zig").answers),
     .refusals = &([_]Tool.Refusal{
         .{ .path = "extension", .why = "extensions are programs written for gt itself" },
         .{ .path = "skill", .why = "it installs agent skills for gt" },
@@ -62,7 +62,7 @@ pub const tool: Tool = Tool.validate(.{
         .{ .path = "issue move", .why = no_projects },
         .{ .path = "pr queue", .why = no_api },
         .{ .path = "pr review edit", .why = no_api },
-        .{ .path = "project", .why = no_projects },
+        .{ .path = "project workflow", .why = "Forgejo has no API for board workflows" },
         .{ .path = "runner disable", .why = no_api },
         .{ .path = "runner enable", .why = no_api },
         .{ .path = "runner group", .why = no_api },
@@ -75,7 +75,7 @@ pub const tool: Tool = Tool.validate(.{
 });
 
 const no_api = "Forgejo's API has nothing like it";
-const no_projects = "Forgejo has no API for projects";
+const no_projects = "Forgejo cannot move issues between board columns through the API";
 
 fn version(ctx: *Ctx, _: *const Invocation) !u8 {
     try ctx.out.print("gt version {s} (smith {s})\n", .{ recorded.version, app.version });

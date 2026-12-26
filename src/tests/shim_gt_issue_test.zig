@@ -126,7 +126,7 @@ test "gt issue create and edit refuse mistakes before any write" {
     }) |argv| try gt.run(&h, 2, argv);
     try std.testing.expectEqual(0, h.mock.requests.items.len);
     try gt.run(&h, 1, &.{ "issue", "create", "-t", "x", "--project", "Board" });
-    try h.expectErr("no API for projects");
+    try h.expectErr("project assignment is unavailable");
     try gt.run(&h, 1, &.{ "issue", "create", "-t", "x", "-l", "nope" });
     try h.expectErr("label \"nope\" was not found");
 }

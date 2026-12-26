@@ -96,11 +96,10 @@ pub fn milestoneId(ctx: *Ctx, t: *target.Place, name: ?[]const u8) !?i64 {
     return if (std.mem.eql(u8, n, "0")) 0 else shape.int(try metadata.milestone(ctx, t, n, false), "id");
 }
 
-/// Forgejo keeps projects out of its API.
 pub fn refuseProjects(ctx: *Ctx, inv: *const Invocation, flags: []const []const u8) !void {
     for (flags) |flag| for (try discussion.repeated(ctx, inv, flag)) |name| {
         if (discussion.blank(name)) return common.usage(ctx, "--{s} takes a title or ID", .{flag});
-        return ctx.fail("--{s} cannot work here: Forgejo has no API for projects", .{flag});
+        return ctx.fail("--{s} cannot work here: project assignment is unavailable", .{flag});
     };
 }
 
