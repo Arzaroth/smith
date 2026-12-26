@@ -508,9 +508,10 @@ const Head = struct {
 };
 
 fn jqFilter(ctx: *Ctx, text: []const u8, expr: []const u8) !void {
+    const raw = if (@import("builtin").os.tag == .windows) "-br" else "-r";
     try ctx.out.flush();
     var child = ctx.spawn(.{
-        .argv = &.{ ctx.getenv("SMITH_JQ") orelse "jq", if (ctx.stdout_tty) "-r" else "-rc", expr },
+        .argv = &.{ ctx.getenv("SMITH_JQ") orelse "jq", if (ctx.stdout_tty) raw else raw ++ "c", expr },
         .stdin = .pipe,
         .stdout = .pipe,
         .stderr = .pipe,

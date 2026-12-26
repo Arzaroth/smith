@@ -139,3 +139,15 @@ test "gt repo edit cannot replace an omitted topic list" {
     try std.testing.expectEqual(0, h.mock.count(.PATCH, repo));
     try std.testing.expectEqual(0, h.mock.count(.PUT, repo ++ "/topics"));
 }
+
+test "gt clone rejects a URL rewritten by the current Git configuration" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try h.clone("work", "o", "r");
+    const base_url = try h.base();
+    try h.git(&.{ "-C", "work", "config", "url.https://elsewhere.invalid/.insteadOf", base_url });
+    const check = @import("../git.zig").checkRewrites;
+    try std.testing.expectError(error.Reported, check(&h.ctx, try std.mem.concat(h.ctx.alloc, u8, &.{ base_url, "/o/r.git" })));
+    try check(&h.ctx, "https://other.invalid/o/r.git");
+}

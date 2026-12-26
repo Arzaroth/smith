@@ -24,6 +24,10 @@ pub fn checkLiteral(ctx: *Ctx, url: []const u8) !void {
     const names = try capture(ctx, &.{"remote"}) orelse return ctx.fail("cannot verify Git remotes", .{});
     var list = std.mem.tokenizeAny(u8, names, "\n\r");
     while (list.next()) |name| if (std.mem.eql(u8, name, url)) return ctx.fail("Git destination is also a remote name", .{});
+    try checkRewrites(ctx, url);
+}
+
+pub fn checkRewrites(ctx: *Ctx, url: []const u8) !void {
     const result = ctx.run(.{ .argv = try argv(ctx, &.{ "config", "--null", "--get-regexp", "^url\\..*\\.(push)?insteadof$" }), .environ_map = ctx.env }) catch |e|
         return ctx.fail("cannot check Git URL rewrites: {t}", .{e});
     if (result.term == .exited and result.term.exited == 1 and result.stdout.len == 0 and result.stderr.len == 0) return;
