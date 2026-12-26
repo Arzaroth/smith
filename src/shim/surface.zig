@@ -321,7 +321,9 @@ pub fn writeHelp(w: *Writer, tool: []const u8, g: Grammar, command: ?*const Comm
     try w.print("USAGE\n  {s}{s}{s}", .{ tool, if (path.len > 0) " " else "", path });
     if (command) |c| {
         for (0..c.min) |_| try w.writeAll(" <arg>");
-        if (c.max) |max| for (c.min..max) |_| try w.writeAll(" [<arg>]") else try w.writeAll(" [<arg>...]");
+        if (c.max) |max| {
+            for (c.min..max) |_| try w.writeAll(" [<arg>]");
+        } else try w.writeAll(" [<arg>...]");
     }
     const group = g.surface.isGroup(path);
     try w.writeAll(if (group) " <command> [flags]\n\nCOMMANDS\n" else " [flags]\n");
