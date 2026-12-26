@@ -674,3 +674,23 @@ test "glab mr update separates merged and unmerged closed pulls with the same br
     try h.expectRun(0, &.{ "--mode", "glab", "mr", "update", "fix", "--state", "merged", "-t", "Rename", "-R", "o/r" });
     try equal(1, h.mock.count(.PATCH, pr));
 }
+
+test "glab preflights attachments and uses issue and note asset endpoints" {
+    const comment_assets = root ++ "/issues/comments/31/assets";
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = root ++ "/issues", .method = .POST, .body = ticket },
+        .{ .path = issue, .body = ticket },
+        .{ .path = issue ++ "/assets", .method = .POST, .body = "{}" },
+        .{ .path = issue ++ "/comments", .method = .POST, .body = "{\"id\":31}" },
+        .{ .path = comment_assets, .method = .POST, .body = "{}" },
+    }, .{});
+    defer h.deinit();
+    try h.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "a,b.txt", .data = "abc" });
+    try h.expectRun(1, &.{ "--mode", "glab", "issue", "create", "-R", "o/r", "-t", "Bug", "--attach", "a,b.txt", "--attach", "missing.txt" });
+    try equal(0, h.mock.requests.items.len);
+    try h.expectRun(0, &.{ "--mode", "glab", "issue", "create", "-R", "o/r", "-t", "Bug", "--attach", "a,b.txt" });
+    try body(&h, .POST, issue ++ "/assets", "abc");
+    try h.expectRun(0, &.{ "--mode", "glab", "issue", "note", "4", "-R", "o/r", "-m", "proof", "--attach", "a,b.txt" });
+    try body(&h, .POST, comment_assets, "abc");
+}
