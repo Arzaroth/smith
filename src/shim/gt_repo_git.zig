@@ -34,7 +34,7 @@ pub fn cloneUrl(c: Clone, item: json.Value) ![]const u8 {
     const ssh = h.git_protocol == .ssh;
     const url = shape.text(item, if (ssh) "ssh_url" else "clone_url");
     const u = git.parseRemoteUrl(url) orelse return c.ctx.fail("invalid clone URL", .{});
-    if (!target.segment(u.owner) or !target.segment(u.repo) or u.ssh != ssh or !same(shape.text(item, "full_name"), try std.mem.join(c.ctx.alloc, "/", &.{ u.owner, u.repo }))) return c.ctx.fail("clone URL does not match the repository", .{});
+    if (!git.rootRemote(url) or !target.segment(u.owner) or !target.segment(u.repo) or u.ssh != ssh or !same(shape.text(item, "full_name"), try std.mem.join(c.ctx.alloc, "/", &.{ u.owner, u.repo }))) return c.ctx.fail("clone URL does not match the repository", .{});
     if (ssh) {
         if (!h.matches(u.host) or url[0] == '-' or std.mem.indexOfAny(u8, url, " \r\n\t") != null or std.mem.indexOf(u8, url, "::") != null) return c.ctx.fail("unexpected SSH remote", .{});
     } else {
@@ -42,6 +42,7 @@ pub fn cloneUrl(c: Clone, item: json.Value) ![]const u8 {
         const canonical = try std.mem.join(c.ctx.alloc, "/", &.{ base, u.owner, u.repo });
         if (!same(url, canonical) and !same(url, try std.mem.concat(c.ctx.alloc, u8, &.{ canonical, ".git" }))) return c.ctx.fail("unexpected HTTP remote", .{});
     }
+    try git.checkRewrites(c.ctx, url);
     return url;
 }
 
