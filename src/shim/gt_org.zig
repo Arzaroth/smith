@@ -93,8 +93,13 @@ pub const NewOrg = struct {
     }
 
     /// Creates it at `path` and prints its page.
-    pub fn create(org: NewOrg, ctx: *Ctx, inv: *const Invocation, client: *api.Client, p: *const common.Printer, path: []const u8) !u8 {
-        const made = try client.sendValue(.POST, path, org);
+    pub fn create(org: NewOrg, ctx: *Ctx, inv: *const Invocation, client: *api.Client, p: *const common.Printer, path: []const u8, for_user: bool) !u8 {
+        var made = try client.sendValue(.POST, path, org);
+        // The admins' endpoint drops this.
+        if (for_user and org.repo_admin_change_team_access and !shape.on(made, "repo_admin_change_team_access")) {
+            errdefer ctx.err.print("organization {s} was created, but its repositories' admins cannot change team access\n", .{org.username}) catch {};
+            made = try client.sendValue(.PATCH, try orgPath(ctx, org.username, "", .{}), .{ .repo_admin_change_team_access = true });
+        }
         try common.done(ctx, inv, "Created organization {s}", .{org.username});
         return accounts.created(p, made, shapes.organization_fields, try accounts.page(ctx, client, &.{org.username}));
     }
@@ -109,7 +114,7 @@ fn orgCreate(ctx: *Ctx, inv: *const Invocation) !u8 {
     try accounts.named(ctx, inv, &.{"organization name"});
     const org = try NewOrg.init(ctx, inv, std.mem.trim(u8, inv.arg(0).?, " \t\r\n"));
     var client = try target.server(ctx, inv);
-    return org.create(ctx, inv, &client, &p, "/orgs");
+    return org.create(ctx, inv, &client, &p, "/orgs", false);
 }
 
 fn orgEdit(ctx: *Ctx, inv: *const Invocation) !u8 {

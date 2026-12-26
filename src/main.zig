@@ -164,7 +164,9 @@ test {
     _ = @import("tests/shim_gt_tag_test.zig");
     _ = @import("tests/shim_gt_release_test.zig");
     _ = @import("tests/shim_gt_org_test.zig");
+    _ = @import("tests/shim_gt_admin_test.zig");
     _ = @import("tests/shim_gt_user_test.zig");
+    _ = @import("tests/shim_gt_admin_test.zig");
     _ = @import("tests/shim_gt_user_test.zig");
     _ = @import("tests/shim_gt_time_test.zig");
     _ = @import("tests/shim_gt_package_test.zig");
