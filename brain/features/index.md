@@ -14,6 +14,6 @@ One doc per command group.
 | Issue time and stopwatches | [time.md](time.md) |
 | Labels, milestones | [planning.md](planning.md) |
 | Search, status, notifications, keys, organizations | [account.md](account.md) |
-| Preferences and aliases | [settings.md](settings.md) |
-| Standing in for gt, fj and glab and checking upstream releases | [shim.md](shim.md) |
+| Command modes, preferences and aliases | [settings.md](settings.md) |
+| Standing in for gt and fj and checking upstream releases | [shim.md](shim.md) |
 | API, browse, completion, help (reference, agent skill), --jq, --template | [tools.md](tools.md) |

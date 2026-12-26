@@ -6,8 +6,9 @@ not parse is reported and ignored there, so it never blocks the commands
 that repair it; `config` and `alias`, which rewrite it, refuse to until it
 is fixed or deleted.
 
-**config** `get`, `set`, `unset`, `list` over five keys (`get` and `list`
+**config** `get`, `set`, `unset`, `list` over six keys (`get` and `list`
 show the default of an unset key):
+- `mode` selects `gh` (default) or [glab](#glab-mode) command syntax.
 - `git_protocol`: `ssh` (default) or `https`, given to hosts logged in to
   afterwards. With `-h HOST` (`--host`), `get`, `set` and `list` read or
   change a logged-in host's own protocol in `hosts.zon` instead (every
@@ -46,6 +47,25 @@ show the default of an unset key):
 - `!` aliases run with `sh -c`, the arguments as `$1`…, and exit with the
   shell's status.
 - Aliases do not expand inside aliases.
+
+## glab mode
+
+`app.dispatch` selects a leading `--mode gh` or `--mode glab` before expanding
+aliases. Without an override it reads `Settings.mode` from `config.zon`,
+defaulting to `.gh`. `config get mode` always shows the saved preference or
+its default. `config unset mode` works from either mode.
+
+- `src/glab/glab.zig` uses the recorded grammar and the shared command
+  parser. Its supported commands feed smith's own help and completion.
+  Only gt and fj participate in shim installation and executable dispatch.
+- The two alias lists are `aliases` and `glab_aliases`. A shortcut from one
+  list cannot shadow a command or alias in the other mode.
+- `src/glab/common.zig` resolves repositories and validates explicit URLs
+  against `-R`. `mr.zig` checks push destinations and supplies the observed
+  head to `pr.submitMerge`. `ci.zig` translates pipelines to Actions runs.
+  `shapes.zig` maps response fields for JSON.
+
+See the [mode guide](../../docs/glab.md) and [command inventory](../../docs/glab-1.141.0.tsv).
 
 ## Sources
 

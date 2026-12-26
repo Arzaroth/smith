@@ -138,6 +138,10 @@ remote work without logging in.
 
 ## Commands
 
+smith uses `gh` syntax by default. To use `mr` and `ci` with the same Forgejo
+login, select [glab mode](#glab-mode) with `smith --mode glab` or
+`smith config set mode glab`.
+
 ```sh
 smith pr list | view | diff | create | checkout | merge | checks | review
 smith pr status | update-branch | ready | comment | close | reopen | edit
@@ -162,8 +166,7 @@ smith config get | set | unset | list
 smith api <endpoint> [-X METHOD] [-f key=value] [-F key=typed] [--paginate]
 smith browse [<n> | <path>[:<line>]] [--settings] [--actions]
 smith completion bash | zsh | fish
-smith glab <command> [args]
-smith shim install | uninstall | run <gt|fj|glab>
+smith shim install | uninstall | run <gt|fj>
 smith help [<command>] | reference | skill
 ```
 
@@ -227,7 +230,7 @@ smith alias import aliases.yml             # gh's alias file
 arguments are appended, and a leading `!` (or `--shell`) runs the rest with
 `sh`. An alias can never take a smith command's name, and replacing one
 needs `--clobber`; `alias import` reads gh's YAML alias file.
-Preferences (`git_protocol` for new logins, or per host with `-h`,
+Preferences (`mode`, `git_protocol` for new logins, or per host with `-h`,
 `editor`, `browser`, `pager`, and `prompt disabled` to never ask) and
 aliases live in `config.zon`.
 
@@ -266,26 +269,34 @@ mkdir -p ~/.claude/skills/smith
 smith help skill > ~/.claude/skills/smith/SKILL.md
 ```
 
-## glab commands on Forgejo
+## glab mode
 
-Run glab commands with smith's Forgejo login. This works alongside GitLab's
-own CLI without installing a shim.
+Put `--mode` before the command to choose the syntax for one invocation.
+Both modes use smith's Forgejo login and the same repository.
 
 ```sh
-smith glab mr list -R team/site -F json
-smith glab mr create -s fix-nav -b main -t 'Fix navigation' -d 'Keep the menu open'
-smith glab issue list --label bug
-smith glab ci list --ref main
-smith glab mr create --help
+smith --mode glab mr list -R team/site -F json
+smith --mode gh pr list -R team/site
+```
+
+To make glab syntax the default, run `smith config set mode glab` or set
+`.mode = .glab` in `config.zon`.
+
+```sh
+smith config set mode glab
+smith mr create -s fix-nav -b main -t 'Fix navigation' -d 'Keep the menu open'
+smith ci list --ref main
+smith --mode gh pr checks
+smith config unset mode
 ```
 
 Here `-b` selects the target branch and `-d` supplies the description. Use
 `--draft` to open a draft. The example assumes `fix-nav` is already pushed.
 With `--fill`, add `--push=false` to keep git from pushing the current branch.
 
-For programs that invoke `glab` directly, `smith shim install glab` opts in
-and `smith shim uninstall glab` removes it. See [glab on Forgejo](docs/glab.md)
-for command coverage, JSON fields, login selection and differences from GitLab.
+`smith config get mode` reports the saved default. `smith config set mode gh`
+and `smith config unset mode` both restore gh syntax. See the [glab mode
+guide](docs/glab.md) for aliases, completions and command coverage.
 
 ## Tools that expect gt or fj
 

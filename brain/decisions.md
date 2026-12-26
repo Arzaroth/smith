@@ -311,13 +311,17 @@ A command or flag smith does not handle is refused, never ignored.
 - gt's text is documented as unstable, so its JSON and exit codes are matched.
   fj has no JSON, so its piped English text is.
 
-## Keep glab parsing separate from native commands (2026-12-26)
+## Select the command syntax before parsing flags (2026-12-26)
 
-`smith glab` and the optional `glab` launcher share a grammar. Rewriting
-`mr` to `pr` before parsing would change the meaning of short flags. For
-example, `glab mr create -d` takes a description and `smith pr create -d`
-marks a draft. The adapter parses the flags first, then calls a shared
-command or a Forgejo endpoint.
+`smith config set mode glab` changes the default grammar. `smith --mode gh`
+or `smith --mode glab` selects one grammar for a single invocation. The
+setting belongs to smith because both modes use the same Forgejo logins.
+The standalone shim names remain `gt` and `fj`.
+
+Rewriting `mr` to `pr` before parsing would change the meaning of short
+flags. For example, `smith --mode glab mr create -d` takes a description
+and `smith --mode gh pr create -d` marks a draft. The adapter parses the
+flags first, then calls a shared command or a Forgejo endpoint.
 
 The generated command pages in the glab source release identify which flags
 take values. The upstream checker reads those pages and records the grammar

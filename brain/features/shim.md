@@ -1,6 +1,6 @@
-# Standing in for gt, fj and glab
+# Standing in for gt and fj
 
-Under the names `gt` (Gitea CLI), `fj` (forgejo-cli) and `glab` (GitLab CLI),
+Under the names `gt` (Gitea CLI) and `fj` (forgejo-cli),
 smith uses its own logins to answer tools that expect those commands.
 T3 Code is one. Why it is built this way: [decisions](../decisions.md).
 
@@ -49,23 +49,6 @@ the instance the environment names and is an error (exit 4) anywhere else. fj: `
 remote or the one its branch tracks, then `FJ_FALLBACK_HOST`; it has no
 default server, so neither does the shim.
 
-## glab on Forgejo
-
-`app.execute` hands `smith glab` to the same `Tool.run` entry point as the
-standalone name. It does so before parsing native flags. `glab.zig` filters
-the recorded grammar for both help and shell completion. Usage and login
-errors exit with code 1. See [the command guide](../../docs/glab.md).
-
-- `glab_common.zig` resolves repositories and references. An explicit URL
-  must agree with `-R`. `glab_local.zig` keeps aliases under a `glab:` prefix
-  in smith's settings and sends raw API requests to Forgejo.
-- `glab_mr.zig` translates merge requests to pull requests and checks push
-  destinations before publishing. Both merge entry points supply the
-  observed head commit to the shared `pr.submitMerge` helper.
-- `glab_shapes.zig` translates fields, states and nested users for JSON.
-  `glab_ci.zig` maps pipelines to Actions runs and resolves job names in
-  the selected run.
-
 ## What T3 Code relies on
 
 - `gt api --include` writes the status line and headers to standard **error**;
@@ -80,7 +63,7 @@ errors exit with code 1. See [the command guide](../../docs/glab.md).
 
 ## Installing
 
-`shim install <gt|fj|glab>` makes a symbolic link to `Ctx.ownPath`, smith's name on
+`shim install <gt|fj>` makes a symbolic link to `Ctx.ownPath`, smith's name on
 `PATH`, so package upgrades keep it working. It goes next to smith when that
 directory is writable, else in `~/.local/bin`. A link is smith's when it points
 at a file named `smith` or at this binary; anything else is never replaced or
@@ -90,7 +73,7 @@ those old tokens back into use. On Windows a copy acts as a launcher.
 The matching `.shim` file identifies the installed smith to run and records the
 digest of the copy for ownership checks. Upgrades replace the target smith.
 
-`shim run <gt|fj|glab> -- <args>` answers once, without a link.
+`shim run <gt|fj> -- <args>` answers once, without a link.
 
 ## Writing
 
@@ -130,7 +113,7 @@ Forgejo has no API for it, `none` not a forge command.
 
 [glab-1.141.0.tsv](../../docs/glab-1.141.0.tsv) lists each runnable
 command with its supported flags or a reason for refusal. After updating the
-pin, check each command with `smith glab <command> --help` and refresh the
+pin, check each command with `smith --mode glab <command> --help` and refresh the
 inventory and counts in `src/tests/glab_test.zig`.
 
 ## Sources
@@ -139,7 +122,6 @@ inventory and counts in `src/tests/glab_test.zig`.
 - `src/shim/surface.zig`
 - `src/shim/output.zig`
 - `src/shim/shape.zig`
-- `src/glab/glab.zig`, `src/glab/*.zig`
 - `src/shim/gt.zig`
 - `src/shim/gt_target.zig`
 - `src/shim/gt_common.zig`, `src/shim/gt_shapes.zig`

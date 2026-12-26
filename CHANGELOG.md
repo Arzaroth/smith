@@ -14,10 +14,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
   commands and flags fail explicitly.
 - `smith time` logs time, manages time entries and controls stopwatches
   on issues and pull requests.
-- `smith glab` accepts glab 1.141.0 commands and flags for Forgejo pull
-  requests, issues, Actions, repositories, releases and more. It includes
-  command help, shell completion and an optional `smith shim install glab`
-  entry point. See [glab on Forgejo](docs/glab.md) for coverage.
+- Select glab syntax with `smith --mode glab mr list` or save it with
+  `smith config set mode glab`. Both modes use smith's Forgejo login and
+  have separate aliases. The default remains `gh`. See the [mode guide](docs/glab.md)
+  for supported commands and flags.
 
 ## [0.10.2] - 2026-12-18
 

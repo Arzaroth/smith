@@ -18,7 +18,7 @@ auth logout	translate	--hostname
 auth status	translate	--all --hostname --jq --output --show-token
 changelog generate	unavailable	Forgejo cannot generate a GitLab changelog
 check-update	unavailable	update smith through its installer or package manager
-ci cancel job	unavailable	Forgejo cancels whole runs. Use glab ci cancel pipeline
+ci cancel job	unavailable	Forgejo cancels whole runs. Use smith --mode glab ci cancel pipeline
 ci cancel pipeline	translate	--dry-run --repo
 ci config compile	unavailable	Forgejo uses Actions workflows
 ci delete	translate	--dry-run --repo
@@ -26,7 +26,7 @@ ci get	translate	--branch --jq --merge-request --output --pipeline-id --repo --s
 ci lint	unavailable	Forgejo cannot lint GitLab CI files
 ci list	translate	--jq --name --order --output --page --per-page --ref --repo --sha --sort --source --status --updated-after --updated-before --username
 ci retry	translate	--branch --pipeline-id --repo
-ci run	unavailable	Forgejo needs a named workflow. Use smith workflow run
+ci run	unavailable	Forgejo needs a named workflow. Use smith --mode gh workflow run
 ci run-trig	unavailable	Forgejo has no GitLab pipeline trigger tokens
 ci status	translate	--branch --compact --jq --live --output --pipeline-id --repo --wait
 ci trace	translate	--branch --pipeline-id --repo
@@ -47,12 +47,12 @@ config edit	unavailable	use smith config set to edit smith's preferences
 config get	translate	--global --host
 config path	translate	--dir
 config set	translate	--global --host
-container-registry repository delete	unavailable	Forgejo exposes container versions as packages without GitLab registry repository IDs. Use glab packages list --package-type container
-container-registry repository list	unavailable	Forgejo exposes container versions as packages without GitLab registry repository IDs. Use glab packages list --package-type container
-container-registry repository view	unavailable	Forgejo exposes container versions as packages without GitLab registry repository IDs. Use glab packages list --package-type container
-container-registry tag delete	unavailable	Forgejo exposes container versions as packages without GitLab registry repository IDs. Use glab packages list --package-type container
-container-registry tag list	unavailable	Forgejo exposes container versions as packages without GitLab registry repository IDs. Use glab packages list --package-type container
-container-registry tag view	unavailable	Forgejo exposes container versions as packages without GitLab registry repository IDs. Use glab packages list --package-type container
+container-registry repository delete	unavailable	Forgejo exposes container versions as packages without GitLab registry repository IDs. Use smith --mode glab packages list --package-type container
+container-registry repository list	unavailable	Forgejo exposes container versions as packages without GitLab registry repository IDs. Use smith --mode glab packages list --package-type container
+container-registry repository view	unavailable	Forgejo exposes container versions as packages without GitLab registry repository IDs. Use smith --mode glab packages list --package-type container
+container-registry tag delete	unavailable	Forgejo exposes container versions as packages without GitLab registry repository IDs. Use smith --mode glab packages list --package-type container
+container-registry tag list	unavailable	Forgejo exposes container versions as packages without GitLab registry repository IDs. Use smith --mode glab packages list --package-type container
+container-registry tag view	unavailable	Forgejo exposes container versions as packages without GitLab registry repository IDs. Use smith --mode glab packages list --package-type container
 dependency-firewall bundle	unavailable	Forgejo has no GitLab dependency firewall
 dependency-firewall cargo	unavailable	Forgejo has no GitLab dependency firewall
 dependency-firewall ci-summary	unavailable	Forgejo has no GitLab dependency firewall
@@ -107,7 +107,7 @@ issue unsubscribe	translate	--repo
 issue update	translate	--assignee --description --description-file --due-date --label --lock-discussion --milestone --repo --title --unassign --unlabel --unlock-discussion
 issue view	translate	--comments --jq --output --page --per-page --repo --web
 iteration list	unavailable	Forgejo has no iterations
-job artifact	unavailable	Forgejo addresses artifacts by run. Use smith run download
+job artifact	unavailable	Forgejo addresses artifacts by run. Use smith --mode gh run download
 label create	translate	--color --description --name --repo
 label delete	translate	--repo
 label edit	translate	--color --description --label-id --new-name --repo
@@ -136,11 +136,11 @@ mr merge	translate	--auto-merge --message --rebase --remove-source-branch --repo
 mr note	translate	--message --repo --unique
 mr note create	translate	--file --line --message --old-line --repo --unique
 mr note delete	translate	--repo --yes
-mr note draft create	unavailable	Forgejo's API cannot keep one comment aside; `smith pr review` sends a whole review
-mr note draft delete	unavailable	Forgejo's API cannot keep one comment aside; `smith pr review` sends a whole review
-mr note draft list	unavailable	Forgejo's API cannot keep one comment aside; `smith pr review` sends a whole review
-mr note draft publish	unavailable	Forgejo's API cannot keep one comment aside; `smith pr review` sends a whole review
-mr note draft update	unavailable	Forgejo's API cannot keep one comment aside; `smith pr review` sends a whole review
+mr note draft create	unavailable	Forgejo's API cannot keep one comment aside; `smith --mode gh pr review` sends a whole review
+mr note draft delete	unavailable	Forgejo's API cannot keep one comment aside; `smith --mode gh pr review` sends a whole review
+mr note draft list	unavailable	Forgejo's API cannot keep one comment aside; `smith --mode gh pr review` sends a whole review
+mr note draft publish	unavailable	Forgejo's API cannot keep one comment aside; `smith --mode gh pr review` sends a whole review
+mr note draft update	unavailable	Forgejo's API cannot keep one comment aside; `smith --mode gh pr review` sends a whole review
 mr note list	translate	--file --jq --output --repo --state --type
 mr note reopen	unavailable	Forgejo's API cannot resolve or reopen a conversation
 mr note resolve	unavailable	Forgejo's API cannot resolve or reopen a conversation
@@ -149,7 +149,7 @@ mr rebase	translate	--repo
 mr reopen	translate	--repo
 mr revoke	translate	--repo
 mr subscribe	translate	--repo
-mr todo	unavailable	Forgejo has no to-do list; see `smith notification list`
+mr todo	unavailable	Forgejo has no to-do list; see `smith --mode gh notification list`
 mr unsubscribe	translate	--repo
 mr update	translate	--assignee --description --description-file --draft --label --lock-discussion --milestone --ready --repo --reviewer --target-branch --title --unassign --unlabel --unlock-discussion --wip --yes
 mr view	translate	--comments --jq --output --page --per-page --repo --resolved --unresolved --web
@@ -256,8 +256,8 @@ stack save	unavailable	this requires glab's local stack state and GitLab merge r
 stack switch	unavailable	this requires glab's local stack state and GitLab merge requests
 stack sync	unavailable	this requires glab's local stack state and GitLab merge requests
 timelog list	unavailable	a timelog in GitLab spans projects, which Forgejo has no API for
-todo done	unavailable	Forgejo notifications have no GitLab to-do IDs. Use smith notification list
-todo list	unavailable	Forgejo notifications have no GitLab to-do IDs. Use smith notification list
+todo done	unavailable	Forgejo notifications have no GitLab to-do IDs. Use smith --mode gh notification list
+todo list	unavailable	Forgejo notifications have no GitLab to-do IDs. Use smith --mode gh notification list
 token create	unavailable	GitLab token scopes and expiry cannot be applied to Forgejo tokens
 token list	unavailable	GitLab token scopes and expiry cannot be applied to Forgejo tokens
 token revoke	unavailable	GitLab token scopes and expiry cannot be applied to Forgejo tokens
@@ -272,7 +272,7 @@ variable set	translate	--group --raw --repo --scope --type --value
 variable update	translate	--group --raw --repo --scope --type --value
 version	translate	-
 whatsnew	unavailable	see smith's changelog for release notes
-work-items create	unavailable	Forgejo has no work items; use `glab issue`
-work-items delete	unavailable	Forgejo has no work items; use `glab issue`
-work-items list	unavailable	Forgejo has no work items; use `glab issue`
-work-items update	unavailable	Forgejo has no work items; use `glab issue`
+work-items create	unavailable	Forgejo has no work items; use `smith --mode glab issue`
+work-items delete	unavailable	Forgejo has no work items; use `smith --mode glab issue`
+work-items list	unavailable	Forgejo has no work items; use `smith --mode glab issue`
+work-items update	unavailable	Forgejo has no work items; use `smith --mode glab issue`
