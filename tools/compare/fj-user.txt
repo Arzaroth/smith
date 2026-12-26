@@ -1,0 +1,82 @@
+# Left out, for fj 0.7.0 crashes on them: `following <user>`, `repos --starred` of someone who
+# starred nothing, and `activity` with a release in it. `edit email --visibility` hides the
+# activity there and the email here.
+fj user search a
+fj user search bob
+fj user search zzz
+fj user search a -p 0
+fj user search a -p 2
+fj user view
+fj user view bob
+fj user view nope
+fj user browse
+fj user browse bob
+fj user follow bob
+fj user follow nope
+fj user following
+fj user followers
+fj user followers bob
+fj user followers alice
+fj user following nope
+fj user unfollow bob
+fj user unfollow nope
+fj user block bob
+fj user block nope
+GET /user/list_blocked
+fj user unblock bob
+fj user unblock bob
+fj user repos
+fj user repos bob
+fj user repos --starred
+fj user repos --sort modified
+~fj user repos --sort created
+fj user repos --sort stars
+fj user repos --sort forks
+fj user repos --sort nope
+fj user repos --page 2
+fj user repos --page 0
+fj user repos nope
+fj user orgs
+fj user orgs bob
+fj user orgs nope
+fj user activity bob
+fj user activity nope
+fj user edit bio "my bio\nmore"
+fj user edit bio
+fj user edit name Alice
+fj user edit name
+fj user edit name ""
+fj user edit name x -u
+fj user edit pronouns she/her
+fj user edit pronouns
+fj user edit location Paris
+fj user edit location
+fj user edit website https://a.example
+fj user edit website
+fj user edit website nourl
+GET /user/settings
+fj user view
+fj user edit name -u
+fj user edit pronouns --unset
+fj user edit location -u
+fj user edit website -u
+fj user edit activity -v hidden
+fj user edit activity
+fj user edit activity -v nope
+GET /user/settings
+fj user edit activity -v public
+GET /user/settings
+GET /user/settings
+fj user edit email
+fj user edit email -a b@example.com -a c@example.com
+GET /user/emails
+fj user edit email -r b@example.com
+fj user edit email -r nope@example.com
+GET /user/emails
+fj user view
+@bob fj user view
+@bob fj user orgs
+@bob fj user repos
+$ printf '%s\n' 'case $SERVER in *[02468]) set -- /opt/fj "$@";; *) set -- /opt/smith shim run fj -- "$@";; esac' 'FJ_FALLBACK_HOST=$SERVER "$@"' > t; printf 'printf "\nnew bio\n\n" >> $1' > ed; chmod +x ed
+$ EDITOR="sh /w/ed" sh t user edit bio; sh t user view
+GET /user/settings
