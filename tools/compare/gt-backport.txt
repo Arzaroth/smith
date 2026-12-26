@@ -1,0 +1,11 @@
+$ git clone -q $SERVER/alice/proj.git clone
+cd clone
+gt pr backport 6
+gt pr backport 6 --to feat --keep --to wip
+gt pr backport 6 --to feat
+gt pr backport 2 --to wip --yes
+gt pr backport 6 --to feat --yes
+$ git status -sb
+$ git branch --list
+$ git ls-remote --heads origin backport-6-feat
+gt pr backport 6 --to feat --yes

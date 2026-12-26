@@ -53,3 +53,21 @@ test "gt pr clean deletes a matching local checkout only after confirmation" {
     try std.testing.expectEqualStrings("main", (try git.currentBranch(&h.ctx)).?);
     try std.testing.expect(try git.capture(&h.ctx, &.{ "rev-parse", "--verify", "--quiet", "refs/heads/review" }) == null);
 }
+
+test "gt pr backport requires explicit targets, a merged PR and permission to publish" {
+    var h: Harness = undefined;
+    try h.init(&.{.{ .path = pull, .body = "{\"merged\":false}" }}, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try h.clone("proj", "o", "r");
+    try gt.run(&h, 2, &.{ "pr", "backport", "3" });
+    try gt.run(&h, 2, &.{ "pr", "backport", "3", "--to", "topic", "--to", "topic", "--yes" });
+    try gt.run(&h, 2, &.{ "pr", "backport", "3", "--to", "one", "--to", "two", "--keep", "--yes" });
+    try gt.run(&h, 2, &.{ "pr", "backport", "3", "--continue", "--yes" });
+    try gt.run(&h, 2, &.{ "pr", "backport", "3", "--to", "topic" });
+    try std.testing.expectEqual(0, h.mock.count(.GET, pull));
+    try gt.run(&h, 1, &.{ "pr", "backport", "3", "--to", "topic", "--yes" });
+    try gt.run(&h, 1, &.{ "pr", "backport", "--continue", "--yes" });
+    try std.testing.expectEqualStrings("main", (try git.currentBranch(&h.ctx)).?);
+    try std.testing.expectEqual(0, h.mock.count(.POST, repo ++ "/pulls"));
+}
