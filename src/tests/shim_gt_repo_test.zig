@@ -93,3 +93,38 @@ test "gt repo sync starts a mirror update only when no branch is selected" {
     try std.testing.expectEqualStrings("{\"branch\":\"\",\"remote\":\"\"}\n", h.stdout());
     try std.testing.expectEqual(1, h.mock.count(.POST, repo ++ "/mirror-sync"));
 }
+
+test "gt repo create validates local options first, and a dry run makes no remote" {
+    var h: Harness = undefined;
+    try h.init(&.{ .{ .path = "/api/v1/user", .body = "{\"login\":\"o\"}" }, .{ .method = .POST, .path = "/api/v1/user/repos", .body = "{\"full_name\":\"me/new\"}" } }, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 2, &.{ "repo", "create", "new", "--push" });
+    try gt.run(&h, 2, &.{ "repo", "create", "new", "--source", ".", "--dry-run" });
+    try gt.run(&h, 2, &.{ "repo", "create", "new", "--clone", "--dry-run" });
+    try gt.run(&h, 2, &.{ "repo", "create", "new", "--template", "o/model", "--as-template" });
+    try gt.run(&h, 0, &.{ "repo", "create", "new", "--private", "--dry-run", "--json", "name" });
+    try std.testing.expectEqual(0, h.mock.count(.POST, "/api/v1/user/repos"));
+    try gt.run(&h, 0, &.{ "repo", "create", "new", "--private", "--json", "full_name" });
+    try std.testing.expectEqualStrings("{\"full_name\":\"me/new\"}\n", h.stdout());
+    try std.testing.expectEqual(1, h.mock.count(.POST, "/api/v1/user/repos"));
+}
+
+test "gt repo migration validates sources and withholds credentials on errors and dry runs" {
+    const path = "/api/v1/repos/migrate";
+    const source = "https://source.example/a/test.git";
+    var h: Harness = undefined;
+    try h.init(&.{.{ .method = .POST, .path = path, .status = 400, .body = "{\"message\":\"echoed input\"}" }}, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 2, &.{ "repo", "migrate", "https://u:pw@example.org/r" });
+    try gt.run(&h, 2, &.{ "repo", "migrate", source, "--mirror", "--issues" });
+    try gt.run(&h, 2, &.{ "repo", "migrate", source, "--timeout", "-1s" });
+    try gt.run(&h, 0, &.{ "repo", "migrate", source, "--auth-token", "echoed input", "--dry-run", "--json", "name" });
+    try std.testing.expect(std.mem.indexOf(u8, h.stdout(), "echoed input") == null);
+    try std.testing.expect(std.mem.indexOf(u8, h.stdout(), "[REDACTED]") != null);
+    try std.testing.expectEqual(0, h.mock.count(.POST, path));
+    try gt.run(&h, 1, &.{ "repo", "migrate", source, "--auth-token", "echoed input" });
+    try std.testing.expect(std.mem.indexOf(u8, h.stderr(), "echoed input") == null);
+    try std.testing.expectEqual(1, h.mock.count(.POST, path));
+}
