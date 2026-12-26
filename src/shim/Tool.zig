@@ -29,6 +29,7 @@ pub const Answer = struct {
     /// Every flag `run` honours, beside the ones handled here.
     takes: []const []const u8 = &.{},
     run: *const fn (*Ctx, *const Invocation) anyerror!u8,
+    local_dry_run: bool = false,
 };
 
 /// Commands below `path` (or `path` itself) that will never have an answer.
@@ -142,7 +143,7 @@ pub fn execute(tool: *const Tool, ctx: *Ctx, given: []const []const u8) !u8 {
     };
     ctx.sudo = inv.get("sudo");
     ctx.debug = inv.on("debug");
-    return if (inv.on("dry-run")) rehearse(ctx, answer, &inv) else answer.run(ctx, &inv);
+    return if (inv.on("dry-run") and !answer.local_dry_run) rehearse(ctx, answer, &inv) else answer.run(ctx, &inv);
 }
 
 /// Runs the command with its writes withheld and prints those instead.

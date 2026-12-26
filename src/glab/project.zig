@@ -34,7 +34,6 @@ pub const answers = [_]Tool.Answer{
 };
 pub const refusals = [_]Tool.Refusal{
     .{ .path = "repo publish", .why = "Forgejo has no CI/CD catalog" },
-    .{ .path = "repo prune", .why = "Forgejo does not identify merged branches for glab's pruning rules" },
 };
 
 const Sort = struct {

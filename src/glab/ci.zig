@@ -35,7 +35,10 @@ pub const refusals = [_]Tool.Refusal{
     .{ .path = "ci lint", .why = "Forgejo cannot lint GitLab CI files" },
     .{ .path = "ci run-trig", .why = "Forgejo has no GitLab pipeline trigger tokens" },
     .{ .path = "ci trigger", .why = "Forgejo has no manual GitLab jobs" },
-    .{ .path = "schedule", .why = "Forgejo keeps schedules in workflow files" },
+    .{ .path = "schedule create", .why = "Forgejo keeps schedules in workflow files" },
+    .{ .path = "schedule update", .why = "Forgejo keeps schedules in workflow files" },
+    .{ .path = "schedule run", .why = "Forgejo keeps schedules in workflow files" },
+    .{ .path = "schedule delete", .why = "Forgejo keeps schedules in workflow files" },
 };
 
 const Filter = struct {

@@ -16,7 +16,7 @@ auth dpop-gen	unavailable	Forgejo does not use GitLab DPoP credentials
 auth login	translate	--api-protocol --git-protocol --hostname --insecure-storage --setup-git-credential-helper --ssh-hostname --stdin --token --web
 auth logout	translate	--hostname
 auth status	translate	--all --hostname --jq --output --show-token
-changelog generate	unavailable	Forgejo cannot generate a GitLab changelog
+changelog generate	translate	--date --from --to --trailer --version
 check-update	unavailable	update smith through its installer or package manager
 ci cancel job	unavailable	Forgejo cancels whole runs. Use smith --mode glab ci cancel pipeline
 ci cancel pipeline	translate	--dry-run --repo
@@ -181,7 +181,7 @@ repo list	translate	--all --archived --group --jq --member --mine --order --outp
 repo members add	translate	--repo --role --username
 repo members remove	translate	--repo --username
 repo mirror	translate	--direction --enabled --url
-repo prune	unavailable	Forgejo does not identify merged branches for glab's pruning rules
+repo prune	translate	--dry-run --exclude --merged --yes
 repo publish catalog	unavailable	Forgejo has no CI/CD catalog
 repo remote add	translate	--name --protocol
 repo search	translate	--jq --output --page --per-page --search
@@ -210,7 +210,7 @@ runner-controller token rotate	unavailable	Forgejo has no GitLab runner controll
 runner-controller update	unavailable	Forgejo has no GitLab runner controllers
 schedule create	unavailable	Forgejo keeps schedules in workflow files
 schedule delete	unavailable	Forgejo keeps schedules in workflow files
-schedule list	unavailable	Forgejo keeps schedules in workflow files
+schedule list	translate	--jq --output --page --per-page --repo
 schedule run	unavailable	Forgejo keeps schedules in workflow files
 schedule update	unavailable	Forgejo keeps schedules in workflow files
 search semantic	unavailable	Forgejo has no semantic search endpoint

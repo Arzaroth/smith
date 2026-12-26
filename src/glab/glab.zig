@@ -27,7 +27,7 @@ pub const tool: Tool = Tool.validate(.{
     .answers = &([_]Tool.Answer{
         .{ .path = "completion", .takes = &.{ "shell", "no-desc" }, .run = complete },
         .{ .path = "version", .run = version },
-    } ++ mr.answers ++ issue.answers ++ registry.answers ++ local.answers ++ keys.answers ++ variables.answers ++ catalog.answers ++ project.answers ++ ci.answers ++ reports.answers ++ @import("stack.zig").answers),
+    } ++ mr.answers ++ issue.answers ++ registry.answers ++ local.answers ++ keys.answers ++ variables.answers ++ catalog.answers ++ project.answers ++ ci.answers ++ reports.answers ++ @import("stack.zig").answers ++ @import("maintenance.zig").answers),
     .refusals = &(unavailable ++ issue.refusals ++ registry.refusals ++ local.refusals ++ keys.refusals ++ variables.refusals ++ catalog.refusals ++ project.refusals ++ ci.refusals),
 });
 
@@ -40,7 +40,6 @@ const unavailable = [_]Tool.Refusal{
     .{ .path = "analytics", .why = "Forgejo has no GitLab analytics queries" },
     .{ .path = "artifact-central", .why = "Forgejo uses its own package registry" },
     .{ .path = "attestation", .why = "Forgejo has no GitLab attestation API" },
-    .{ .path = "changelog", .why = "Forgejo cannot generate a GitLab changelog" },
     .{ .path = "check-update", .why = "update smith through its installer or package manager" },
     .{ .path = "cluster", .why = "Forgejo has no GitLab Kubernetes agent" },
     .{ .path = "dependency-firewall", .why = "Forgejo has no GitLab dependency firewall" },
