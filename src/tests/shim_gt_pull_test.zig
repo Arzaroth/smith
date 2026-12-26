@@ -329,7 +329,8 @@ test "gt pr checks uses the last partial interval when the timeout precedes the 
     var h: Harness = undefined;
     try h.init(&.{
         .{ .path = pulls ++ "/1", .body = open },
-        .{ .path = statuses, .body = pending },
+        .{ .path = statuses, .body = pending, .times = 1 },
+        .{ .path = statuses, .body = passed },
     }, .{});
     defer h.deinit();
     try gt.setUp(&h);
