@@ -61,6 +61,11 @@ pub const Place = struct {
 
 pub fn place(ctx: *Ctx, inv: *const Invocation, named: ?[]const u8) !Place {
     const r = if (named orelse inv.get("repo")) |text| try parseRepo(ctx, text) else try repo.resolve(ctx, &.{ .positionals = &.{}, .names = &.{}, .values = &.{} });
+    if (named != null) if (inv.get("repo")) |spec| {
+        const other = try parseRepo(ctx, spec);
+        if (!std.ascii.eqlIgnoreCase(r.host.name, other.host.name) or !std.ascii.eqlIgnoreCase(r.owner, other.owner) or !std.ascii.eqlIgnoreCase(r.name, other.name)) return usage(ctx, "the URL and --repo select different repositories", .{});
+    };
+    for ([_][]const u8{ r.owner, r.name }) |part| if (part.len == 0 or eql(part, ".") or eql(part, "..") or std.mem.indexOfAny(u8, part, "/?#%\\") != null) return usage(ctx, "invalid repository path", .{});
     return .{ .ctx = ctx, .client = try r.client(ctx), .repo = r };
 }
 
@@ -202,6 +207,7 @@ pub fn reference(arg: []const u8, sigil: u8) Ref {
     if (std.mem.indexOf(u8, arg, "://") == null) return .{ .branch = arg };
     const url = arg[0 .. std.mem.indexOfAny(u8, arg, "?#") orelse arg.len];
     for ([_][]const u8{ "/pulls/", "/-/merge_requests/", "/merge_requests/", "/-/issues/", "/issues/", "/-/work_items/" }) |kind| {
+        if ((sigil == '!') != (std.mem.indexOf(u8, kind, "issues") == null and std.mem.indexOf(u8, kind, "work_items") == null)) continue;
         const i = std.mem.lastIndexOf(u8, url, kind) orelse continue;
         const rest = url[i + kind.len ..];
         const n = std.fmt.parseInt(u63, rest[0 .. std.mem.indexOfScalar(u8, rest, '/') orelse rest.len], 10) catch continue;
@@ -318,6 +324,7 @@ pub fn people(ctx: *Ctx, client: *api.Client, flag: []const u8, given: []const [
         if (relative == null and sign) for (current) |u| try names.append(ctx.alloc, shape.text(u, "login"));
         relative = sign;
         const name = try person(ctx, client, if (sign) g[1..] else g);
+        if (name.len == 0) return usage(ctx, "--{s} needs a login", .{flag});
         const at = for (names.items, 0..) |n, i| {
             if (std.ascii.eqlIgnoreCase(n, name)) break i;
         } else null;
@@ -397,4 +404,8 @@ pub fn eql(a: []const u8, b: []const u8) bool {
 pub fn required(ctx: *Ctx, inv: *const Invocation, comptime name: []const u8) ![]const u8 {
     if (inv.get(name)) |v| if (v.len > 0) return v;
     return usage(ctx, "--" ++ name ++ " is required", .{});
+}
+
+pub fn only(ctx: *Ctx, inv: *const Invocation, allowed: []const []const u8) !void {
+    for (inv.names) |n| if (!surface.contains(allowed, n)) return usage(ctx, "--{s} cannot be applied in this mode", .{n});
 }

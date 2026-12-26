@@ -94,6 +94,7 @@ fn list(ctx: *Ctx, inv: *const Invocation) !u8 {
     const fields = try common.listed(ctx, inv, "in");
     for (fields) |f| if (!surface.contains(&.{ "title", "description" }, f)) return common.usage(ctx, "--in takes title and description, not \"{s}\"", .{f});
     const milestone = inv.get("milestone");
+    try common.exclusive(ctx, inv, &.{ "mine", "assignee" });
     const state = if (inv.on("all")) "all" else if (inv.on("closed")) "closed" else "open";
     const sort = if (std.mem.eql(u8, order, "created_at"))
         (if (up) "oldest" else "latest")
@@ -196,6 +197,7 @@ fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
     const deadline = try due(ctx, inv);
     var at = try common.place(ctx, inv, null);
     if (inv.on("web")) {
+        try common.only(ctx, inv, &.{ "repo", "web" });
         try ctx.openBrowser(try at.repo.webUrl(ctx.alloc, "/issues/new", .{}));
         return 0;
     }
@@ -209,6 +211,7 @@ fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
     }
     const Create = struct { title: []const u8, body: []const u8, labels: []const i64, assignees: []const []const u8, milestone: ?i64, due_date: ?[]const u8 };
     try ctx.err.print("\n- Creating issue in {s}\n\n", .{try at.name()});
+    if (!try common.confirmed(ctx, inv, "Create issue in {s}?", .{try at.name()})) return error.Canceled;
     const made = try at.send(.POST, "/issues", .{}, Create{
         .title = title,
         .body = std.mem.trimEnd(u8, body, " \r\n\t"),

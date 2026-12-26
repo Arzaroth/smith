@@ -70,6 +70,7 @@ pub fn many(ctx: *Ctx, inv: *const Invocation, args: []const []const u8) ![]cons
 
 pub fn find(ctx: *Ctx, inv: *const Invocation, arg: ?[]const u8) !Mr {
     const ref: common.Ref = if (arg) |a| common.reference(a, '!') else .{};
+    if (arg) |s| if ((std.mem.indexOf(u8, s, "://") != null and ref.number == null) or std.mem.startsWith(u8, s, "#") or s.len == 0) return common.usage(ctx, "expected a merge request number, branch or URL", .{});
     const at = try ctx.alloc.create(Place);
     at.* = try common.place(ctx, inv, ref.repo);
     const selector = if (ref.number) |n| try std.fmt.allocPrint(ctx.alloc, "{d}", .{n}) else ref.branch;
@@ -130,6 +131,7 @@ fn list(ctx: *Ctx, inv: *const Invocation) !u8 {
     const order = try common.choice(ctx, inv, "order", &.{ "created_at", "updated_at" });
     const up = std.mem.eql(u8, try common.choice(ctx, inv, "sort", &.{ "desc", "asc" }), "asc");
     const by_update = std.mem.eql(u8, order, "updated_at");
+    try common.exclusive(ctx, inv, &.{ "mine", "assignee" });
     const state = if (inv.on("all")) "all" else if (inv.on("closed")) "closed" else if (inv.on("merged")) "merged" else "opened";
     var wanted: Wanted = .{
         .state = state,
@@ -430,7 +432,9 @@ fn refuseMergeOptions(ctx: *Ctx, inv: *const Invocation) !void {
 fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
     try refuseMergeOptions(ctx, inv);
     try common.exclusive(ctx, inv, &.{ "description", "description-file" });
-    const fill = inv.on("fill");
+    const fill = inv.on("fill") and !inv.given("related-issue");
+    if (inv.given("related-issue") and !inv.given("source-branch")) return common.usage(ctx, "pass --source-branch with --related-issue, smith does not create an issue branch", .{});
+    if (inv.on("web")) try common.only(ctx, inv, &.{ "web", "repo", "source-branch", "target-branch", "head", "push", "fill" });
     if (inv.on("fill-commit-body") and !fill) return common.usage(ctx, "--fill-commit-body needs --fill", .{});
     if (inv.on("copy-issue-labels") and !inv.given("related-issue")) return common.usage(ctx, "--copy-issue-labels needs --related-issue", .{});
     var at = try common.place(ctx, inv, null);
@@ -439,10 +443,13 @@ fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
         const n = common.reference(ref, '#').number orelse return common.usage(ctx, "invalid issue \"{s}\"", .{ref});
         break :related try at.get("/issues/{d}", .{n});
     } else null;
-    const source = try sourceOf(ctx, inv, &at, fill or inv.on("push"));
+    const push = if (inv.given("push")) inv.on("push") else fill;
+    const source = try sourceOf(ctx, inv, &at, push);
+    if (fill and !std.mem.eql(u8, source.branch, try git.currentBranch(ctx) orelse "")) return common.usage(ctx, "--fill needs the current branch", .{});
     const target = inv.get("target-branch") orelse shape.text(try at.get("", .{}), "default_branch");
 
     if (inv.on("web")) {
+        try source.publish(ctx);
         try ctx.openBrowser(try at.repo.webUrl(ctx.alloc, "/compare/{s}...{s}", .{ target, source.head }));
         return 0;
     }
@@ -477,7 +484,7 @@ fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
     const reviewers = try logins(ctx, &at, inv, "reviewer");
 
     try ctx.err.print("\nCreating merge request for {s} into {s} in {s}\n\n", .{ source.head, target, try at.name() });
-    const made = try at.send(.POST, "/pulls", .{}, .{
+    const payload = .{
         .head = source.head,
         .base = target,
         .title = title,
@@ -485,7 +492,10 @@ fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
         .labels = try smith_common.labelIds(ctx, &at.client, at.repo, labels.items),
         .assignees = try logins(ctx, &at, inv, "assignee"),
         .milestone = try smith_common.milestoneId(ctx, &at.client, at.repo, inv.get("milestone")),
-    });
+    };
+    if (!try common.confirmed(ctx, inv, "Create merge request in {s}?", .{try at.name()})) return error.Canceled;
+    try source.publish(ctx);
+    const made = try at.send(.POST, "/pulls", .{}, payload);
     const m: Mr = .{ .at = &at, .number = shape.int(made, "number"), .value = made };
     if (reviewers.len > 0) _ = try at.send(.POST, "/pulls/{d}/requested_reviewers", .{m.number}, .{ .reviewers = reviewers });
     if (inv.on("allow-collaboration")) _ = try at.send(.PATCH, "/pulls/{d}", .{m.number}, .{ .allow_maintainer_edit = true });
@@ -511,16 +521,29 @@ fn commitBodies(ctx: *Ctx, r: repo.Repo, target: []const u8) ![]const u8 {
     return std.mem.trim(u8, try git.capture(ctx, &.{ "log", "--reverse", "--format=- %s%n%n%w(0,2,2)%b", range }) orelse "", "\n");
 }
 
-const Source = struct { head: []const u8, branch: []const u8 };
+const Source = struct {
+    head: []const u8,
+    branch: []const u8,
+    remote: ?[]const u8 = null,
+
+    fn publish(s: Source, ctx: *Ctx) !void {
+        const to = s.remote orelse return;
+        const ref = try std.fmt.allocPrint(ctx.alloc, "refs/heads/{s}:refs/heads/{s}", .{ s.branch, s.branch });
+        try git.run(ctx, &.{ "push", "--set-upstream", "--", to, ref });
+    }
+};
 
 fn sourceOf(ctx: *Ctx, inv: *const Invocation, at: *Place, push: bool) !Source {
     const current = try git.currentBranch(ctx);
     const branch = inv.get("source-branch") orelse current orelse return ctx.fail("not on a branch; pass --source-branch", .{});
     var owner: ?[]const u8 = null;
+    var source_repo = at.repo.name;
     var remote = at.repo.remote;
     if (inv.get("head")) |text| {
         const s = repo.parseSpec(text) orelse return common.usage(ctx, "--head takes OWNER/REPO, not \"{s}\"", .{text});
-        if (!std.ascii.eqlIgnoreCase(s.owner, at.repo.owner)) owner = s.owner;
+        if (s.host) |h| if (!at.repo.host.matches(h)) return common.usage(ctx, "--head must be on the target Forgejo host", .{});
+        if (!std.ascii.eqlIgnoreCase(s.owner, at.repo.owner)) owner = s.owner else if (!std.ascii.eqlIgnoreCase(s.name, at.repo.name)) return common.usage(ctx, "--head must identify the target repository or another owner's fork", .{});
+        source_repo = s.name;
         remote = try repo.remoteFor(ctx, at.repo.host, s.owner, s.name);
         if (push and remote == null) return ctx.fail("no git remote points at {s}; add one to push to it", .{text});
     }
@@ -528,13 +551,19 @@ fn sourceOf(ctx: *Ctx, inv: *const Invocation, at: *Place, push: bool) !Source {
         const to = remote orelse try repo.remoteFor(ctx, at.repo.host, at.repo.owner, at.repo.name) orelse
             return ctx.fail("no git remote points at {s}; add one to push to it", .{try at.name()});
         _ = try git.safeName(ctx, "branch", branch);
-        const from = if (current != null and std.mem.eql(u8, current.?, branch)) "HEAD" else branch;
-        if (ctx.dry_run == null) try git.run(ctx, &.{ "push", "--set-upstream", to, try std.fmt.allocPrint(ctx.alloc, "{s}:refs/heads/{s}", .{ from, branch }) });
+        _ = try git.safeName(ctx, "remote", to);
+        const urls = try git.capture(ctx, &.{ "remote", "get-url", "--push", "--all", "--", to }) orelse return ctx.fail("cannot resolve the push destination of {s}", .{to});
+        var lines = std.mem.tokenizeAny(u8, urls, "\r\n");
+        const first = lines.next() orelse return ctx.fail("no push destination for {s}", .{to});
+        const u = git.parseRemoteUrl(first) orelse return ctx.fail("unrecognized push destination for {s}", .{to});
+        if (lines.next() != null or !at.repo.host.matches(u.host) or !std.ascii.eqlIgnoreCase(u.owner, owner orelse at.repo.owner) or !std.ascii.eqlIgnoreCase(u.repo, source_repo))
+            return ctx.fail("refusing to push: {s} must push only to the selected head repository", .{to});
+        remote = to;
     } else if (inv.get("source-branch") == null and inv.get("head") == null) {
         const h = try pr.headFor(ctx, &.{ .positionals = &.{}, .names = &.{}, .values = &.{} }, at.repo);
         return .{ .head = h.head, .branch = h.branch };
     }
-    return .{ .head = if (owner) |o| try std.fmt.allocPrint(ctx.alloc, "{s}:{s}", .{ o, branch }) else branch, .branch = branch };
+    return .{ .head = if (owner) |o| try std.fmt.allocPrint(ctx.alloc, "{s}:{s}", .{ o, branch }) else branch, .branch = branch, .remote = if (push) remote else null };
 }
 
 fn update(ctx: *Ctx, inv: *const Invocation) !u8 {
