@@ -241,3 +241,32 @@ test "keyring replacement publishes both credentials together and removes failed
     try std.testing.expect(std.mem.eql(u8, "next", updated.refresh_token.?));
     try std.testing.expectEqual(2, try countEntries(&h));
 }
+
+test "keyring readers retry the same account after a concurrent revision change" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try useFakeKeyring(&h);
+    var account = (try config.load(&h.ctx)).hosts[0];
+    account.keyring = true;
+    account.require_keyring = true;
+    account.oauth_client_id = "client";
+    account.refresh_token = "initial";
+    try config.save(&h.ctx, .{ .hosts = &.{account} });
+    const first = (try config.load(&h.ctx)).hosts[0];
+    account.token = "renewed";
+    account.refresh_token = "updated";
+    try config.save(&h.ctx, .{ .hosts = &.{account} });
+    const latest = (try config.load(&h.ctx)).hosts[0];
+    for ([_]bool{ false, true }) |retained_access| {
+        if (retained_access) {
+            const keyring = @import("../keyring.zig");
+            try std.testing.expect(try keyring.store(&h.ctx, try config.keyringName(&h.ctx, first), first.user, .token, "previous"));
+        }
+        const read = try config.withSecrets(&h.ctx, first);
+        try std.testing.expect(std.mem.eql(u8, latest.keyring_revision.?, read.keyring_revision.?));
+        try std.testing.expect(std.mem.eql(u8, account.token.?, read.token.?));
+        try std.testing.expect(std.mem.eql(u8, account.refresh_token.?, read.refresh_token.?));
+    }
+    try std.testing.expectEqual(0, h.stderr().len);
+}
