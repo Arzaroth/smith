@@ -212,9 +212,10 @@ pub fn warn(ctx: *Ctx, comptime fmt: []const u8, args: anytype) !void {
 }
 
 /// Asks before something is lost. `question` ends in a question mark. A no
-/// is exit code 3, and no terminal to ask on is a usage error.
+/// is exit code 3, and no terminal to ask on is a usage error. A rehearsal
+/// loses nothing.
 pub fn confirm(ctx: *Ctx, inv: *const Invocation, comptime fmt: []const u8, args: anytype) !void {
-    if (inv.on("yes")) return;
+    if (inv.on("yes") or ctx.dry_run != null) return;
     const question = try std.fmt.allocPrint(ctx.alloc, fmt, args);
     if (!ctx.interactive()) return usage(ctx, "confirmation required to {c}{s}; rerun with --yes", .{ std.ascii.toLower(question[0]), std.mem.trimEnd(u8, question[1..], "?") });
     if (!try ctx.confirm(question, false)) return error.Canceled;
