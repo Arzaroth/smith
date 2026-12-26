@@ -17,6 +17,19 @@ class SurfaceTest(unittest.TestCase):
         self.assertEqual(list(surface.differences(formatted, raw.replace('"ls"', '"ls new"'))),
                          ["  mr list: arguments, aliases, inherited flags or field types changed"])
 
+    def test_extension_help_and_optional_command_arguments(self):
+        gh = surface.ROOT / "gh"
+        with patch.object(surface, "run", return_value="USAGE\n  gh extension exec <name> [args] [flags]") as run:
+            path = ("extension", "exec")
+            _, node = surface.cobra(surface.help_of(gh, path), path)
+            run.assert_called_once_with(gh, "help", *path)
+            self.assertTrue(node["runs"])
+            self.assertEqual((node["min"], node["max"]), (1, None))
+        _, ssh = surface.cobra("USAGE\n  gh codespace ssh [<flags>...] [<command>]", ("codespace", "ssh"))
+        self.assertTrue(ssh["runs"])
+        _, alias = surface.cobra("USAGE\n  gh alias delete {<alias> | --all}", ("alias", "delete"))
+        self.assertEqual(alias["max"], 1)
+
     def test_default_check_includes_glab(self):
         def compare(tool, refresh):
             return tool == "glab", tool
