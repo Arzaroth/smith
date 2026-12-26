@@ -295,21 +295,40 @@ fn requestHead(client: *api.Client, method: std.http.Method, endpoint: []const u
     try ctx.err.print("> {t} {s}{s}\n", .{ method, client.base, endpoint[0 .. std.mem.indexOfScalar(u8, endpoint, '?') orelse endpoint.len] });
     try ctx.err.writeAll("> Authorization: (hidden)\n");
     for (headers) |h| {
-        const hidden = std.ascii.eqlIgnoreCase(h.name, "cookie") or std.ascii.eqlIgnoreCase(h.name, "sudo") or std.ascii.eqlIgnoreCase(h.name, "signature");
+        const hidden = api.sensitive(h.name) or std.ascii.eqlIgnoreCase(h.name, "sudo");
         try ctx.err.print("> {s}: {s}\n", .{ h.name, if (hidden) "(hidden)" else h.value });
     }
     try ctx.err.writeAll(">\n");
 }
 
 fn responseHead(ctx: *Ctx, head: []const u8, marked: bool) !void {
-    if (!marked) return ctx.err.writeAll(head);
+    const end = if (marked) "\n" else "\r\n";
     var lines = std.mem.splitSequence(u8, std.mem.trimEnd(u8, head, "\r\n"), "\r\n");
-    while (lines.next()) |l| {
-        const colon = std.mem.indexOfScalar(u8, l, ':');
-        const cookie = if (colon) |c| std.ascii.eqlIgnoreCase(l[0..c], "set-cookie") else false;
-        try ctx.err.print("< {s}\n", .{if (cookie) "Set-Cookie: (hidden)" else l});
+    while (lines.next()) |line| {
+        if (marked) try ctx.err.writeAll("< ");
+        if (std.mem.indexOfScalar(u8, line, ':')) |c| {
+            const name = line[0..c];
+            const value = line[c + 1 ..];
+            try ctx.err.writeAll(line[0 .. c + 1]);
+            if (api.sensitive(name)) {
+                try ctx.err.writeAll(" (hidden)");
+            } else if (std.ascii.eqlIgnoreCase(name, "location") or std.ascii.eqlIgnoreCase(name, "content-location")) {
+                try ctx.err.writeAll(try api.displayUrl(ctx.alloc, value));
+            } else if (std.ascii.eqlIgnoreCase(name, "link")) {
+                var rest = value;
+                while (std.mem.indexOfScalar(u8, rest, '<')) |start| {
+                    const stop = std.mem.indexOfScalarPos(u8, rest, start, '>') orelse break;
+                    try ctx.err.writeAll(rest[0 .. start + 1]);
+                    try ctx.err.writeAll(try api.displayUrl(ctx.alloc, rest[start + 1 .. stop]));
+                    rest = rest[stop..];
+                }
+                try ctx.err.writeAll(rest);
+            } else try ctx.err.writeAll(value);
+        } else try ctx.err.writeAll(line);
+        try ctx.err.writeAll(end);
     }
-    try ctx.err.writeAll("<\n");
+    if (marked) try ctx.err.writeByte('<');
+    try ctx.err.writeAll(end);
 }
 
 fn trimmed(s: []const u8) []const u8 {

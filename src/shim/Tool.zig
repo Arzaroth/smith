@@ -125,6 +125,12 @@ fn execute(tool: *const Tool, ctx: *Ctx, given: []const []const u8) !u8 {
         try ctx.err.writeAll("--interactive needs a terminal\n");
         return error.Usage;
     }
+    if (inv.get("sudo")) |user| for (user) |ch| {
+        if (std.ascii.isControl(ch)) {
+            try ctx.err.writeAll("invalid --sudo user\n");
+            return error.Usage;
+        }
+    };
     ctx.sudo = inv.get("sudo");
     ctx.debug = inv.on("debug");
     return if (inv.on("dry-run")) rehearse(ctx, answer, &inv) else answer.run(ctx, &inv);
