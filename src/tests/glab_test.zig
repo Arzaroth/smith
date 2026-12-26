@@ -161,7 +161,7 @@ test "glab ci translates statuses and follows job names in one pipeline" {
 test "glab accounts for every runnable command and offers only supported flags" {
     const tool = &@import("../glab/glab.zig").tool;
     try equal(0, tool.pending());
-    try equal(115, tool.answers.len);
+    try equal(122, tool.answers.len);
     try equal(338, tool.grammar.surface.commands.len);
     var h: Harness = undefined;
     try h.init(&.{}, .{});
