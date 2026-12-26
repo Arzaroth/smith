@@ -113,6 +113,12 @@ const Item = struct {
 
 fn find(ctx: *Ctx, args: *const cli.Args, kind: Kind) !Item {
     const r = try repo.resolve(ctx, args);
+    if (args.arg(0)) |raw| if (std.mem.indexOf(u8, raw, "://") != null) {
+        const ref = reference(raw) orelse return ctx.fail("invalid {s} URL", .{kind.noun()});
+        const expected = try r.webUrl(ctx.alloc, "/{s}/{d}", .{ if (kind == .pull) "pulls" else "issues", ref.number });
+        if (!std.ascii.eqlIgnoreCase(std.mem.trimEnd(u8, raw, "/"), expected) or common.parseNumber(raw) == null)
+            return ctx.fail("expected a {s} URL in {s}/{s}", .{ kind.noun(), r.owner, r.name });
+    };
     var client = try r.client(ctx);
     if (kind == .pull) {
         const found = try pr.find(ctx, &client, r, args.arg(0));
@@ -130,7 +136,7 @@ fn values(client: *api.Client, path: []const u8) ![]const json.Value {
 
 fn listComments(ctx: *Ctx, args: *const cli.Args, kind: Kind) !u8 {
     var i = try find(ctx, args, kind);
-    const all = try values(&i.client, try i.r.path(ctx.alloc, "/issues/{d}/comments", .{i.n}));
+    const all = try i.client.listValues(try i.r.path(ctx.alloc, "/issues/{d}/comments", .{i.n}), std.math.maxInt(u32), null);
     if (args.has("json")) {
         try api.printJson(ctx, all);
         return 0;
@@ -154,6 +160,7 @@ const Comment = struct { r: repo.Repo, client: api.Client, path: []const u8, id:
 
 fn findComment(ctx: *Ctx, args: *const cli.Args, kind: Kind) !Comment {
     const r = try repo.resolve(ctx, args);
+    if (std.mem.indexOf(u8, args.arg(0).?, "://") != null) return ctx.fail("expected a comment ID", .{});
     const id = try common.number(ctx, args.arg(0).?);
     var client = try r.client(ctx);
     const path = try r.path(ctx.alloc, "/issues/comments/{d}", .{id});
@@ -409,13 +416,26 @@ fn changeDependencies(ctx: *Ctx, args: *const cli.Args, kind: Kind, method: api.
     if (!args.has("blocked-by") and !args.has("blocks")) return ctx.fail("name the other issue or pull request with --blocked-by or --blocks", .{});
     for (directions) |d| for (try args.all(ctx.alloc, d.flag)) |other| if (reference(other) == null) return ctx.fail("--{s} takes 12, OWNER/REPO#12 or a URL, not \"{s}\"", .{ d.flag, other });
     var i = try find(ctx, args, kind);
+    const Change = struct { direction: @TypeOf(directions[0]), spec: repo.Spec, number: u64 };
+    var changes: std.ArrayList(Change) = .empty;
     for (directions) |d| for (try args.all(ctx.alloc, d.flag)) |other| {
         const ref = reference(other).?;
         const spec: repo.Spec = if (ref.repo) |s| repo.parseSpec(s) orelse return ctx.fail("--{s} takes 12, OWNER/REPO#12 or a URL, not \"{s}\"", .{ d.flag, other }) else .{ .host = null, .owner = i.r.owner, .name = i.r.name };
         if (spec.host) |h| if (!std.ascii.eqlIgnoreCase(h, i.r.host.name)) return ctx.fail("{s} is on another server", .{other});
-        const body = try json.Stringify.valueAlloc(ctx.alloc, .{ .index = ref.number, .owner = spec.owner, .repo = spec.name }, .{});
-        _ = try i.client.call(method, try i.r.path(ctx.alloc, "/issues/{d}/{s}", .{ i.n, d.endpoint }), .{ .body = body });
-        try ctx.err.print("✓ {s} #{d} {s} {s}/{s}#{d}\n", .{ if (method == .POST) "Now" else "No longer", i.n, if (std.mem.eql(u8, d.flag, "blocks")) "blocks" else "is blocked by", spec.owner, spec.name, ref.number });
+        const segment = @import("../shim/gt_target.zig").segment;
+        if (!segment(spec.owner) or !segment(spec.name)) return ctx.fail("invalid repository in --{s}", .{d.flag});
+        if (ref.repo) |s| if (std.mem.indexOf(u8, s, "://") != null) {
+            const expected = try std.fmt.allocPrint(ctx.alloc, "{s}/{s}/{s}", .{ try i.r.host.webBase(ctx.alloc), spec.owner, spec.name });
+            if (!std.ascii.eqlIgnoreCase(s, expected)) return ctx.fail("invalid repository URL in --{s}", .{d.flag});
+        };
+        try changes.append(ctx.alloc, .{ .direction = d, .spec = spec, .number = ref.number });
     };
+    for (changes.items) |change| {
+        const d = change.direction;
+        const spec = change.spec;
+        const body = try json.Stringify.valueAlloc(ctx.alloc, .{ .index = change.number, .owner = spec.owner, .repo = spec.name }, .{});
+        _ = try i.client.call(method, try i.r.path(ctx.alloc, "/issues/{d}/{s}", .{ i.n, d.endpoint }), .{ .body = body });
+        try ctx.err.print("✓ {s} #{d} {s} {s}/{s}#{d}\n", .{ if (method == .POST) "Now" else "No longer", i.n, if (std.mem.eql(u8, d.flag, "blocks")) "blocks" else "is blocked by", spec.owner, spec.name, change.number });
+    }
     return 0;
 }

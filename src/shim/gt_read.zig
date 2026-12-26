@@ -104,9 +104,7 @@ pub fn dependencies(p: *const common.Printer, t: *target.Place, item: *json.Valu
 
 fn comments(ctx: *Ctx, t: *target.Place, n: u64) !void {
     const path = try t.repo.path(ctx.alloc, "/issues/{d}/comments", .{n});
-    const all = try t.client.getValue(path);
-    if (all != .array) return;
-    for (all.array.items) |c| try ctx.out.print("\n{s}\t{s}\n{s}\n", .{ shape.text(c, "user.login"), shape.text(c, "created_at"), try term.clean(ctx.alloc, shape.text(c, "body"), true) });
+    for (try t.client.listValues(path, std.math.maxInt(u32), null)) |c| try ctx.out.print("\n{s}\t{s}\n{s}\n", .{ shape.text(c, "user.login"), shape.text(c, "created_at"), try term.clean(ctx.alloc, shape.text(c, "body"), true) });
 }
 
 const PullFilter = struct {
