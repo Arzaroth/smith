@@ -155,6 +155,8 @@ test {
     refAll(@import("shim/glab_issue.zig"));
     refAll(@import("shim/glab_common.zig"));
     refAll(@import("shim/glab.zig"));
+    refAll(@import("shim/glab_keys.zig"));
+    refAll(@import("shim/glab_variables.zig"));
     refAll(@import("shim/glab_catalog.zig"));
     refAll(@import("shim/glab_project.zig"));
     refAll(@import("shim/glab_ci.zig"));

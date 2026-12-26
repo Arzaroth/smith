@@ -289,7 +289,7 @@ pub fn release(ctx: *Ctx, r: repo.Repo, v: json.Value) anyerror!json.Value {
     return out;
 }
 
-pub fn variable(ctx: *Ctx, _: repo.Repo, v: json.Value) anyerror!json.Value {
+pub fn variable(ctx: *Ctx, v: json.Value) anyerror!json.Value {
     var out = try build(ctx, &variable_fields, v);
     try put(ctx, &out, "variable_type", "env_var");
     for ([_][]const u8{ "protected", "masked", "hidden" }) |k| try put(ctx, &out, k, false);
