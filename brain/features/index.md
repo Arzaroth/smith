@@ -11,6 +11,7 @@ One doc per command group.
 | Actions runs | [run.md](run.md) |
 | Workflows, secrets, variables | [actions-settings.md](actions-settings.md) |
 | Releases | [release.md](release.md) |
+| Issue time and stopwatches | [time.md](time.md) |
 | Labels, milestones | [planning.md](planning.md) |
 | Search, status, notifications, keys, organizations | [account.md](account.md) |
 | Preferences and aliases | [settings.md](settings.md) |

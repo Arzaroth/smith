@@ -158,11 +158,12 @@ is in `docs/shims/`.
 - [x] gt's lists and views of what smith covers, with gt's exact JSON.
 - [ ] The other gt commands smith covers: creating, editing, closing, merging,
       `pr checks|status|diff|checkout`, runs, searches of issues.
-- [ ] The same for fj, and installing on Windows.
+- [x] Route the fj command tree and install launchers on Windows.
 - [ ] Branches, tags, commits, wiki, deploy keys, attachments.
 - [ ] Comments, reviews, dependencies, timelines, locking and pinning.
 - [ ] Organizations, teams, users.
-- [ ] Webhooks, runners, packages, tracked time, administration.
+- [x] Webhooks, runners and tracked time.
+- [ ] Packages and administration.
 
 ## Not planned
 

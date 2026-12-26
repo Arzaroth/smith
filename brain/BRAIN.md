@@ -41,6 +41,7 @@ source of truth: when a doc disagrees with it, fix the doc.
 | run | list, view, watch, cancel, rerun, download | [features/run.md](features/run.md) |
 | workflow, secret, variable | list, run; list, set, delete; list, get, set, delete | [features/actions-settings.md](features/actions-settings.md) |
 | release | list, view, create, edit, upload, download, delete, delete-asset | [features/release.md](features/release.md) |
+| time | list, create, delete, reset, start, stop, cancel, status | [features/time.md](features/time.md) |
 | label, milestone | list, create, edit, delete, clone; list, view, create, edit, close, reopen, delete | [features/planning.md](features/planning.md) |
 | search, status, notification, ssh-key, gpg-key, org | | [features/account.md](features/account.md) |
 | config, alias | get, set, unset, list; set, list, delete | [features/settings.md](features/settings.md) |

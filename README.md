@@ -147,6 +147,7 @@ smith run list | view | watch | cancel | rerun | download
 smith workflow list | run
 smith release list | view | create | edit | upload | download | delete
 smith label list | create | edit | delete | clone
+smith time list | create | delete | reset | start | stop | cancel | status
 smith milestone list | view | create | edit | close | reopen | delete
 smith secret list | set | delete          # --org ORG or --user for other scopes
 smith variable list | get | set | delete
@@ -277,21 +278,21 @@ This links `gt` to smith, next to smith itself or in `~/.local/bin` (`--dir`
 picks another place). The tool must have that directory on its `PATH`; restart
 it afterwards. `smith shim run gt -- auth status` tries it without installing.
 
-Started under either name, smith reads that CLI's own arguments and uses its
-exit codes. It answers these commands so far:
+The stand-ins use smith's logins. The fj command tree follows forgejo-cli
+0.7.0. The gt tree follows Gitea CLI 2.3.0 and includes issue and pull
+request changes, releases, branches, tags, commits, labels, milestones,
+time tracking, accounts, Actions, webhooks and wikis. Some gt commands
+and flags remain unavailable. Unsupported operations return an error.
+See [the inventories](docs/shims/) for the upstream commands and flags.
 
-- `gt`: `version`, `auth status`, `auth token`, `config get`, `api`, and the
-  lists and views of issues, pull requests, releases, repositories and
-  milestones, plus `label list`, `org list`, `ssh-key list`, `gpg-key list`,
-  `notification list`, `search repo`, `secret list`, `variable list` and
-  `variable get`, with gt's exact `--json`
-- `fj`: `version`, `whoami`, `auth list`
+smith never copies credentials into either CLI's files. For T3 Code, install
+gt. T3 Code reads fj credentials directly from `keys.json` and falls back
+to gt when that file is absent. smith refuses to install fj when the file
+lists logins. It also refuses to overwrite an unrelated executable.
 
-Anything else, down to a single flag, is refused with an error rather than
-ignored. smith never touches `gt`'s or `fj`'s own files. It refuses to install
-over another program of that name, and to install `fj` while `fj` still has
-logins of its own. `smith shim uninstall gt` removes only smith's link. Not
-available on Windows yet.
+On Windows the stand-in starts the installed smith using a companion
+`.shim` file, so upgrades take effect without recreating it. Remove a
+stand-in with `smith shim uninstall gt` or `smith shim uninstall fj`.
 
 ## Shell completion
 

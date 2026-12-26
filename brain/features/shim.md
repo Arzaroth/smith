@@ -69,8 +69,9 @@ directory is writable, else in `~/.local/bin`. A link is smith's when it points
 at a file named `smith` or at this binary; anything else is never replaced or
 removed. Another program of that name on `PATH` needs `--force`. fj is refused,
 `--force` or not, while a `keys.json` lists hosts: installing it would bring
-those old tokens back into use. Windows is refused: links need elevation there,
-and a copy would go stale on upgrade.
+those old tokens back into use. On Windows a copy acts as a launcher.
+The matching `.shim` file identifies the installed smith to run and records the
+digest of the copy for ownership checks. Upgrades replace the target smith.
 
 `shim run <gt|fj> -- <args>` answers once, without a link.
 
