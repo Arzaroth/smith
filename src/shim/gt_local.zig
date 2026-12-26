@@ -21,6 +21,9 @@ const surface = @import("surface.zig");
 const same = std.ascii.eqlIgnoreCase;
 
 pub const answers = [_]Tool.Answer{
+    .{ .path = "alias set", .takes = &.{"clobber"}, .run = alias },
+    .{ .path = "alias delete", .takes = &.{ "all", "yes" }, .run = alias },
+    .{ .path = "alias list", .takes = &@import("output.zig").flags, .run = alias },
     .{ .path = "auth login", .takes = &.{ "host", "user", "with-token", "oauth", "client-id", "credential-store", "scopes", "yes" }, .run = login },
     .{ .path = "auth logout", .takes = &accounts.delete_flags, .run = change },
     .{ .path = "auth refresh", .takes = &accounts.login_flags, .run = change },
@@ -113,5 +116,89 @@ fn setup(ctx: *Ctx, inv: *const Invocation) !u8 {
         } else try git.run(ctx, &.{ "config", scope, "--add", key, helper });
         if (user) |u| try git.run(ctx, &.{ "config", scope, "--replace-all", try std.fmt.allocPrint(ctx.alloc, "credential.{s}.username", .{try h.webBase(ctx.alloc)}), u });
     }
+    return 0;
+}
+
+fn lookup(list: []const settings.Alias, name: []const u8) ?usize {
+    for (list, 0..) |a, i| if (eql(u8, a.name, name)) return i;
+    return null;
+}
+
+fn known(name: []const u8) bool {
+    return @import("gt.zig").tool.grammar.surface.child("", name) != null;
+}
+
+fn validate(ctx: *Ctx, list: []const settings.Alias, name: []const u8) !void {
+    var current = name;
+    for (0..16) |_| {
+        if (known(current)) return;
+        const i = lookup(list, current) orelse return common.usage(ctx, "unknown alias target {s}", .{current});
+        const words = settings.split(ctx.alloc, list[i].expansion) catch return common.usage(ctx, "invalid quoting in alias {s}", .{current});
+        if (words.len == 0 or std.mem.startsWith(u8, words[0], "!")) return common.usage(ctx, "expected a gt command", .{});
+        for (words) |word| if (surface.contains(&.{ "|", "||", "&", "&&", ";", "<", ">", ">>", "2>" }, word)) return common.usage(ctx, "shell operators are unavailable in gt aliases", .{});
+        current = words[0];
+    }
+    if (!known(current)) return common.usage(ctx, "alias cycle or excessive nesting", .{});
+}
+
+pub fn expand(ctx: *Ctx, argv: []const []const u8) ![]const []const u8 {
+    const s = try settings.loadLenient(ctx);
+    if (s.editor) |editor| ctx.editor = editor;
+    if (s.browser) |browser| ctx.browser = browser;
+    if (s.pager) |pager| ctx.pager = pager;
+    if (s.prompt == .disabled or ctx.getenv("GITEA_CLI_NO_INPUT") != null) ctx.prompts = false;
+    if (argv.len == 0 or known(argv[0]) or lookup(s.gt_aliases, argv[0]) == null) return argv;
+    try validate(ctx, s.gt_aliases, argv[0]);
+    var args = argv;
+    for (0..16) |_| {
+        if (known(args[0])) return args;
+        const i = lookup(s.gt_aliases, args[0]) orelse return common.usage(ctx, "unknown alias", .{});
+        args = settings.expand(ctx.alloc, s.gt_aliases[i].expansion, args[1..]) catch return common.usage(ctx, "missing argument for alias {s}", .{args[0]});
+    }
+    return args;
+}
+
+fn earlier(_: void, a: settings.Alias, b: settings.Alias) bool {
+    return std.mem.lessThan(u8, a.name, b.name);
+}
+
+fn alias(ctx: *Ctx, inv: *const Invocation) !u8 {
+    var prefs = try settings.load(ctx);
+    var list: std.ArrayList(settings.Alias) = .empty;
+    try list.appendSlice(ctx.alloc, prefs.gt_aliases);
+    if (eql(u8, inv.path(), "alias list")) {
+        std.mem.sort(settings.Alias, list.items, {}, earlier);
+        var obj: json.ObjectMap = .empty;
+        for (list.items) |a| try obj.put(ctx.alloc, a.name, shapes.string(a.expansion));
+        var c = inv.command.?.*;
+        c.json = obj.keys();
+        var copy = inv.*;
+        copy.command = &c;
+        if (try @import("output.zig").wanted(ctx, &copy)) |o| try o.write(ctx, &.{obj}, true) else for (list.items) |a| try ctx.out.print("{s}\t{s}\n", .{ a.name, a.expansion });
+        return 0;
+    }
+    if (eql(u8, inv.path(), "alias set")) {
+        const name = inv.arg(0).?;
+        if (name.len == 0 or !std.ascii.isAlphabetic(name[0]) or known(name)) return common.usage(ctx, "invalid or reserved alias name", .{});
+        for (name) |ch| if (!std.ascii.isAlphanumeric(ch) and ch != '-' and ch != '_') return common.usage(ctx, "invalid alias name", .{});
+        const raw = inv.arg(1).?;
+        const value = if (eql(u8, raw, "-")) std.mem.trim(u8, try ctx.readStdin(), " \r\n\t") else raw;
+        if (lookup(list.items, name)) |i| {
+            if (!inv.on("clobber")) return common.usage(ctx, "alias already exists, pass --clobber", .{});
+            list.items[i].expansion = value;
+        } else try list.append(ctx.alloc, .{ .name = name, .expansion = value });
+        try validate(ctx, list.items, name);
+    } else {
+        if (inv.on("all") == (inv.positionals.len != 0)) return common.usage(ctx, "specify names or --all", .{});
+        if (inv.on("all")) {
+            if (list.items.len != 0) try common.confirm(ctx, inv, "Delete all gt aliases?", .{});
+            list.clearRetainingCapacity();
+        } else for (inv.positionals) |name| {
+            const i = lookup(list.items, name) orelse return common.usage(ctx, "unknown alias {s}", .{name});
+            _ = list.orderedRemove(i);
+        }
+    }
+    prefs.gt_aliases = list.items;
+    try settings.save(ctx, prefs);
     return 0;
 }

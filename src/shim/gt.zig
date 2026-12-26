@@ -40,6 +40,7 @@ pub const tool: Tool = Tool.validate(.{
     },
     .exit = .{ .usage = 2, .auth = 4, .no_command = 0 },
     .error_format = "GITEA_CLI_ERROR_FORMAT",
+    .expand = @import("gt_local.zig").expand,
     .answers = &([_]Tool.Answer{
         .{ .path = "version", .run = version },
         .{ .path = "auth status", .takes = &(output.flags ++ [_][]const u8{ "active", "verify", "host", "user" }), .run = authStatus },

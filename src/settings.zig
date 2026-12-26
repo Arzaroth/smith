@@ -23,6 +23,7 @@ pub const Settings = struct {
     /// `disabled` makes smith behave as in a script: no prompts, no editor.
     prompt: ?Prompt = null,
     aliases: []const Alias = &.{},
+    gt_aliases: []const Alias = &.{},
 
     pub fn alias(s: Settings, name: []const u8) ?Alias {
         for (s.aliases) |a| if (std.mem.eql(u8, a.name, name)) return a;
