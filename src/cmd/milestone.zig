@@ -45,7 +45,7 @@ fn path(ctx: *Ctx, r: repo.Repo, name: []const u8) ![]const u8 {
     return r.path(ctx.alloc, "/milestones/{s}", .{try api.escape(ctx.alloc, name)});
 }
 
-fn due(ctx: *Ctx, args: *const cli.Args) !?[]const u8 {
+pub fn due(ctx: *Ctx, args: *const cli.Args) !?[]const u8 {
     const d = args.get("due") orelse return null;
     const midnight = term.parseTime(try std.fmt.allocPrint(ctx.alloc, "{s}T00:00:00Z", .{d})) orelse
         return ctx.fail("--due takes a date as YYYY-MM-DD, got \"{s}\"", .{d});

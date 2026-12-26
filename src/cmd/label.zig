@@ -63,7 +63,7 @@ fn byName(ctx: *Ctx, client: *api.Client, r: repo.Repo, name: []const u8) !types
 }
 
 /// `#rrggbb` from `rrggbb` or `#rrggbb`.
-fn color(ctx: *Ctx, c: []const u8) ![]const u8 {
+pub fn color(ctx: *Ctx, c: []const u8) ![]const u8 {
     const hex = std.mem.trimStart(u8, c, "#");
     if (hex.len != 6) return ctx.fail("--color takes six hex digits, got \"{s}\"", .{c});
     for (hex) |ch| if (!std.ascii.isHex(ch)) return ctx.fail("--color takes six hex digits, got \"{s}\"", .{c});
