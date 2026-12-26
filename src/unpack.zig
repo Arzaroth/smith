@@ -23,10 +23,13 @@ pub fn unpack(ctx: *Ctx, archive: []const u8, dir: []const u8, existing: Existin
     var seen: std.StringHashMapUnmanaged(bool) = .empty;
     for (entries.items) |e| {
         if (e.mode & 0o170000 != 0 and e.mode & 0o170000 != 0o100000 and e.mode & 0o170000 != 0o040000) return ctx.fail("refusing to extract \"{s}\": not a regular file", .{e.name});
+        const key = try std.ascii.allocLowerString(ctx.alloc, e.name);
+        const target = try std.fs.path.join(ctx.alloc, &.{ dir, e.name });
+        const prefix = target.len - e.name.len;
         for (e.name, 0..) |c, i| {
-            if (c == '/') try checkPath(ctx, &seen, dir, e.name[0..i], true, existing);
+            if (c == '/') try checkPath(ctx, &seen, key[0..i], target[0 .. prefix + i], true, existing);
         }
-        if (!e.directory()) try checkPath(ctx, &seen, dir, e.name, false, existing);
+        if (!e.directory()) try checkPath(ctx, &seen, key, target, false, existing);
     }
 
     cwd.createDirPath(io, dir) catch |e| return ctx.fail("cannot create {s}: {t}", .{ dir, e });
@@ -38,11 +41,10 @@ pub fn unpack(ctx: *Ctx, archive: []const u8, dir: []const u8, existing: Existin
     };
 }
 
-fn checkPath(ctx: *Ctx, seen: *std.StringHashMapUnmanaged(bool), dir: []const u8, name: []const u8, directory: bool, existing: Existing) !void {
-    const slot = try seen.getOrPut(ctx.alloc, try std.ascii.allocLowerString(ctx.alloc, name));
-    if (slot.found_existing and (!directory or !slot.value_ptr.*)) return ctx.fail("conflicting archive entries for \"{s}\"", .{name});
+fn checkPath(ctx: *Ctx, seen: *std.StringHashMapUnmanaged(bool), key: []const u8, target: []const u8, directory: bool, existing: Existing) !void {
+    const slot = try seen.getOrPut(ctx.alloc, key);
+    if (slot.found_existing and (!directory or !slot.value_ptr.*)) return ctx.fail("conflicting archive entries for \"{s}\"", .{target});
     slot.value_ptr.* = directory;
-    const target = try std.fs.path.join(ctx.alloc, &.{ dir, name });
     const stat = std.Io.Dir.cwd().statFile(ctx.io, target, .{ .follow_symlinks = false }) catch |err| switch (err) {
         error.FileNotFound => return,
         else => return ctx.fail("cannot inspect {s}: {t}", .{ target, err }),
