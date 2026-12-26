@@ -113,6 +113,7 @@ test {
     refAll(@import("shim/gt_review.zig"));
     refAll(@import("shim/gt_search.zig"));
     refAll(@import("shim/gt_checkout.zig"));
+    refAll(@import("shim/gt_backport.zig"));
     refAll(@import("shim/gt_repo.zig"));
     refAll(@import("shim/gt_branch.zig"));
     refAll(@import("shim/gt_commit.zig"));
