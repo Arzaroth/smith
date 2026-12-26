@@ -72,3 +72,16 @@ test "commit compare takes either form and refuses two dots" {
     try gt.run(&h, 0, &.{ "commit", "compare", "a", "b" });
     for ([_][]const u8{ "a", "a..b", "a...", "...b" }) |bad| try gt.run(&h, 2, &.{ "commit", "compare", bad });
 }
+
+test "commit compare and status reject malformed JSON rows" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = repo ++ "/compare/a...b", .body = "null" },
+        .{ .path = repo ++ "/git/commits/dev", .body = commit },
+        .{ .path = repo ++ "/commits/" ++ sha ++ "/statuses", .body = "[null]" },
+    }, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 1, &.{ "commit", "compare", "a...b" });
+    try gt.run(&h, 1, &.{ "commit", "status", "dev" });
+}

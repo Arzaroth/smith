@@ -65,3 +65,33 @@ test "a wiki without pages lists none, a disabled one is an error" {
     try h.expectRun(1, &.{ "wiki", "list", "-R", "o/off" });
     try h.expectErr("the wiki of o/off is disabled");
 }
+
+test "wiki list counts file windows at the advertised page size" {
+    var h: Harness = undefined;
+    const head = "HTTP/1.1 200 OK\r\nConnection: close\r\nX-Total-Count: 3\r\n\r\n";
+    try h.init(&.{
+        .{ .path = "/api/v1/settings/api", .body = "{\"max_response_items\":2}" },
+        .{ .path = wiki ++ "/pages", .query = "page=1&limit=2", .raw = head ++ "[]" },
+        .{ .path = wiki ++ "/pages", .query = "page=2&limit=2", .raw = head ++ "[" ++ page ++ "]" },
+    }, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "wiki", "list", "-R", "o/r" });
+    try h.expectOut("How to");
+}
+
+test "wiki edit stops when another author saved during the editor session" {
+    if (@import("builtin").os.tag == .windows) return error.SkipZigTest;
+    var h: Harness = undefined;
+    const path = wiki ++ "/page/How%20to";
+    try h.init(&.{
+        .{ .path = path, .body = page, .times = 1 },
+        .{ .path = path, .body = "{\"title\":\"How to\",\"last_commit\":{\"sha\":\"later\"}}" },
+    }, .{});
+    defer h.deinit();
+    h.ctx.stdin_tty = true;
+    h.ctx.stdout_tty = true;
+    try h.env.put("SMITH_EDITOR", "true");
+    try h.expectRun(1, &.{ "wiki", "edit", "How to", "-R", "o/r" });
+    try h.expectErr("changed");
+    try std.testing.expectEqual(0, h.mock.count(.PATCH, path));
+}

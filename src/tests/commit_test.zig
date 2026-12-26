@@ -32,3 +32,17 @@ test "commit status exits as the checks came out" {
         try std.testing.expectEqualStrings("ci\t" ++ case[0] ++ "\t\t\n", h.stdout());
     }
 }
+
+test "commit status reports failures on later pages and includes every context in JSON" {
+    const path = "/api/v1/repos/o/r/commits/0123456789abcdef/status";
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = "/api/v1/repos/o/r/git/commits/dev", .body = commit },
+        .{ .path = path, .query = "page=2", .body = "{\"state\":\"failure\",\"sha\":\"0\",\"total_count\":2,\"statuses\":[{\"context\":\"deploy\",\"status\":\"failure\"}]}" },
+        .{ .path = path, .body = "{\"state\":\"failure\",\"sha\":\"0\",\"total_count\":2,\"statuses\":[{\"context\":\"build\",\"status\":\"success\"}]}" },
+    }, .{});
+    defer h.deinit();
+    try h.expectRun(1, &.{ "commit", "status", "dev", "-R", "o/r", "--json" });
+    try h.expectOut("deploy");
+    try h.expectOut("build");
+}

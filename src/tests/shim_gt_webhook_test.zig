@@ -62,3 +62,15 @@ test "gt webhook checks its flags before any request, and says what Forgejo lack
     try h.expectErr("have no names");
     try std.testing.expectEqual(0, h.mock.requests.items.len);
 }
+
+test "gt webhook edit requires an explicit authorization decision even on a terminal" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    h.ctx.stdin_tty = true;
+    h.ctx.stdout_tty = true;
+    try gt.run(&h, 2, &.{ "webhook", "edit", "3", "--url", "https://new.test/hook" });
+    try h.expectErr("--authorization-header-file");
+    try std.testing.expectEqual(0, h.mock.requests.items.len);
+}

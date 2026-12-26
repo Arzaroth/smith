@@ -60,3 +60,17 @@ test "webhook refuses what the server would drop, and deletes after a yes" {
     try h.expectErr("Deleted webhook 3 (https://h/…) from o/r");
     try h.expectRun(0, &.{ "webhook", "test", "3", "-R", "o/r" });
 }
+
+test "webhook create and edit reject missing credentials without exposing the URL" {
+    var h: Harness = undefined;
+    try h.init(&.{.{ .path = hooks ++ "/3", .body = hook }}, .{});
+    defer h.deinit();
+    h.ctx.stdin_data = "\r\n";
+    try h.expectRun(1, &.{ "webhook", "create", "https://ci/x", "-R", "o/r", "--secret-file", "-" });
+    try h.expectErr("empty webhook secret");
+    try h.expectRun(1, &.{ "webhook", "create", "https://u@h/private", "-R", "o/r" });
+    try std.testing.expect(std.mem.indexOf(u8, h.stderr(), "private") == null);
+    try h.expectRun(1, &.{ "webhook", "edit", "3", "--url", "https://elsewhere/hook", "-R", "o/r" });
+    try h.expectErr("supply --authorization");
+    for (h.mock.requests.items) |request| try std.testing.expectEqual(.GET, request.method);
+}
