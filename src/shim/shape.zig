@@ -145,3 +145,9 @@ test build {
         \\{"at":"2026-01-02T01:04:05Z","author":"me","closer":null,"due":null,"pinned":false,"tags":["x"],"topics":null}
     , got);
 }
+
+test "timestamps before 1970 retain their UTC date" {
+    const before = try timestamp(std.testing.allocator, -3600);
+    defer std.testing.allocator.free(before);
+    try std.testing.expectEqualStrings("1969-12-31T23:00:00Z", before);
+}
