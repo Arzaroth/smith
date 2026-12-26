@@ -29,6 +29,8 @@ test "gt status scopes review requests before limiting results and honors exclus
     var h: Harness = undefined;
     try h.init(&.{
         .{ .path = issues, .body = "[]" },
+        .{ .path = "/api/v1/repos/o/r", .body = "{\"has_actions\":true}" },
+        .{ .path = "/api/v1/repos/o/r/actions/runs", .body = "{\"workflow_runs\":[{\"id\":123,\"title\":\"Tests failed\"}]}" },
         .{ .path = search, .query = "review_requested=true", .body = "[" ++ other ++ ",{\"number\":4,\"title\":\"review this\",\"repository\":{\"full_name\":\"o/r\"}}]" },
     }, .{});
     defer h.deinit();
@@ -41,7 +43,10 @@ test "gt status scopes review requests before limiting results and honors exclus
     try h.expectOut("\"number\":4");
     try std.testing.expect(std.mem.indexOf(u8, h.stdout(), "\"number\":3") == null);
     try gt.run(&h, 0, &.{ "status", "--json", "user" });
-    try gt.run(&h, 0, &.{"status"});
-    try h.expectOut("review this");
+    try gt.run(&h, 0, &.{ "status", "--runs=false" });
     try std.testing.expectEqual(0, h.mock.count(.GET, "/api/v1/repos/o/r"));
+    try gt.run(&h, 0, &.{ "status", "--runs" });
+    try h.expectOut("review this");
+    try h.expectOut("Tests failed");
+    try std.testing.expectEqual(0, h.mock.count(.GET, "/api/v1/repos/o/r/actions/runs/123/jobs"));
 }

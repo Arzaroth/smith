@@ -132,3 +132,7 @@ pub fn upload(reg: Registry, name: []const u8, version: []const u8, paths: []con
         _ = try reg.client.call(.PUT, endpoint, .{ .content_type = "application/octet-stream", .upload = .{ .prefix = "", .file = f.file, .size = f.size, .suffix = "" } });
     }
 }
+test "package creation times compare offsets before fractional seconds" {
+    try std.testing.expect(newer("2026-01-01T12:00:00.900Z", "2026-01-01T13:00:00.100+01:00"));
+    try std.testing.expect(!newer("2026-01-01T12:00:00.900Z", "2026-01-01T12:00:00.9Z"));
+}
