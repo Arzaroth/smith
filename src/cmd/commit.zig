@@ -116,10 +116,21 @@ fn view(ctx: *Ctx, args: *const cli.Args) !u8 {
     return 0;
 }
 
+fn checkContexts(ctx: *Ctx, seen: *std.StringHashMapUnmanaged(void), statuses: []const types.CommitStatus, total: i64) !void {
+    for (statuses) |s| {
+        if (seen.count() >= total or (try seen.getOrPut(ctx.alloc, s.context)).found_existing)
+            return ctx.fail("commit status contexts changed while reading pages", .{});
+    }
+}
+
 fn combinedStatus(ctx: *Ctx, client: *api.Client, path: []const u8) !std.json.Value {
     var value = try client.getValue(path);
     const first = try api.decode(types.CombinedStatus, ctx, value);
-    if (first.total_count <= if (first.statuses) |items| items.len else @as(usize, 0)) return value;
+    const initial: []const types.CommitStatus = first.statuses orelse &.{};
+    if (!value.object.contains("total_count") or (first.total_count == 0 and initial.len == 0)) return value;
+    var seen: std.StringHashMapUnmanaged(void) = .empty;
+    try checkContexts(ctx, &seen, initial, first.total_count);
+    if (initial.len == first.total_count) return value;
     var all = value.object.get("statuses") orelse return ctx.fail("missing commit statuses", .{});
     if (all != .array or all.array.items.len == 0) return ctx.fail("missing commit statuses", .{});
     var page: usize = 2;
@@ -129,6 +140,7 @@ fn combinedStatus(ctx: *Ctx, client: *api.Client, path: []const u8) !std.json.Va
         const part = try api.decode(types.CombinedStatus, ctx, next);
         if (part.total_count != first.total_count or !std.mem.eql(u8, part.sha, first.sha) or part.statuses == null or part.statuses.?.len == 0)
             return ctx.fail("commit statuses changed while reading page {d}", .{page});
+        try checkContexts(ctx, &seen, part.statuses.?, first.total_count);
         try all.array.appendSlice(next.object.get("statuses").?.array.items);
     }
     try value.object.put(ctx.alloc, "statuses", all);

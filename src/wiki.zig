@@ -67,7 +67,7 @@ pub fn checkEnabled(w: Wiki) !void {
 pub fn list(w: Wiki, limit: usize) ![]json.Value {
     const alloc = w.client.ctx.alloc;
     var all: std.ArrayList(json.Value) = .empty;
-    const size = @max(2, @min(50, w.client.host.page_size orelse try w.client.maxPageSize() orelse 50));
+    const size = @max(1, @min(50, w.client.host.page_size orelse try w.client.maxPageSize() orelse 50));
     var window: usize = 1;
     // A window counts files, not pages, so a short or empty one is not the last.
     while (all.items.len < limit) : (window += 1) {
