@@ -46,7 +46,7 @@ fn run(ctx: *Ctx, inv: *const Invocation) !u8 {
     try code.requireText(ctx, "package argument", inv.positionals);
     if (eql(u8, verb, "delete") and (inv.on("all") == (inv.arg(2) != null))) return common.usage(ctx, "select one version or --all", .{});
     const owner = try code.notBlank(ctx, inv, "owner");
-    var place = try accounts.scope(ctx, inv, owner == null and try target.current(ctx, inv) != null);
+    var place = try accounts.scope(ctx, inv, owner == null and (try target.current(ctx, inv) != null or (try @import("../git.zig").remotes(ctx)).len != 0));
     const reg = Registry{ .client = &place.client, .owner = owner orelse if (place.repo) |r| r.owner else try target.me(ctx, &place.client) };
     if (!target.segment(reg.owner)) return common.usage(ctx, "invalid package owner", .{});
     const kind = inv.arg(0) orelse "";
