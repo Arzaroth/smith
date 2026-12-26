@@ -36,6 +36,8 @@ fn validate(ctx: *Ctx, inv: *const Invocation) !void {
     if (inv.get("title")) |t| if (std.mem.trim(u8, t, " \t\r\n").len == 0) return common.usage(ctx, "pull request title cannot be empty", .{});
     const topic = inv.get("topic") orelse "";
     if (inv.on("agit")) {
+        if (inv.given("sudo")) return common.usage(ctx, "--agit cannot impersonate another user with --sudo", .{});
+        if (std.mem.indexOfScalar(u8, inv.get("head") orelse "", ':') != null) return common.usage(ctx, "--agit requires a local branch without an owner", .{});
         for ([_][]const u8{ "json", "jq", "csv", "template" }) |name| if (inv.given(name)) return common.usage(ctx, "--{s} cannot be combined with --agit; AGit creates the pull request through git push", .{name});
         if (inv.on("web")) return common.usage(ctx, "--web cannot be combined with --agit; AGit creates the pull request through git push, without a branch to compare", .{});
         try only(ctx, inv, "agit", "AGit pushes carry only a title and body", &.{ "title", "body", "body-file", "editor", "head", "base", "draft", "fill", "fill-first", "fill-verbose", "topic" });
@@ -141,6 +143,7 @@ const Creation = struct {
         }
         const configured = push_repo.len > 0 and eql(u8, push.branch, branch);
         if (configured) {
+            if (!try c.clone.is(push_repo) and !try c.pushableFork(push_repo)) return ctx.fail("Git remote \"{s}\" must push to {s} or a fork you can push to", .{ push.remote, try c.clone.baseName() });
             h.remote = push.remote;
             h.repository = push_repo;
             h.keep_upstream = config.remote.len > 0 and !eql(u8, config.remote, push.remote);
@@ -169,7 +172,6 @@ const Creation = struct {
                 }
             }
         }
-        if (configured and !try c.clone.is(push_repo) and !try c.pushableFork(push_repo)) return ctx.fail("Git remote \"{s}\" must push to {s} or a fork you can push to", .{ push.remote, try c.clone.baseName() });
         h.push = true;
         return h;
     }
@@ -252,11 +254,13 @@ const Creation = struct {
             try c.makeFork(&h);
             h.owner = ownerOf(h.repository);
         }
-        const r = try c.t.client.raw(.GET, try c.t.repo.path(ctx.alloc, "/pulls/{s}/{s}", .{ try api.escape(ctx.alloc, c.base), try api.escape(ctx.alloc, try h.name(ctx)) }), .{});
+        const path = try c.t.repo.path(ctx.alloc, "/pulls/{s}/{s}", .{ try api.escape(ctx.alloc, c.base), try api.escape(ctx.alloc, try h.name(ctx)) });
+        const r = try c.t.client.raw(.GET, path, .{});
         if (r.ok()) {
             const existing = try c.t.client.parseValue(r.body);
             if (pulls.isOpen(existing)) return ctx.fail("a pull request for {s} into {s} already exists in {s}; see {s}", .{ try h.name(ctx), c.base, try c.clone.baseName(), shape.text(existing, "html_url") });
-        }
+            if (!eql(u8, shape.text(existing, "state"), "closed")) return ctx.fail("could not determine whether the pull request is open", .{});
+        } else if (r.status != 404) return c.t.client.failStatus(.GET, path, r);
         if (!h.needs_fork) try pulls.agree(ctx, c.inv, "Push branch {s} to {s} first?", .{ h.local, h.remote });
         try c.clone.checkPush(h.remote, h.repository);
         const ref = try std.fmt.allocPrint(ctx.alloc, "refs/heads/{s}:refs/heads/{s}", .{ h.local, h.local });
@@ -275,6 +279,7 @@ const Creation = struct {
         const ctx = c.ctx;
         var list: std.ArrayList(Message) = .empty;
         if (c.base.len == 0 or h.local.len == 0 or c.base[0] == '-' or h.local[0] == '-' or !try c.clone.inside()) return list.items;
+        if (!c.inv.on("agit") and h.remote.len == 0 and !h.needs_fork) return list.items;
         const to = if (h.newer.len > 0) h.newer else try std.fmt.allocPrint(ctx.alloc, "refs/heads/{s}", .{h.local});
         var out: []const u8 = "";
         if (try c.clone.baseRemote(c.inv)) |remote| {
@@ -450,6 +455,7 @@ fn finish(c: *Creation, p: *const common.Printer, created: json.Value, reviewers
     const ctx = c.ctx;
     const t = c.t;
     const n = pulls.numberOf(created);
+    if (ctx.dry_run == null and n == 0) return ctx.fail("the server did not return a valid pull request number", .{});
     var item = created;
     var failed = false;
     if (!reviewers.none()) {
@@ -474,9 +480,8 @@ fn followUp(e: anyerror, failed: *bool) !void {
 }
 
 /// Creates the pull request by pushing to `refs/for/BASE/TOPIC`.
-fn pushAgit(c: *Creation, raw: []const u8, title: []const u8, body: []const u8) !u8 {
+fn pushAgit(c: *Creation, head: []const u8, title: []const u8, body: []const u8) !u8 {
     const ctx = c.ctx;
-    const head = raw[if (std.mem.indexOfScalar(u8, raw, ':')) |i| i + 1 else 0..];
     const given_topic = c.inv.get("topic") orelse "";
     const topic = if (given_topic.len > 0) given_topic else head;
     if (eql(u8, topic, c.base)) return topicIsBase(ctx, topic);
