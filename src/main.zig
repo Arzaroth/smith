@@ -6,6 +6,7 @@ const platform = @import("platform.zig");
 const Ctx = @import("Ctx.zig");
 const relro = @import("relro.zig");
 const Tool = @import("shim/Tool.zig");
+const launcher = @import("shim/launcher.zig");
 
 pub fn main(init: std.process.Init) !u8 {
     relro.protect();
@@ -40,8 +41,16 @@ pub fn main(init: std.process.Init) !u8 {
         .now = Io.Clock.real.now(io).toSeconds(),
         .http = &http,
     };
+    if (standIn(&ctx, argv)) |code| return code;
     if (argv.len > 0) if (Tool.called(argv[0])) |tool| return tool.run(&ctx, argv[1..]);
     return app.run(&ctx, argv[1..]);
+}
+
+/// Hands over to the smith a copied stand-in names; null for anything else.
+fn standIn(ctx: *Ctx, argv: []const []const u8) ?u8 {
+    if (argv.len == 0 or Tool.called(argv[0]) == null) return null;
+    const exe = std.process.executablePathAlloc(ctx.io, ctx.alloc) catch return null;
+    return launcher.start(ctx, exe, argv[1..], .inherit) catch |e| app.finish(ctx, e, 1, 1);
 }
 
 fn refAll(comptime T: type) void {
@@ -133,6 +142,7 @@ test {
     refAll(@import("shim/fj_local.zig"));
     refAll(@import("shim/fj_org.zig"));
     refAll(@import("shim/fj_parts.zig"));
+    refAll(@import("shim/launcher.zig"));
     refAll(@import("shim/fj_user.zig"));
     refAll(@import("shim/fj.zig"));
 }
