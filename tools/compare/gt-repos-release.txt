@@ -1,0 +1,78 @@
+# gt's releases, other than reading them.
+$ printf 'some notes\n' > notes.md; printf one > one.txt; printf two > two.txt; mkdir -p d; printf other > d/one.txt
+gt release create r1
+gt release create r1
+gt release create r2 --title "Release two" --notes "Some notes" --prerelease
+gt release create r3 --draft --notes-file notes.md --target feat
+gt release create r4 -F - << from stdin\n
+gt release create r5 one.txt --asset two.txt
+gt release view r5
+gt release create r6 --target nope
+gt release create r6 --draft --target nope
+gt release create r6 --target ""
+gt release create r6 --title ""
+gt release create r6 --notes a --notes-file notes.md
+gt release create r6 --notes a --editor
+gt release create r6 one.txt d/one.txt
+gt release create r6 missing.txt
+gt release create r6 d
+gt release create r6 --latest=maybe
+gt release create "bad..tag"
+gt release create
+gt release create ""
+gt release create r6 --verify-tag
+gt release create r6 --notes-from-tag
+gt release create r6 --dry-run --title T --notes N --json tag
+~gt release create r6 --dry-run one.txt
+gt release create r6 --latest=auto
+~gt tag create annotated -m "Tag message"
+gt release create annotated --notes-from-tag --verify-tag
+~gt tag create annotated2 -m "Tag message"
+gt release create annotated2 --notes-from-tag --notes Before
+GET /repos/alice/proj/releases
+gt release create x --repo alice/none
+gt release edit r1 --title New --notes "New notes"
+gt release edit r1 --prerelease
+gt release edit r1 --prerelease=false --draft=false
+gt release edit r1 r2 --title Both
+gt release edit r1 nope --title Partly
+gt release edit nope --title x
+gt release edit r1
+gt release edit r1 --notes ""
+gt release edit r1 --title ""
+gt release edit r1 --draft false
+gt release edit r1 --latest auto
+gt release edit r1 --tag r2
+gt release edit r1 --tag renamed
+gt release edit r2 r4 --tag both
+gt release edit renamed --target feat
+gt release edit renamed --target nope
+gt release edit renamed --title x --dry-run --json tag
+gt release edit r3 --title Drafted
+gt release edit r1 --latest=auto
+~gt release edit renamed --latest
+~gt --cwd d release create r7 -F notes.md
+gt release publish r3
+gt release publish v0.3
+gt release publish renamed
+gt release publish renamed nope
+gt release publish r2 --dry-run
+gt release list
+~gt release delete renamed
+~gt release delete renamed --dry-run
+~gt release delete renamed --yes
+gt tag view r1
+~gt release delete r2 r4 --delete-tag --yes
+~gt release delete r2 --yes
+~gt release delete "" --yes
+gt release list --json tag
+gt tag list --json name
+$ git clone -q $SERVER/alice/proj.git c && cd c && printf x > new && git add new && git commit -q -m local && git tag pushed-not
+cd c
+gt release create in-clone --repo alice/proj
+gt release create pushed-not --repo alice/proj
+~gt release create in-clone --repo alice/proj --target main
+~gt release create in-clone2 --repo alice/proj --target HEAD~1
+$ git push -q origin HEAD:refs/heads/pushed
+~gt release create in-clone3 --target HEAD
+gt release list --json tag,target

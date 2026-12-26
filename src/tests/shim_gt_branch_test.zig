@@ -60,9 +60,9 @@ test "branch protect escapes a branch's name and refuses what Forgejo lacks" {
     try gt.run(&h, 1, &.{ "branch", "protect", "--pattern", "kept", "--allow-push", "bo" });
     try h.expectErr("without bo");
     const before = h.mock.requests.items.len;
-    try gt.run(&h, 1, &.{ "branch", "protect", "feat", "--allow-delete", "bo" });
+    try gt.run(&h, 2, &.{ "branch", "protect", "feat", "--allow-delete", "bo" });
     try h.expectErr("Forgejo's branch protection has no list");
-    try gt.run(&h, 1, &.{ "branch", "protect", "feat", "--require-merge-queue" });
+    try gt.run(&h, 2, &.{ "branch", "protect", "feat", "--require-merge-queue" });
     try h.expectErr("no merge queue");
     try gt.run(&h, 2, &.{ "branch", "protect", "feat", "--merge-queue-wait", "90s" });
     try gt.run(&h, 2, &.{ "branch", "protect", "feat", "--pattern", "x" });

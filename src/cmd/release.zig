@@ -108,6 +108,15 @@ pub const command: cli.Command = .{
             .flags = &.{ cli.yes_flag, cli.repo_flag },
             .run = deleteAsset,
         },
+        .{
+            .name = "rename-asset",
+            .summary = "Rename an asset of a release.",
+            .usage = "<tag> <asset-name> <new-name>",
+            .min_args = 3,
+            .max_args = 3,
+            .flags = &.{cli.repo_flag},
+            .run = renameAsset,
+        },
     },
 };
 
@@ -337,11 +346,27 @@ fn deleteAsset(ctx: *Ctx, args: *const cli.Args) !u8 {
     var client = try r.client(ctx);
     const rel = (try find(ctx, &client, r, args.arg(0).?)).release;
     const name = args.arg(1).?;
-    const asset = for (rel.assets orelse &.{}) |a| {
-        if (std.mem.eql(u8, a.name, name)) break a;
-    } else return ctx.fail("release {s} has no asset named {s}", .{ rel.tag_name, name });
+    const asset = assetNamed(rel, name) orelse return ctx.fail("release {s} has no asset named {s}", .{ rel.tag_name, name });
     if (!try ctx.confirm(try std.fmt.allocPrint(ctx.alloc, "Delete {s} from release {s}?", .{ name, rel.tag_name }), args.has("yes"))) return 1;
     _ = try client.call(.DELETE, try r.path(ctx.alloc, "/releases/{d}/assets/{d}", .{ rel.id, asset.id }), .{});
     try ctx.err.print("✓ Deleted {s} from {s}\n", .{ name, rel.tag_name });
+    return 0;
+}
+
+fn assetNamed(rel: types.Release, name: []const u8) ?types.Attachment {
+    for (rel.assets orelse &.{}) |a| if (std.mem.eql(u8, a.name, name)) return a;
+    return null;
+}
+
+fn renameAsset(ctx: *Ctx, args: *const cli.Args) !u8 {
+    const r = try repo.resolve(ctx, args);
+    var client = try r.client(ctx);
+    const rel = (try find(ctx, &client, r, args.arg(0).?)).release;
+    const name = args.arg(1).?;
+    const new = args.arg(2).?;
+    const asset = assetNamed(rel, name) orelse return ctx.fail("release {s} has no asset named {s}", .{ rel.tag_name, name });
+    if (assetNamed(rel, new) != null) return ctx.fail("release {s} already has an asset named {s}", .{ rel.tag_name, new });
+    _ = try client.sendValue(.PATCH, try r.path(ctx.alloc, "/releases/{d}/assets/{d}", .{ rel.id, asset.id }), .{ .name = new });
+    try ctx.err.print("✓ Renamed {s} to {s} in {s}\n", .{ name, new, rel.tag_name });
     return 0;
 }

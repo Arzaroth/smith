@@ -81,6 +81,11 @@ pub fn whole(ctx: *Ctx, inv: *const Invocation, comptime flag: []const u8) !?i64
     return std.fmt.parseInt(i64, text, 10) catch common.usage(ctx, "--" ++ flag ++ " takes a number, not \"{s}\"", .{text});
 }
 
+/// The flag's value, `""` when it is left out.
+pub fn given(inv: *const Invocation, flag: []const u8) []const u8 {
+    return inv.get(flag) orelse "";
+}
+
 /// A name in a URL's path, its slashes kept.
 pub fn escapePath(alloc: Allocator, s: []const u8) ![]const u8 {
     return std.mem.replaceOwned(u8, alloc, try api.escape(alloc, s), "%2F", "/");
@@ -196,6 +201,95 @@ pub const never: shape.As = .{ .with = struct {
 pub fn quantity(ctx: *Ctx, args: []const []const u8, singular: []const u8, plural: []const u8) ![]const u8 {
     if (args.len == 1) return std.fmt.allocPrint(ctx.alloc, "{s} {s}", .{ singular, args[0] });
     return std.fmt.allocPrint(ctx.alloc, "{d} {s} ({s})", .{ args.len, plural, try std.mem.join(ctx.alloc, ", ", args) });
+}
+
+/// A shell pattern as gt reads it: `*` and `?` stop at a slash, `[a-c]` and
+/// `[^x]` are classes, `\` escapes. Null when the pattern is malformed.
+pub fn matches(pattern: []const u8, name: []const u8) ?bool {
+    if (!wellFormed(pattern)) return null;
+    return matchFrom(pattern, name);
+}
+
+fn wellFormed(pattern: []const u8) bool {
+    var i: usize = 0;
+    while (i < pattern.len) switch (pattern[i]) {
+        '\\' => {
+            if (i + 1 == pattern.len) return false;
+            i += 2;
+        },
+        '[' => i = (classAt(pattern, i, 0) orelse return false).end,
+        else => i += 1,
+    };
+    return true;
+}
+
+fn classAt(pattern: []const u8, start: usize, c: u8) ?struct { end: usize, hit: bool } {
+    var i = start + 1;
+    const negated = i < pattern.len and pattern[i] == '^';
+    if (negated) i += 1;
+    var hit = false;
+    var ranges: usize = 0;
+    while (true) : (ranges += 1) {
+        if (i >= pattern.len) return null;
+        if (pattern[i] == ']' and ranges > 0) return .{ .end = i + 1, .hit = hit != negated };
+        const low = member(pattern, &i) orelse return null;
+        var high = low;
+        if (i < pattern.len and pattern[i] == '-') {
+            i += 1;
+            high = member(pattern, &i) orelse return null;
+        }
+        if (low <= c and c <= high) hit = true;
+    }
+}
+
+fn member(pattern: []const u8, i: *usize) ?u8 {
+    if (i.* >= pattern.len or pattern[i.*] == '-' or pattern[i.*] == ']') return null;
+    if (pattern[i.*] == '\\') i.* += 1;
+    if (i.* >= pattern.len) return null;
+    defer i.* += 1;
+    return pattern[i.*];
+}
+
+fn matchFrom(pattern: []const u8, name: []const u8) bool {
+    if (pattern.len == 0) return name.len == 0;
+    if (pattern[0] == '*') {
+        for (0..name.len + 1) |i| {
+            if (matchFrom(pattern[1..], name[i..])) return true;
+            if (i < name.len and name[i] == '/') return false;
+        }
+        return false;
+    }
+    if (name.len == 0) return false;
+    return switch (pattern[0]) {
+        '?' => name[0] != '/' and matchFrom(pattern[1..], name[1..]),
+        '[' => class: {
+            const found = classAt(pattern, 0, name[0]).?;
+            break :class found.hit and matchFrom(pattern[found.end..], name[1..]);
+        },
+        '\\' => pattern[1] == name[0] and matchFrom(pattern[2..], name[1..]),
+        else => pattern[0] == name[0] and matchFrom(pattern[1..], name[1..]),
+    };
+}
+
+test matches {
+    for ([_][2][]const u8{ .{ "*.tar.gz", "a.tar.gz" }, .{ "a[0-9]?", "a5x" }, .{ "[^a]b", "cb" }, .{ "\\*", "*" }, .{ "*", "" }, .{ "a*b*c", "axbxbxc" } }) |c| try std.testing.expect(matches(c[0], c[1]).?);
+    for ([_][2][]const u8{ .{ "*.zip", "a.tar" }, .{ "[a-c]", "d" }, .{ "*", "a/b" }, .{ "a", "" } }) |c| try std.testing.expect(!matches(c[0], c[1]).?);
+    for ([_][]const u8{ "[", "[a", "[]", "a\\", "[a-]" }) |bad| try std.testing.expectEqual(null, matches(bad, "a"));
+}
+
+/// Whether a name from the server can be a file here: one plain component.
+pub fn fileName(name: []const u8) bool {
+    if (name.len == 0 or std.mem.eql(u8, name, ".") or std.mem.eql(u8, name, "..")) return false;
+    if (std.mem.indexOfAny(u8, name, "/\\") != null) return false;
+    for (name) |c| if (c < 0x20 or c == 0x7f) return false;
+    // U+200B to U+202E and U+2060 to U+206F reorder or hide what follows.
+    var i: usize = 0;
+    while (std.mem.indexOfPos(u8, name, i, "\xe2")) |at| : (i = at + 1) {
+        if (at + 2 >= name.len) break;
+        const point = (@as(u21, name[at + 1] & 0x3f) << 6) | (name[at + 2] & 0x3f) | 0x2000;
+        if ((point >= 0x200b and point <= 0x202e) or (point >= 0x2060 and point <= 0x206f)) return false;
+    }
+    return true;
 }
 
 test validRef {

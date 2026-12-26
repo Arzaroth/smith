@@ -204,8 +204,8 @@ fn protect(ctx: *Ctx, inv: *const Invocation) !u8 {
     _ = try code.separated(ctx, inv, "allow-delete");
     const checks = try code.separated(ctx, inv, "status-check");
     try checkQueue(ctx, inv);
-    if (inv.given("allow-delete")) return ctx.fail("Forgejo's branch protection has no list of who may delete a branch, so --allow-delete cannot be honoured", .{});
-    for (queue_flags ++ [_][]const u8{"require-merge-queue"}) |flag| if (inv.given(flag)) return ctx.fail("Forgejo has no merge queue, so --{s} cannot be honoured", .{flag});
+    if (inv.given("allow-delete")) return common.usage(ctx, "Forgejo's branch protection has no list of who may delete a branch, so --allow-delete is not available", .{});
+    for (queue_flags ++ [_][]const u8{"require-merge-queue"}) |flag| if (inv.given(flag)) return common.usage(ctx, "Forgejo has no merge queue, so --{s} is not available", .{flag});
 
     var t = try target.repository(ctx, inv, null);
     const wanted: Wanted = .{

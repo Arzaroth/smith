@@ -50,6 +50,9 @@ gt branch protection view "release/*"
 ~gt branch protect feat --allow-push a,,b
 ~gt branch protect feat --merge-queue-wait 90s
 ~gt branch protect feat --merge-queue-method no
+~gt branch protect feat --merge-queue-method squash
+~gt branch protect feat --require-merge-queue
+~gt branch protect feat --allow-delete alice
 ~gt branch protect feat --merge-queue-min-merge 4 --merge-queue-max-merge 2
 gt branch protection list
 ~gt branch protect --pattern x --repo acme/tools --allow-push acme/devs

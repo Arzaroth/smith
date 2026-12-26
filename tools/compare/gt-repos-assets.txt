@@ -1,0 +1,75 @@
+# The assets of gt's releases.
+$ printf one > one.txt; printf two > two.txt; mkdir -p d e; printf other > d/one.txt; printf 'x\000y' > bin
+gt release asset list v0.1
+gt release asset list v0.1 --limit 1
+gt release asset list v0.1 --page 2
+gt release asset list nope
+gt release asset list v0.2-rc
+gt release upload v0.1 one.txt
+gt release upload v0.1 one.txt
+gt release upload v0.1 d/one.txt --clobber
+gt release upload v0.1 two.txt bin
+gt release asset upload v0.1 one.txt --name renamed.txt
+gt release asset upload v0.1 one.txt two.txt --name x
+gt release asset upload v0.1 one.txt --name ""
+gt release asset upload v0.1 one.txt --name a/b
+gt release asset upload v0.1 one.txt d/one.txt
+gt release asset upload v0.1 missing
+gt release asset upload v0.1 d
+gt release asset upload nope one.txt
+~gt release asset upload v0.1 one.txt --name new --dry-run
+gt release asset list v0.1
+gt release asset edit v0.1 two.txt --name deux.txt
+gt release asset edit v0.1 1 --name first.txt
+gt release asset edit v0.1 deux.txt --name bin
+gt release asset edit v0.1 deux.txt
+gt release asset edit v0.1 nope --name x
+gt release asset edit v0.1 deux.txt --name ..
+gt release asset edit v0.1 deux.txt --name y --dry-run
+gt release asset list v0.1
+gt release download v0.1 --dir all
+$ cd all && for f in *; do echo "$f: $(od -An -c "$f")"; done
+gt release download v0.1 --dir all
+gt release download v0.1 --dir all --skip-existing
+gt release download v0.1 --dir all --clobber
+gt release download v0.1 deux.txt --output - 
+gt release download v0.1 deux.txt bin --output -
+gt release download v0.1 deux.txt --output deux-here
+gt release download v0.1 deux.txt --output deux-here
+gt release download v0.1 deux.txt bin --output two-files
+gt release download v0.1 deux.txt bin --output e
+gt release download v0.1 --pattern "*.txt" --dir txt
+gt release download v0.1 -p "[a-e]*" -p "*.txt" --dir txt2
+gt release download v0.1 --pattern "*.zip"
+gt release download v0.1 --pattern "[" 
+gt release download v0.1 nope
+gt release download nope
+gt release download v0.2-rc
+gt release download v0.2-rc --archive zip --dir src
+gt release download v0.1 --archive tar.gz --output src/
+gt release download v0.1 --archive tar.gz --output src.tgz
+gt release download v0.1 --archive rar
+gt release download v0.1 --archive zip bin
+gt release download v0.1 --output a --dir b
+gt release download v0.1 --clobber --skip-existing
+gt release download v0.1 --output - --clobber
+gt release download --dir latest
+gt --cwd e release download v0.1 bin --output from-cwd
+gt release asset download v0.1 bin --dir deep/er
+$ find . -path ./home -prune -o -type f -print | sort; tar tzf src.tgz | sort
+$ cat deux-here e/bin | od -c
+~gt release asset delete v0.1 bin
+~gt release asset delete v0.1 bin bin --yes
+~gt release asset delete v0.1 bin nope --yes
+~gt release asset delete v0.1 bin --dry-run
+~gt release asset delete v0.1 bin renamed.txt --yes
+~gt release delete-asset v0.1 1 --yes
+~gt release asset delete v0.1 1 --by-name --yes
+~gt release asset delete v0.1 1 --yes
+~gt release delete-asset v0.1 deux.txt --yes
+gt release asset list v0.1
+$ curl -sf -H "Authorization: token $(sed 's,.*alice:\(.*\)@.*,\1,' ~/.git-credentials)" -H 'Content-Type: application/json' -X PATCH -d '{"private":true}' $SERVER/api/v1/repos/alice/proj > /dev/null
+gt release upload v0.1 one.txt
+gt release download v0.1 one.txt --output -
+gt release download v0.1 --archive zip --dir private
+$ ls private
