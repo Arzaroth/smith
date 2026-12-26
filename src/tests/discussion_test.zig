@@ -108,3 +108,19 @@ test "dependencies go both ways and across repositories" {
     try std.testing.expectEqualStrings("{\"index\":4,\"owner\":\"o\",\"repo\":\"other\"}", h.mock.lastBody(.DELETE, issue ++ "/blocks").?);
     try h.expectRun(1, &.{ "issue", "dependency", "add", "1", "-R", "owner/repo" });
 }
+
+test "discussion refuses another repository and validates every dependency before writing" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = issue, .body = open },
+        .{ .method = .DELETE, .path = issue ++ "/dependencies", .body = "{}" },
+    }, .{});
+    defer h.deinit();
+    const wrong = try std.fmt.allocPrint(h.ctx.alloc, "{s}/other/repo/pulls/1", .{try h.base()});
+    try h.expectRun(1, &.{ "pr", "lock", wrong, "-R", "owner/repo" });
+    try h.expectRun(1, &.{ "issue", "lock", "https://other.invalid/owner/repo/issues/1", "-R", "owner/repo" });
+    try std.testing.expectEqual(0, h.mock.requests.items.len);
+    try h.expectRun(1, &.{ "issue", "dependency", "remove", "1", "--blocked-by", "2", "--blocks", "https://other.invalid/owner/repo/issues/3", "-R", "owner/repo" });
+    try h.expectErr("another server");
+    try std.testing.expectEqual(0, h.mock.count(.DELETE, issue ++ "/dependencies"));
+}

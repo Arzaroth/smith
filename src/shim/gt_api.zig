@@ -55,15 +55,17 @@ fn request(ctx: *Ctx, inv: *const Invocation) !u8 {
         } else body = try json.Stringify.valueAlloc(ctx.alloc, json.Value{ .object = given }, .{});
     }
 
-    ctx.jq = inv.get("jq");
+    ctx.jq = if (ctx.dry_run == null) inv.get("jq") else null;
     var kept: std.Io.Writer.Allocating = .init(ctx.alloc);
     const stdout = ctx.out;
     if (file != null) ctx.out = &kept.writer;
     defer ctx.out = stdout;
     var pages: Pages = .{};
+    var seen: std.StringHashMapUnmanaged(void) = .empty;
     var count: u32 = 0;
     var slurped: std.ArrayList([]const u8) = .empty;
     const failed: ?u16 = while (true) {
+        if (paginate and (try seen.getOrPut(ctx.alloc, endpoint)).found_existing) return ctx.fail("API pagination link repeats an earlier page", .{});
         if (inv.on("verbose")) try requestHead(&client, method, endpoint, headers);
         const r = try client.raw(method, endpoint, .{ .body = body, .extra_headers = headers });
         if (count > 0 and pages.probing and r.ok() and pages.past(r)) break null;
@@ -364,7 +366,7 @@ const Pages = struct {
         if (header(r.head, "link")) |links| {
             const url = nextLink(links) orelse return null;
             const q = std.mem.indexOfScalar(u8, url, '?') orelse return null;
-            if (!std.mem.endsWith(u8, url[0..q], path)) return ctx.fail("the next page link points elsewhere: {s}", .{url});
+            if (!std.mem.endsWith(u8, url[0..q], path)) return ctx.fail("the next page link points elsewhere: {s}", .{try api.displayUrl(ctx.alloc, url)});
             const next = try std.fmt.allocPrint(ctx.alloc, "{s}{s}", .{ path, url[q..] });
             if (std.mem.eql(u8, next, endpoint)) return ctx.fail("API pagination link repeats an earlier page", .{});
             return next;
@@ -389,6 +391,7 @@ const Pages = struct {
                 page = std.fmt.parseInt(u64, part["page=".len..], 10) catch return null;
             } else try q.print(ctx.alloc, "&{s}", .{part});
         }
+        if (page == std.math.maxInt(u64)) return ctx.fail("API page number overflow", .{});
         p.probing = true;
         return try std.fmt.allocPrint(ctx.alloc, "{s}?page={d}{s}", .{ path, page + 1, q.items });
     }

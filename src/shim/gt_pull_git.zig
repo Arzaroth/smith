@@ -166,15 +166,23 @@ pub fn pushTarget(c: *const Clone, b: Branch) !Destination {
 }
 
 /// `OWNER/NAME` of a URL on this server.
-fn located(c: *const Clone, u: git.RemoteUrl) !?[]const u8 {
-    if (!c.place.client.host.matches(u.host)) return null;
+fn located(c: *const Clone, url: []const u8) !?[]const u8 {
+    if (!git.rootRemote(url)) return null;
+    const u = git.parseRemoteUrl(url) orelse return null;
+    const h = c.place.client.host;
+    if (u.ssh) {
+        if (!h.matches(u.host)) return null;
+    } else {
+        if (!eqlIgnoreCase(h.name, u.host) or !eqlIgnoreCase(h.scheme, u.scheme)) return null;
+    }
+    if (!target.segment(u.owner) or !target.segment(u.repo)) return null;
     return try std.fmt.allocPrint(c.ctx.alloc, "{s}/{s}", .{ u.owner, u.repo });
 }
 
 /// The repository of this server that a remote fetches from.
 pub fn remoteRepository(c: *const Clone, name: []const u8) !?[]const u8 {
     if (name.len == 0) return null;
-    for (try git.remotes(c.ctx)) |r| if (eql(u8, r.name, name)) return c.located(r.parse() orelse return null);
+    for (try git.remotes(c.ctx)) |r| if (eql(u8, r.name, name)) return c.located(r.url);
     return null;
 }
 
@@ -186,7 +194,7 @@ pub fn pushRepository(c: *const Clone, name: []const u8) !?[]const u8 {
     var found: ?[]const u8 = null;
     var lines = std.mem.tokenizeScalar(u8, urls, '\n');
     while (lines.next()) |url| {
-        const this = try c.located(git.parseRemoteUrl(url) orelse return null) orelse return null;
+        const this = try c.located(url) orelse return null;
         if (found) |f| if (!eqlIgnoreCase(f, this)) return null;
         found = this;
     }
@@ -218,7 +226,7 @@ pub fn findBaseRemote(c: *const Clone, inv: *const surface.Invocation) !BaseRemo
     if (inv.get("remote")) |name| return if (try c.owns(name)) .{ .one = name } else .none;
     var matching: std.ArrayList([]const u8) = .empty;
     for (try git.remotes(c.ctx)) |r| {
-        const repository = try c.located(r.parse() orelse continue) orelse continue;
+        const repository = try c.located(r.url) orelse continue;
         if (try c.is(repository)) try matching.append(c.ctx.alloc, r.name);
     }
     if (matching.items.len == 0) return .none;
@@ -265,12 +273,9 @@ fn switchAway(c: *const Clone, branch: []const u8, remote: []const u8) !void {
         return c.run(&.{ "switch", "--quiet", "--", branch });
     }
     const own = try std.fmt.allocPrint(c.ctx.alloc, "refs/remotes/{s}/{s}", .{ remote, branch });
-    const tracking = if (remote.len > 0 and try c.commitOf("{s}", .{own}) != null) own else tracking: {
-        const all = try c.read(&.{ "for-each-ref", "--format=%(refname)", try std.fmt.allocPrint(c.ctx.alloc, "refs/remotes/*/{s}", .{branch}) }) orelse "";
-        if (all.len == 0 or std.mem.indexOfScalar(u8, all, '\n') != null) return c.ctx.fail("branch {s} is not here; create or fetch it first", .{branch});
-        break :tracking all;
-    };
-    try c.run(&.{ "switch", "--quiet", "--track", "--create", branch, tracking });
+    if (remote.len == 0 or try c.commitOf("{s}", .{own}) == null)
+        return c.ctx.fail("branch {s} is not here; fetch it from {s} first", .{ branch, remote });
+    try c.run(&.{ "switch", "--quiet", "--track", "--create", branch, own });
 }
 
 pub const Removed = struct { switched: bool, tracked: []const u8 };

@@ -81,6 +81,8 @@ test "fj whoami follows the clone's remotes: the only one, the branch's, or --re
     try h.git(&.{ "-C", "clone", "remote", "add", "second", "https://second.test/o/r.git" });
     try run(&h, 1, &.{ "-C", cwd, "whoami" });
     try run(&h, 0, &.{ "-C", cwd, "whoami", "-r", "origin" });
+    try run(&h, 2, &.{ "-C", cwd, "-H", "second.test", "whoami", "-r", "origin" });
+    try run(&h, 2, &.{ "-C", cwd, "whoami", "-r", "origin", "--remote", "second" });
     try h.git(&.{ "-C", "clone", "config", "branch.main.remote", "origin" });
     try run(&h, 0, &.{ "-C", cwd, "whoami" });
 }

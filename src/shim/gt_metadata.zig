@@ -11,6 +11,7 @@ const target = @import("gt_target.zig");
 const everything = std.math.maxInt(u32);
 
 pub fn numeric(raw: []const u8) ?i64 {
+    if (std.mem.indexOfScalar(u8, raw, '_') != null) return null;
     const n = std.fmt.parseInt(i64, std.mem.trim(u8, raw, " \t"), 10) catch return null;
     return if (n > 0) n else null;
 }
@@ -67,17 +68,30 @@ pub fn milestonePage(ctx: *Ctx, t: *const target.Place, item: *json.Value) !void
     try item.object.put(ctx.alloc, "gt_url", shapes.string(try t.repo.webUrl(ctx.alloc, "/milestone/{d}", .{shape.int(item.*, "id")})));
 }
 
+pub fn checkLabelChanges(ctx: *Ctx, added: []const i64, removed: []const i64) !void {
+    for (added) |id| if (std.mem.indexOfScalar(i64, removed, id) != null)
+        return common.usage(ctx, "label {d} is both added and removed", .{id});
+}
+
 /// The labels issues of a repository can carry: its own and those of the
 /// organization that owns it.
 pub const Labels = struct {
     own: []const json.Value,
     shared: []const json.Value,
 
-    pub fn load(ctx: *Ctx, t: *target.Place) !Labels {
+    pub fn needsShared(names: []const []const u8) bool {
+        for (names) |name| if (!std.mem.startsWith(u8, name, "repo:")) return true;
+        return false;
+    }
+
+    pub fn load(ctx: *Ctx, t: *target.Place, shared: bool) !Labels {
+        const own = try t.client.listValues(try t.repo.path(ctx.alloc, "/labels", .{}), everything, null);
+        if (!shared) return .{ .own = own, .shared = &.{} };
         const path = try std.fmt.allocPrint(ctx.alloc, "/orgs/{s}/labels", .{try api.escape(ctx.alloc, t.repo.owner)});
         const org = try t.client.raw(.GET, try std.fmt.allocPrint(ctx.alloc, "{s}?limit=1", .{path}), .{});
+        if (!org.ok() and org.status != 404) return t.client.failStatus(.GET, path, org);
         return .{
-            .own = try t.client.listValues(try t.repo.path(ctx.alloc, "/labels", .{}), everything, null),
+            .own = own,
             .shared = if (org.ok()) try t.client.listValues(path, everything, null) else &.{},
         };
     }

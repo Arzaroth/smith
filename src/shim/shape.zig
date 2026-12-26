@@ -118,11 +118,10 @@ fn convert(alloc: Allocator, as: As, v: json.Value) Allocator.Error!json.Value {
 }
 
 pub fn timestamp(alloc: Allocator, seconds: i64) Allocator.Error![]const u8 {
-    const e: std.time.epoch.EpochSeconds = .{ .secs = @intCast(@max(0, seconds)) };
-    const day = e.getEpochDay().calculateYearDay();
-    const month = day.calculateMonthDay();
-    const t = e.getDaySeconds();
-    return std.fmt.allocPrint(alloc, "{d:0>4}-{d:0>2}-{d:0>2}T{d:0>2}:{d:0>2}:{d:0>2}Z", .{ day.year, month.month.numeric(), month.day_index + 1, t.getHoursIntoDay(), t.getMinutesIntoHour(), t.getSecondsIntoMinute() });
+    return @import("../localtime.zig").utc(alloc, std.math.clamp(seconds, -62167219200, 253402300799)) catch |e| switch (e) {
+        error.OutOfRange => unreachable,
+        else => |err| return err,
+    };
 }
 
 test build {
@@ -145,4 +144,10 @@ test build {
     try std.testing.expectEqualStrings(
         \\{"at":"2026-01-02T01:04:05Z","author":"me","closer":null,"due":null,"pinned":false,"tags":["x"],"topics":null}
     , got);
+}
+
+test "timestamps before 1970 retain their UTC date" {
+    const before = try timestamp(std.testing.allocator, -3600);
+    defer std.testing.allocator.free(before);
+    try std.testing.expectEqualStrings("1969-12-31T23:00:00Z", before);
 }

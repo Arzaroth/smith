@@ -177,3 +177,24 @@ test parseRemotes {
     try testing.expectEqualStrings("upstream", rs[1].name);
     try testing.expectEqualStrings("https://h/u/r", rs[1].url);
 }
+
+pub fn rootRemote(url: []const u8) bool {
+    if (std.mem.indexOfAny(u8, url, "?#") != null) return false;
+    const raw = if (std.mem.indexOf(u8, url, "://")) |i| blk: {
+        const rest = url[i + 3 ..];
+        const slash = std.mem.indexOfScalar(u8, rest, '/') orelse return false;
+        break :blk rest[slash + 1 ..];
+    } else blk: {
+        const colon = std.mem.indexOfScalar(u8, url, ':') orelse return false;
+        if (std.mem.indexOfScalar(u8, url[0..colon], '/') != null) return false;
+        const path = url[colon + 1 ..];
+        break :blk if (std.mem.startsWith(u8, path, "/")) path[1..] else path;
+    };
+    const path = std.mem.trimEnd(u8, raw, "/");
+    return std.mem.countScalar(u8, path, '/') == 1 and path[0] != '/' and parseRemoteUrl(url) != null;
+}
+
+test "rootRemote checks the full path before parsing the repository" {
+    for ([_][]const u8{ "git@forge:team/project.git", "ssh://git@forge:22/team/project.git", "https://forge/team/project" }) |url| try testing.expect(rootRemote(url));
+    for ([_][]const u8{ "git@forge:archive/team/project.git", "forge:archive/team/project.git", "ssh://git@forge/archive/team/project", "https://forge/archive/team/project" }) |url| try testing.expect(!rootRemote(url));
+}

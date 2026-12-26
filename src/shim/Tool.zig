@@ -57,6 +57,8 @@ pub fn run(tool: *const Tool, ctx: *Ctx, argv: []const []const u8) u8 {
 
     var said: std.Io.Writer.Allocating = .init(ctx.alloc);
     const err = ctx.err;
+    ctx.prompt_err = err;
+    defer ctx.prompt_err = null;
     ctx.err = &said.writer;
     const code = app.finish(ctx, tool.execute(ctx, argv), tool.exit.usage, tool.exit.auth);
     ctx.err = err;
@@ -128,6 +130,12 @@ fn execute(tool: *const Tool, ctx: *Ctx, given: []const []const u8) !u8 {
     if (inv.on("interactive") and !ctx.interactive()) {
         try ctx.err.writeAll("--interactive needs a terminal\n");
         return error.Usage;
+    }
+    if (inv.get("sudo")) |user| {
+        if (user.len == 0 or std.mem.indexOfScalar(u8, user, ' ') != null) {
+            try ctx.err.writeAll("invalid --sudo user\n");
+            return error.Usage;
+        }
     }
     if (inv.get("sudo")) |user| for (user) |ch| {
         if (std.ascii.isControl(ch)) {

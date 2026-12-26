@@ -18,9 +18,11 @@ pub fn sensitive(name: []const u8) bool {
 }
 
 pub fn displayUrl(alloc: Allocator, raw: []const u8) ![]const u8 {
-    var url = raw;
-    if (std.mem.indexOf(u8, url, "://")) |scheme| {
-        const start = scheme + 3;
+    var url = std.mem.sliceTo(raw, '#');
+    const trimmed = std.mem.trimStart(u8, url, " \t");
+    const slash = std.mem.indexOfAny(u8, trimmed, "/?#") orelse trimmed.len;
+    if (std.mem.startsWith(u8, trimmed[slash..], "//") and (slash == 0 or trimmed[slash - 1] == ':')) {
+        const start = url.len - trimmed.len + slash + 2;
         const rest = url[start..];
         const authority = rest[0 .. std.mem.indexOfAny(u8, rest, "/?#") orelse rest.len];
         if (std.mem.lastIndexOfScalar(u8, authority, '@')) |at| url = try std.mem.concat(alloc, u8, &.{ url[0..start], rest[at + 1 ..] });
@@ -403,8 +405,7 @@ pub const Client = struct {
         var page: u32 = 1;
         while (items.items.len < limit) : (page += 1) {
             if (page > max_filtered_pages and batch == std.math.maxInt(u32)) {
-                try ctx.err.print("! stopped after {d} pages with {d} matches; narrow the search\n", .{ max_filtered_pages, items.items.len });
-                break;
+                return ctx.fail("stopped after {d} pages with {d} matches; narrow the search", .{ max_filtered_pages, items.items.len });
             }
             const p = try std.fmt.allocPrint(ctx.alloc, "{s}{c}page={d}&limit={d}", .{ path, sep, page, page_size });
             const v = try c.getValue(p);

@@ -7,7 +7,7 @@ const json = std.json;
 const Allocator = std.mem.Allocator;
 const Ctx = @import("../Ctx.zig");
 const api = @import("../api.zig");
-const git = @import("../git.zig");
+const pull_common = @import("gt_pull_common.zig");
 const repo = @import("../repo.zig");
 const term = @import("../term.zig");
 const public = @import("../cmd/discussion.zig");
@@ -203,8 +203,8 @@ fn isReference(arg: []const u8) bool {
 /// current branch: an open one, else the closed one changed last.
 pub fn pull(ctx: *Ctx, inv: *const Invocation, arg: ?[]const u8) !Subject {
     const raw = std.mem.trim(u8, arg orelse {
-        if (inv.given("repo")) return common.usage(ctx, "{s} requires a pull request number, URL or branch with --repo", .{inv.path()});
-        return currentPull(ctx, inv);
+        const selected = try pull_common.select(ctx, inv, null, true);
+        return .{ .place = selected.place, .n = selected.number };
     }, " \t");
     if (raw.len == 0) return common.usage(ctx, "the pull request cannot be empty", .{});
     if (isReference(raw)) return numbered(ctx, inv, raw);
@@ -246,67 +246,6 @@ fn openPull(ctx: *Ctx, t: *target.Place, open: []const json.Value, head: Head) !
 fn closedPull(ctx: *Ctx, t: *target.Place, head: Head) !?u64 {
     const found = try t.client.listMatching(try t.repo.path(ctx.alloc, "/pulls?state=closed&sort=recentupdate", .{}), 1, null, head);
     return if (found.len > 0) @intCast(shape.int(found[0], "number")) else null;
-}
-
-fn currentPull(ctx: *Ctx, inv: *const Invocation) !Subject {
-    const branch = try git.currentBranch(ctx) orelse return common.usage(ctx, "not on a branch; pass a pull request number, URL or branch", .{});
-    var t = try target.repository(ctx, inv, null);
-    const here = try t.repo.fullName(ctx.alloc);
-    const recorded = try recordedPull(ctx, &t, branch);
-    if (recorded) |r| if (r.open) return .{ .place = t, .n = r.n };
-
-    const open = try openPulls(ctx, &t);
-    const pushed = try pushedAs(ctx, branch);
-    const own: Head = .{ .source = here, .branch = branch };
-    if (pushed) |p| if (try openPull(ctx, &t, open, p)) |n| return .{ .place = t, .n = n };
-    if (try openPull(ctx, &t, open, own)) |n| return .{ .place = t, .n = n };
-    if (recorded) |r| return .{ .place = t, .n = r.n };
-    if (std.mem.startsWith(u8, branch, "pr/")) if (std.fmt.parseInt(u64, branch[3..], 10)) |n| {
-        if (n > 0) return .{ .place = t, .n = n };
-    } else |_| {};
-
-    // The default branch is the head of no pull request but by accident.
-    const default = shape.text(try t.client.getValue(try t.repo.path(ctx.alloc, "", .{})), "default_branch");
-    for ([_]?Head{ pushed, own }) |candidate| {
-        const head = candidate orelse continue;
-        if (std.mem.eql(u8, head.branch, default) and std.ascii.eqlIgnoreCase(head.source, here)) continue;
-        if (try closedPull(ctx, &t, head)) |n| return .{ .place = t, .n = n };
-    }
-    return ctx.fail("no pull request for branch \"{s}\" in {s}; pass a number, URL or branch", .{ branch, here });
-}
-
-/// The pull request `gt pr checkout` recorded for the branch.
-fn recordedPull(ctx: *Ctx, t: *target.Place, branch: []const u8) !?struct { n: u64, open: bool } {
-    const n = std.fmt.parseInt(u64, try branchConfig(ctx, branch, "gitea-cli-pr") orelse return null, 10) catch return null;
-    if (n == 0) return null;
-    if (try branchConfig(ctx, branch, "gitea-cli-base-remote")) |name| {
-        const owns = for (try git.remotes(ctx)) |r| {
-            if (!std.mem.eql(u8, r.name, name)) continue;
-            const u = r.parse() orelse continue;
-            break std.ascii.eqlIgnoreCase(u.owner, t.repo.owner) and std.ascii.eqlIgnoreCase(u.repo, t.repo.name);
-        } else false;
-        if (!owns) return null;
-    }
-    const r = try t.client.raw(.GET, try t.repo.path(ctx.alloc, "/pulls/{d}", .{n}), .{});
-    return .{ .n = n, .open = !r.ok() or std.mem.eql(u8, shape.text(try t.client.parseValue(r.body), "state"), "open") };
-}
-
-fn branchConfig(ctx: *Ctx, branch: []const u8, key: []const u8) !?[]const u8 {
-    const value = try git.capture(ctx, &.{ "config", "--get", try std.fmt.allocPrint(ctx.alloc, "branch.{s}.{s}", .{ branch, key }) }) orelse return null;
-    const text = std.mem.trim(u8, value, " \r\n");
-    return if (text.len > 0) text else null;
-}
-
-/// The repository and branch the current branch is pushed to.
-fn pushedAs(ctx: *Ctx, branch: []const u8) !?Head {
-    const ref = std.mem.trim(u8, try git.capture(ctx, &.{ "rev-parse", "--symbolic-full-name", "--verify", "--end-of-options", try std.fmt.allocPrint(ctx.alloc, "{s}@{{push}}", .{branch}) }) orelse return null, " \r\n");
-    for (try git.remotes(ctx)) |r| {
-        const prefix = try std.fmt.allocPrint(ctx.alloc, "refs/remotes/{s}/", .{r.name});
-        if (!std.mem.startsWith(u8, ref, prefix)) continue;
-        const u = r.parse() orelse return null;
-        return .{ .source = try std.fmt.allocPrint(ctx.alloc, "{s}/{s}", .{ u.owner, u.repo }), .branch = ref[prefix.len..] };
-    }
-    return null;
 }
 
 /// Prints what a command made: its JSON when asked for, else its URL.

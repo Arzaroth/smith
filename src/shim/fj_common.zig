@@ -33,32 +33,56 @@ pub fn place(ctx: *Ctx, inv: *const Invocation, arg: ?[]const u8) !Place {
     const cfg = try config.load(ctx);
     if (arg) |raw| try checkPath(ctx, raw, true);
     const spec: ?repo.Spec = if (arg) |a| repo.parseSpec(a) orelse return usage(ctx, "invalid repository \"{s}\": use [HOST/]OWNER/NAME", .{a}) else null;
+    const wanted = inv.get("remote");
+    var host: ?config.Host = if (inv.get("host")) |url| try fromUrl(ctx, cfg, url) else null;
     if (spec) |s| {
         if (!segment(s.owner) or !segment(s.name)) return usage(ctx, "invalid repository name", .{});
         if (s.host) |h| {
             const u = git.parseRemoteUrl(arg.?);
-            const ssh = u != null and u.?.ssh and std.mem.eql(u8, u.?.host, h);
-            const selected = if (ssh) try known(ctx, cfg, h, "https") else try exact(ctx, cfg, h, if (std.mem.startsWith(u8, arg.?, "http://")) "http" else "https");
-            return .{ .host = selected, .owner = s.owner, .name = s.name };
+            const selected = if (u != null and std.ascii.eqlIgnoreCase(u.?.host, h))
+                try remoteHost(ctx, cfg, u.?)
+            else
+                try exact(ctx, cfg, h, null);
+            if (host) |explicit| if (!sameHost(explicit, selected))
+                return usage(ctx, "--host and the repository select different servers", .{});
+            host = selected;
+            if (wanted == null) return .{ .host = selected, .owner = s.owner, .name = s.name };
         }
     }
-    const host: ?config.Host = if (inv.get("host")) |url| try fromUrl(ctx, cfg, url) else null;
-    const wanted = inv.get("remote");
     const remote = try chooseRemote(ctx, cfg, wanted, host);
     if (wanted != null and remote == null) return ctx.fail("no remote named {s} points at a repository", .{wanted.?});
     const url: ?git.RemoteUrl = if (remote) |r| r.parse() else null;
     if (remote) |r| try checkPath(ctx, if (git.parseRemoteUrl(r.url) != null) r.url else r.configured orelse r.url, false);
     if (url) |u| if (!segment(u.owner) or !segment(u.repo)) return usage(ctx, "invalid repository in remote", .{});
-    const remote_host: ?config.Host = if (url) |u| (if (u.ssh) try known(ctx, cfg, u.host, "https") else try exact(ctx, cfg, u.host, u.scheme)) else null;
+    const remote_host: ?config.Host = if (url) |u| try remoteHost(ctx, cfg, u) else null;
+    if (wanted != null and host != null and remote_host != null and !sameHost(host.?, remote_host.?))
+        return usage(ctx, "--remote and the selected host or repository select different servers", .{});
     const remote_name: ?[]const u8 = if (remote) |r| r.name else null;
     if (spec) |s| {
         const at = host orelse remote_host orelse try fallback(ctx, cfg) orelse return ctx.fail("could not find host, try specifying with --host", .{});
         return .{ .host = at, .owner = s.owner, .name = s.name, .remote = remote_name };
     }
-    if (remote_host) |rh| if (wanted != null or host == null or std.ascii.eqlIgnoreCase(rh.name, host.?.name))
-        return .{ .host = rh, .owner = url.?.owner, .name = url.?.repo, .remote = remote_name };
+    if (remote_host) |rh| if (wanted != null or host == null or sameHost(rh, host.?))
+        return .{ .host = host orelse rh, .owner = url.?.owner, .name = url.?.repo, .remote = remote_name };
     const at = host orelse try fallback(ctx, cfg) orelse return ctx.fail("could not find host, try specifying with --host", .{});
     return .{ .host = at };
+}
+
+fn sameHost(a: config.Host, b: config.Host) bool {
+    return std.ascii.eqlIgnoreCase(a.name, b.name) and std.mem.eql(u8, a.scheme, b.scheme);
+}
+
+fn remoteHost(ctx: *Ctx, cfg: config.Config, u: git.RemoteUrl) !config.Host {
+    if (u.ssh) return config.withEnv(ctx, cfg, cfg.find(u.host) orelse .{ .name = u.host, .scheme = "https" });
+    return exact(ctx, cfg, u.host, u.scheme);
+}
+
+fn matchesRemote(cfg: config.Config, u: git.RemoteUrl, host: config.Host) bool {
+    if (u.ssh) {
+        const name = if (cfg.find(u.host)) |login| login.name else u.host;
+        return std.ascii.eqlIgnoreCase(name, host.name);
+    }
+    return std.ascii.eqlIgnoreCase(u.host, host.name) and std.mem.eql(u8, u.scheme, host.scheme);
 }
 
 fn chooseRemote(ctx: *Ctx, cfg: config.Config, wanted: ?[]const u8, host: ?config.Host) !?git.Remote {
@@ -75,14 +99,14 @@ fn chooseRemote(ctx: *Ctx, cfg: config.Config, wanted: ?[]const u8, host: ?confi
             for (remotes) |r| {
                 if (!std.mem.eql(u8, r.name, name)) continue;
                 const u = r.parse() orelse continue;
-                if (host == null or std.ascii.eqlIgnoreCase((try known(ctx, cfg, u.host, u.scheme)).name, host.?.name)) return r;
+                if (host == null or matchesRemote(cfg, u, host.?)) return r;
             }
         }
     }
     const h = host orelse return null;
     for (remotes) |r| {
         const u = r.parse() orelse continue;
-        if (std.ascii.eqlIgnoreCase((try known(ctx, cfg, u.host, u.scheme)).name, h.name)) return r;
+        if (matchesRemote(cfg, u, h)) return r;
     }
     return null;
 }
@@ -94,7 +118,7 @@ fn fallback(ctx: *Ctx, cfg: config.Config) !?config.Host {
 fn fromUrl(ctx: *Ctx, cfg: config.Config, url: []const u8) !config.Host {
     const bare = std.mem.trimEnd(u8, url, "/");
     if (std.mem.indexOfAny(u8, bare, "?#@") != null) return usage(ctx, "invalid host", .{});
-    const at = std.mem.indexOf(u8, bare, "://") orelse return exact(ctx, cfg, bare, "https");
+    const at = std.mem.indexOf(u8, bare, "://") orelse return exact(ctx, cfg, bare, null);
     return exact(ctx, cfg, bare[at + 3 ..], bare[0..at]);
 }
 
@@ -106,33 +130,29 @@ pub fn segment(value: []const u8) bool {
 
 pub fn checkPath(ctx: *Ctx, raw: []const u8, allow_port: bool) !void {
     if (std.mem.indexOfAny(u8, raw, "?#%\\") != null) return usage(ctx, "invalid repository URL", .{});
-    const path = if (std.mem.indexOf(u8, raw, "://")) |i| blk: {
-        const rest = raw[i + 3 ..];
-        const slash = std.mem.indexOfScalar(u8, rest, '/') orelse return usage(ctx, "missing repository path", .{});
-        break :blk rest[slash + 1 ..];
-    } else if (std.mem.indexOfScalar(u8, raw, ':')) |colon| blk: {
+    if (allow_port and std.mem.indexOf(u8, raw, "://") == null) {
+        const colon = std.mem.indexOfScalar(u8, raw, ':') orelse return;
         const end = std.mem.indexOfScalar(u8, raw, '/') orelse return usage(ctx, "missing repository path", .{});
         if (end <= colon) return;
         const port = raw[colon + 1 .. end];
-        if (allow_port and std.mem.indexOfScalar(u8, raw[0..colon], '@') == null and (std.fmt.parseInt(u16, port, 10) catch null) != null) return;
-        break :blk raw[colon + 1 ..];
-    } else return;
-    if (std.mem.countScalar(u8, std.mem.trimEnd(u8, path, "/"), '/') != 1)
+        if (std.mem.indexOfScalar(u8, raw[0..colon], '@') == null and port.len > 0 and std.mem.indexOfNone(u8, port, "0123456789") == null) return;
+    }
+    if (!git.rootRemote(raw))
         return usage(ctx, "expected a repository URL ending in /OWNER/NAME at the server root", .{});
 }
 
-fn exact(ctx: *Ctx, cfg: config.Config, name: []const u8, scheme: []const u8) !config.Host {
+fn exact(ctx: *Ctx, cfg: config.Config, name: []const u8, scheme: ?[]const u8) !config.Host {
+    if (!segment(name) or std.mem.indexOfScalar(u8, name, '@') != null) return usage(ctx, "invalid host", .{});
+    if (scheme) |s| if (!std.mem.eql(u8, s, "http") and !std.mem.eql(u8, s, "https")) return usage(ctx, "expected an HTTP or HTTPS host", .{});
     var first: ?config.Host = null;
     for (cfg.hosts) |host| {
         if (!std.ascii.eqlIgnoreCase(host.name, name)) continue;
         if (first == null or host.active) first = host;
         if (host.active) break;
     }
-    return config.withEnv(ctx, cfg, first orelse .{ .name = name, .scheme = scheme });
-}
-
-fn known(ctx: *Ctx, cfg: config.Config, name: []const u8, scheme: []const u8) !config.Host {
-    return config.withEnv(ctx, cfg, cfg.find(name) orelse .{ .name = name, .scheme = scheme });
+    if (first) |login| if (scheme) |s| if (!std.mem.eql(u8, s, login.scheme))
+        return usage(ctx, "the requested scheme for {s} differs from the saved login", .{name});
+    return config.withEnv(ctx, cfg, first orelse .{ .name = name, .scheme = scheme orelse "https" });
 }
 
 /// A client for a command that needs no repository.
