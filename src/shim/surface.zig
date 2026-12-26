@@ -408,6 +408,11 @@ test "the dialects read optional values, booleans and dashes their own way" {
     try testing.expectEqualStrings("", bare.get("comment").?);
     try testing.expect(!(try parseAs(a, .clap, &.{ "issue", "close", "1", "-c", "" })).bare("comment"));
 
+    const empty_last = try parseAs(a, .cobra, &.{ "issue", "close", "1", "-c", "--comment=" });
+    try testing.expect(!empty_last.bare("comment"));
+    const bare_last = try parseAs(a, .cobra, &.{ "issue", "close", "1", "--comment=", "-c" });
+    try testing.expect(bare_last.bare("comment"));
+
     const dashed = &.{ "issue", "comment", "5", "--body", "-x" };
     try testing.expectEqualStrings("-x", (try parseAs(a, .cobra, dashed)).get("body").?);
     try testing.expectError(error.Usage, parseAs(a, .clap, dashed));
