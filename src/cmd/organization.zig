@@ -8,6 +8,14 @@ pub const org = group("org", "Manage organizations and membership.", &.{
     cmd("org create", "<org>", "Create an organization."),
     cmd("org edit", "<org>", "Edit an organization's profile or permissions."),
     cmd("org delete", "<org>", "Delete an organization."),
+    shared.forgejo("org activity", "<org>", "List organization activity."),
+    shared.forgejo("org visibility", "<org>", "Inspect or change the visibility of your membership."),
+    group("label", "Manage organization labels.", &.{
+        shared.orgLabel("label list", "<org>", "List labels."),
+        shared.orgLabel("label create", "<org> <name>", "Create a label."),
+        shared.orgLabel("label edit", "<org> <label>", "Edit a label."),
+        shared.orgLabel("label delete", "<org> <label>...", "Delete labels."),
+    }),
     group("member", "Manage organization members.", &.{
         cmd("org member list", "<org>", "List organization members."),
         cmd("org member publicize", "<org> <user>", "Make a membership public."),

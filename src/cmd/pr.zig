@@ -229,6 +229,7 @@ pub const command: cli.Command = .{
             shared.command("pr review dismiss", "<pr> <review>", "Dismiss a review."),
             shared.command("pr review undismiss", "<pr> <review>", "Restore a dismissed review."),
         }),
+        shared.forgejo("pr view commits", "[<number>]", "Show commits in a pull request."),
     },
 };
 
