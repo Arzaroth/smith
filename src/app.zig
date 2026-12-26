@@ -21,6 +21,7 @@ pub const root: cli.Command = .{
         @import("cmd/release.zig").command,
         @import("cmd/branch.zig").command,
         @import("cmd/tag.zig").command,
+        @import("cmd/commit.zig").command,
         @import("cmd/label.zig").command,
         @import("cmd/milestone.zig").command,
         @import("cmd/workflow.zig").command,
