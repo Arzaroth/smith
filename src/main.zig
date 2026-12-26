@@ -190,6 +190,7 @@ test {
     _ = @import("tests/shim_gt_milestone_test.zig");
     _ = @import("tests/shim_gt_pull_test.zig");
     _ = @import("tests/shim_gt_review_test.zig");
+    _ = @import("tests/shim_gt_search_test.zig");
     _ = @import("tests/shim_gt_repo_test.zig");
     _ = @import("tests/shim_gt_branch_test.zig");
     _ = @import("tests/shim_gt_commit_test.zig");
