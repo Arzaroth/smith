@@ -19,14 +19,17 @@ fn run(ctx: *Ctx, args: *const cli.Args) !u8 {
 pub fn generate(ctx: *Ctx, shell: []const u8) !u8 {
     const gh = &@import("../app.zig").root;
     const glab = try @import("../glab/glab.zig").commandTree(ctx);
-    const root = if (ctx.mode == .glab) &glab else gh;
+    const trees: Trees = if (ctx.mode == .glab)
+        .{ .default = &glab, .other = gh, .alternate = "gh" }
+    else
+        .{ .default = gh, .other = &glab, .alternate = "glab" };
     if (std.mem.eql(u8, shell, "bash")) {
-        try bash(ctx.out, root);
+        try bash(ctx.out, trees);
     } else if (std.mem.eql(u8, shell, "zsh")) {
         try ctx.out.writeAll("#compdef smith\nautoload -U +X bashcompinit && bashcompinit\n");
-        try bash(ctx.out, root);
+        try bash(ctx.out, trees);
     } else if (std.mem.eql(u8, shell, "fish")) {
-        try fish(ctx.out, root);
+        try fish(ctx.out, trees);
     } else return ctx.fail("unsupported shell \"{s}\"; use bash, zsh or fish", .{shell});
     return 0;
 }
@@ -45,24 +48,50 @@ fn walk(w: *Writer, buf: []u8, len: usize, cmd: *const cli.Command, visit: Visit
     }
 }
 
-fn bash(w: *Writer, root: *const cli.Command) !void {
-    var buf: [256]u8 = undefined;
-    @memcpy(buf[0..root.name.len], root.name);
+const Trees = struct {
+    default: *const cli.Command,
+    other: *const cli.Command,
+    alternate: []const u8,
+
+    fn emit(t: Trees, w: *Writer, prefix: []const u8, visit: Visit) !void {
+        var buf: [256]u8 = undefined;
+        @memcpy(buf[0..prefix.len], prefix);
+        try walk(w, &buf, prefix.len, t.default, visit);
+        const key = try std.fmt.bufPrint(&buf, "{s}@{s}", .{ prefix, t.alternate });
+        try walk(w, &buf, key.len, t.other, visit);
+    }
+};
+
+fn bash(w: *Writer, trees: Trees) !void {
     try w.writeAll("typeset -gA _smith_subs _smith_flags\n");
-    try walk(w, &buf, root.name.len, root, bashEntry);
+    try trees.emit(w, "smith", bashEntry);
+    try w.print("_smith_alternate={s}\n", .{trees.alternate});
     try w.writeAll(
         \\_smith() {
-        \\    local cur=${COMP_WORDS[COMP_CWORD]} path=smith w i
-        \\    for ((i = 1; i < COMP_CWORD; i++)); do
+        \\    local cur=${COMP_WORDS[COMP_CWORD]} key=smith w i=1 mode=
+        \\    case ${COMP_WORDS[1]} in
+        \\        --mode)
+        \\            i=2
+        \\            [[ ${COMP_WORDS[2]} == "=" ]] && i=3
+        \\            if (( COMP_CWORD == i )); then
+        \\                COMPREPLY=($(compgen -W "gh glab" -- "$cur"))
+        \\                return
+        \\            fi
+        \\            mode=${COMP_WORDS[i]}
+        \\            ((i++)) ;;
+        \\        --mode=*) mode=${COMP_WORDS[1]#--mode=}; i=2 ;;
+        \\    esac
+        \\    [[ $mode == "$_smith_alternate" ]] && key="smith@$mode"
+        \\    for ((; i < COMP_CWORD; i++)); do
         \\        w=${COMP_WORDS[i]}
         \\        [[ $w == -* ]] && continue
-        \\        [[ -n ${_smith_flags["$path $w"]+x} ]] || break
-        \\        path="$path $w"
+        \\        [[ -n ${_smith_flags["$key $w"]+x} ]] || break
+        \\        key="$key $w"
         \\    done
         \\    if [[ $cur == -* ]]; then
-        \\        COMPREPLY=($(compgen -W "${_smith_flags[$path]} --help" -- "$cur"))
+        \\        COMPREPLY=($(compgen -W "${_smith_flags[$key]} --help" -- "$cur"))
         \\    else
-        \\        COMPREPLY=($(compgen -W "${_smith_subs[$path]}" -- "$cur"))
+        \\        COMPREPLY=($(compgen -W "${_smith_subs[$key]}" -- "$cur"))
         \\    fi
         \\}
         \\complete -o default -F _smith smith
@@ -83,18 +112,29 @@ fn bashEntry(w: *Writer, path: []const u8, cmd: *const cli.Command) Writer.Error
     try w.writeAll("\"\n");
 }
 
-fn fish(w: *Writer, root: *const cli.Command) !void {
-    var buf: [256]u8 = undefined;
+fn fish(w: *Writer, trees: Trees) !void {
+    try w.print("set -g __smith_alternate {s}\n", .{trees.alternate});
     try w.writeAll(
         \\function __smith_path
         \\    set -l known
     );
-    try walk(w, &buf, 0, root, fishKnown);
+    try trees.emit(w, "", fishKnown);
     try w.writeAll(
         \\
         \\    set -l toks (commandline -opc)
         \\    set -e toks[1]
         \\    set -l path ""
+        \\    set -l mode ""
+        \\    if test "$toks[1]" = --mode
+        \\        set mode $toks[2]
+        \\        set -e toks[1..2]
+        \\    else if string match -q -- '--mode=*' "$toks[1]"
+        \\        set mode (string replace -- '--mode=' '' "$toks[1]")
+        \\        set -e toks[1]
+        \\    end
+        \\    if test "$mode" = "$__smith_alternate"
+        \\        set path "@$mode"
+        \\    end
         \\    for t in $toks
         \\        string match -q -- '-*' $t; and continue
         \\        set -l next (string trim -- "$path $t")
@@ -106,7 +146,7 @@ fn fish(w: *Writer, root: *const cli.Command) !void {
         \\complete -c smith -f
         \\
     );
-    try walk(w, &buf, 0, root, fishEntry);
+    try trees.emit(w, "", fishEntry);
 }
 
 fn trimPath(path: []const u8) []const u8 {
@@ -129,6 +169,7 @@ fn fishEntry(w: *Writer, path: []const u8, cmd: *const cli.Command) Writer.Error
         try w.print("complete -c smith -n 'test \"(__smith_path)\" = \"{s}\"' -l {s}", .{ p, f.long });
         if (f.short) |s| try w.print(" -s {c}", .{s});
         if (f.value != null) try w.writeAll(" -r");
+        if (std.mem.eql(u8, f.long, "mode")) try w.writeAll(" -a 'gh glab'");
         try w.writeAll(" -d '");
         try fishQuoted(w, f.help);
         try w.writeAll("'\n");
