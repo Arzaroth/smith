@@ -57,3 +57,28 @@ test "native review and attachment commands preserve the original commands" {
     try h.expectOut("--name");
     try h.expectRun(1, &.{ "pr", "reviews", "delete", "1", "--yes" });
 }
+
+test "native repository subscriptions ignore fj fallback hosts and reject contradictory targets" {
+    const path = "/api/v1/repos/o/r/subscription";
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = path, .status = 404 },
+        .{ .method = .PUT, .path = path, .status = 200 },
+    }, .{});
+    defer h.deinit();
+    try h.env.put("FJ_FALLBACK_HOST", "https://wrong.invalid");
+    try h.expectRun(1, &.{ "repo", "watch", "other/r", "-R", "o/r" });
+    try h.expectRun(1, &.{ "repo", "watch-status", "--list", "-R", "o/r" });
+    try h.expectRun(0, &.{ "repo", "watch", "-R", "o/r" });
+    try std.testing.expectEqual(1, h.mock.count(.PUT, path));
+}
+
+test "native organization label arguments never select the clone" {
+    var h: Harness = undefined;
+    try h.init(&.{.{ .path = "/api/v1/orgs/acme/labels", .body = "[{\"id\":2,\"name\":\"bug\"}]" }}, .{});
+    defer h.deinit();
+    try h.expectRun(1, &.{ "org", "label", "delete", "acme", "--yes" });
+    try h.expectRun(1, &.{ "org", "label", "list", "acme", "-R", "o/r" });
+    try h.expectRun(0, &.{ "org", "label", "list", "acme", "--json" });
+    try h.expectOut("\"name\":\"bug\"");
+}
