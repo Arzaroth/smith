@@ -323,3 +323,21 @@ test "glab auth status excludes credentials and api accepts Forgejo paths" {
     try body(&h, .POST, root ++ "/issues", "\"closed\":false");
     try body(&h, .POST, root ++ "/issues", "\"title\":\"Bug\"");
 }
+
+test "glab schedules a new merge request at the created head and rejects drafts up front" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .method = .POST, .path = root ++ "/pulls", .status = 201, .body = pull },
+        .{ .path = root, .body = "{\"default_merge_style\":\"squash\"}" },
+        .{ .method = .POST, .path = pr ++ "/merge", .status = 201 },
+    }, .{});
+    defer h.deinit();
+    const create = [_][]const u8{ "glab", "mr", "create", "-R", "o/r", "-sfix", "-bmain", "-tFix", "--auto-merge", "-y" };
+    try h.expectRun(1, &(create ++ [_][]const u8{"--draft"}));
+    try equal(0, h.mock.requests.items.len);
+    try h.expectRun(0, &create);
+    try body(&h, .POST, pr ++ "/merge", "\"head_commit_id\":\"abcdef1234\"");
+    try body(&h, .POST, pr ++ "/merge", "\"Do\":\"squash\"");
+    try body(&h, .POST, pr ++ "/merge", "\"merge_when_checks_succeed\":true");
+    try h.expectOut("Will auto-merge");
+}
