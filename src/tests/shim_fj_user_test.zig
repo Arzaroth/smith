@@ -77,6 +77,7 @@ test "fj user repos, orgs and activity" {
         .{ .path = api ++ "/user/repos", .query = "page=1&limit=50", .body =
         \\[{"full_name":"a/x","stars_count":1,"updated_at":"2026-01-01T00:00:00Z"},{"full_name":"a/b","stars_count":0,"updated_at":"2026-01-01T00:30:00+01:00"},{"full_name":"a/c","stars_count":5}]
         },
+        .{ .path = api ++ "/user/repos", .query = "page=2&limit=50", .raw = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-Total-Count: 60\r\nContent-Length: 21\r\nConnection: close\r\n\r\n[{\"full_name\":\"a/d\"}]" },
         .{ .path = api ++ "/users/bo/starred", .body = "[]" },
         .{ .path = api ++ "/user/orgs", .body = "[]" },
         .{ .path = api ++ "/users/bo/orgs", .body = "[{\"name\":\"z\",\"full_name\":\"\"},{\"name\":\"b\",\"full_name\":\"Bee\"}]" },
@@ -96,6 +97,10 @@ test "fj user repos, orgs and activity" {
         try fj.run(&h, 0, &.{ "user", "repos", "--sort", o[0] });
         try std.testing.expect(std.mem.startsWith(u8, h.stdout(), o[1]));
     }
+    try fj.run(&h, 2, &.{ "user", "repos", "--page", "0" });
+    try fj.run(&h, 0, &.{ "user", "repos", "--page", "2" });
+    try h.expectOut("Showing 51\u{2014}51 of 60 results (2/2)");
+    try std.testing.expectEqual(368934881474191033, @import("../shim/fj_parts.zig").pages(std.math.maxInt(u64), 50));
     try fj.run(&h, 2, &.{ "user", "repos", "--sort", "size" });
     try fj.run(&h, 0, &.{ "user", "repos", "bo", "--starred" });
     try expectOut(&h, "bo has not starred any repos\n");

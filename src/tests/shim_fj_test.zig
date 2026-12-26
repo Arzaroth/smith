@@ -19,7 +19,7 @@ fn writeHosts(h: *Harness) !void {
     const zon = try std.fmt.allocPrint(h.arena.allocator(),
         \\.{{ .hosts = .{{
         \\  .{{ .name = "127.0.0.1:{d}", .scheme = "http", .user = "bot", .token = "b0t", .active = false }},
-        \\  .{{ .name = "127.0.0.1:{d}", .scheme = "http", .user = "me", .token = "t0ken" }},
+        \\  .{{ .name = "127.0.0.1:{d}", .scheme = "http", .ssh_host = "git.example", .user = "me", .token = "t0ken" }},
         \\  .{{ .name = "other.test", .user = "me", .token = "t0ken" }},
         \\}} }}
         \\
@@ -151,4 +151,22 @@ test "fj rejects repository paths that change the request target" {
         try run(&h, 2, &.{ "repo", "edit", bad, "--unset-avatar" });
     }
     try std.testing.expectEqual(0, h.mock.requests.items.len);
+}
+
+test "fj explicit SSH URLs find the configured API host" {
+    var h: Harness = undefined;
+    try h.init(&.{.{ .path = "/api/v1/repos/o/r/subscription", .status = 204 }}, .{});
+    defer h.deinit();
+    try writeHosts(&h);
+    for ([_][]const u8{ "git@git.example:o/r.git", "ssh://git@git.example/o/r.git" }) |url|
+        try run(&h, 0, &.{ "repo", "watch-status", url });
+    try std.testing.expectEqual(2, h.mock.count(.GET, "/api/v1/repos/o/r/subscription"));
+}
+
+test "fj time of merge preserves a nonzero offset" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    const text = try @import("../shim/fj_issue.zig").longTime(&h.ctx, "2026-03-01T12:00:00+02:00", true);
+    try std.testing.expect(std.mem.endsWith(u8, text, " GMT+02:00"));
 }

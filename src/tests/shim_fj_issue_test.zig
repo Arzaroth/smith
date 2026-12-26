@@ -189,3 +189,13 @@ test "fj milestone acts only on the milestone with that very title" {
     try fj.run(&h, 0, &.{ "milestone", "delete", "-r", "o/r", "v1" });
     try std.testing.expectEqual(1, h.mock.count(.DELETE, list ++ "/4"));
 }
+
+test "fj issue forms reject an untouched required textarea" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try editor(&h, "#!/bin/sh\ntrue\n");
+    const text = "body: [{type: textarea, attributes: {label: Details}, validations: {required: true}}]";
+    try std.testing.expectError(error.Reported, @import("../shim/fj_form.zig").fill(&h.ctx, .{ .form = true, .text = text }, null));
+    try h.expectErr("missing required field");
+}

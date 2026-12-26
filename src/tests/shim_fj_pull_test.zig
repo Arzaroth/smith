@@ -60,6 +60,7 @@ test "fj pr view finds the pull request of the branch" {
         .{ .path = repository, .body = described },
         .{ .path = repository ++ "/branches", .body = "[{\"name\":\"main\"},{\"name\":\"topic\"}]" },
         .{ .path = repository ++ "/pulls/main/topic", .body = opened },
+        .{ .path = repository ++ "/pulls/main/denied", .status = 403 },
         .{ .path = repository ++ "/pulls/3", .body = opened },
         .{ .path = repository ++ "/pulls/3/files", .body = "[{\"additions\":4,\"deletions\":1}]" },
         .{ .path = repository ++ "/pulls/4", .status = 404, .body = "{\"message\":\"no such\"}" },
@@ -79,6 +80,11 @@ test "fj pr view finds the pull request of the branch" {
     try fj.run(&h, 1, &.{ "pr", "view" });
     try h.expectErr("could not guess pull request number");
     try h.git(&.{ "-C", "clone", "config", "branch.local.remote", "origin" });
+    try h.git(&.{ "-C", "clone", "config", "branch.local.merge", "refs/heads/denied" });
+    const before = h.mock.count(.GET, repository ++ "/branches");
+    try fj.run(&h, 1, &.{ "pr", "close" });
+    try std.testing.expectEqual(1, h.mock.count(.GET, repository ++ "/pulls/main/denied"));
+    try std.testing.expectEqual(before, h.mock.count(.GET, repository ++ "/branches"));
     try h.git(&.{ "-C", "clone", "config", "branch.local.merge", "refs/heads/topic" });
     try fj.run(&h, 0, &.{ "pr", "view" });
     try h.expectOut("Three #3\n");
