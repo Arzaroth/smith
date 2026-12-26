@@ -28,3 +28,32 @@ test "native team lists accept smith output flags and reject unknown options" {
     try h.expectRun(1, &.{ "team", "list", "acme", "--sudo", "bob" });
     try std.testing.expectEqual(2, h.mock.count(.GET, "/api/v1/orgs/acme/teams"));
 }
+
+test "native deploy keys respect the selected repository and explicit confirmation" {
+    const key = "/api/v1/repos/acme/web/keys/12";
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = key, .body = "{\"id\":12,\"repository\":{\"full_name\":\"acme/web\"}}" },
+        .{ .method = .DELETE, .path = key, .status = 204 },
+    }, .{});
+    defer h.deinit();
+    try h.env.put("GITEA_CLI_REPO", "other/repo");
+    try h.expectRun(1, &.{ "repo", "deploy-key", "delete", "12", "--yes" });
+    try h.expectRun(1, &.{ "repo", "deploy-key", "delete", "12", "-R", "acme/web" });
+    try std.testing.expectEqual(0, h.mock.count(.DELETE, key));
+    try h.expectRun(0, &.{ "repo", "deploy-key", "delete", "12", "-R", "acme/web", "--yes" });
+    try std.testing.expectEqual(1, h.mock.count(.DELETE, key));
+}
+
+test "native review and attachment commands preserve the original commands" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "pr", "review", "--help" });
+    try h.expectOut("--approve");
+    try h.expectRun(0, &.{ "pr", "reviews", "request", "--help" });
+    try h.expectOut("--reviewer");
+    try h.expectRun(0, &.{ "issue", "attachment", "edit-comment", "--help" });
+    try h.expectOut("--name");
+    try h.expectRun(1, &.{ "pr", "reviews", "delete", "1", "--yes" });
+}
