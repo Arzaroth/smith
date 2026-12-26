@@ -1,0 +1,48 @@
+# The wiki.
+gt wiki list
+gt wiki view Home
+gt wiki view Nope
+gt wiki view ''
+gt wiki create 'Getting Started' -b 'Some *text*'
+gt wiki create how-to --body-file - -m 'Say how' << line\n
+gt wiki create notes.md -b x
+gt wiki create _Sidebar -b side
+gt wiki create how-to -b x
+gt wiki create -t Titled -b x
+gt wiki create x -t y -b z
+gt wiki create x
+gt wiki create -b x
+gt wiki create x -b ''
+gt wiki create -F -
+gt wiki create x -b y -F -
+gt wiki create x -b y --dry-run --json title
+gt wiki create x -b y -R alice/none
+gt wiki list --limit 2
+gt wiki list --limit 2 --page 2
+gt wiki list --limit 100
+gt wiki view 'Getting Started'
+gt wiki view Getting-Started
+gt wiki view how-to
+gt wiki view notes.md
+gt wiki view 'how to'
+gt wiki edit how-to -b better
+gt wiki edit Getting-Started -b x
+gt wiki edit 'Getting Started' -t Beginning
+gt wiki edit Beginning -t how-to
+gt wiki edit Beginning -t ''
+gt wiki edit Beginning
+gt wiki edit Nope -b x
+gt wiki edit how-to -b x --dry-run --json title
+gt wiki revisions how-to
+gt wiki revisions how-to --page 2
+gt wiki revisions Beginning
+gt wiki revisions Nope
+gt wiki delete how-to
+gt wiki delete how-to --yes
+gt wiki delete how-to --yes
+gt wiki delete Nope --yes
+gt wiki list
+gt wiki list -R bob/proj
+gt wiki list -R alice/none
+@bob gt wiki create Mine -b x
+GET /repos/alice/proj/wiki/pages
