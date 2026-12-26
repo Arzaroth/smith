@@ -7,9 +7,10 @@ const shape = @import("shape.zig");
 const Invocation = @import("surface.zig").Invocation;
 
 /// A body or comment: every line quoted, and a line ending after the last.
+/// Blank lines at the end count, all but the last line ending.
 pub fn quote(ctx: *Ctx, body: []const u8) !void {
     const clean = try term.clean(ctx.alloc, body, true);
-    var lines = std.mem.splitScalar(u8, std.mem.trimEnd(u8, clean, "\n"), '\n');
+    var lines = std.mem.splitScalar(u8, std.mem.cutSuffix(u8, clean, "\n") orelse clean, '\n');
     if (clean.len == 0) return;
     while (lines.next()) |l| try ctx.out.print("> {s}\n", .{std.mem.trimEnd(u8, l, "\r")});
 }
