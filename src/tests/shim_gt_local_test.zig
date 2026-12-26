@@ -129,3 +129,48 @@ test "gt schema covers each fixed JSON shape and resolves command aliases offlin
     try gt.run(&h, 2, &.{ "schema", "unknown" });
     try std.testing.expectEqual(0, h.mock.requests.items.len);
 }
+
+test "gt help and manual resolve nested commands without executing them" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{ .config = false });
+    defer h.deinit();
+    try gt.run(&h, 0, &.{ "help", "repo", "delete" });
+    try h.expectOut("gt repo delete");
+    try gt.run(&h, 0, &.{ "help", "formatting" });
+    try h.expectOut("--csv");
+    try gt.run(&h, 2, &.{ "help", "unknown" });
+    try gt.run(&h, 0, &.{ "man", "issue", "ls" });
+    try h.expectOut(".TH GT 1");
+    try h.expectOut("gt issue list");
+    try gt.run(&h, 0, &.{ "man", "-o", "page.1", "pr", "view" });
+    try gt.run(&h, 1, &.{ "man", "-o", "page.1" });
+    try std.testing.expectEqual(0, h.mock.requests.items.len);
+}
+
+test "gt Git helper confines the response to the requested login and origin" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    const tool = @import("../shim/gt.zig").tool;
+    const url = try h.base();
+    const query = try std.fmt.allocPrint(h.ctx.alloc, "url={s}/o/r.git\n\n", .{url});
+    for ([_][]const u8{ "store", "erase" }) |op| {
+        h.ctx.stdin_data = query;
+        try std.testing.expectEqual(0, tool.run(&h.ctx, &.{ "auth", "git-credential", op }));
+        try std.testing.expectEqual(0, h.stdout().len);
+    }
+    for ([_][]const u8{ "url=https://wrong.invalid/o/r\n\n", "username=other\n", "protocol=ssh\nhost=localhost\n\n" }) |request| {
+        h.ctx.stdin_data = try std.mem.concat(h.ctx.alloc, u8, &.{ request, query });
+        try std.testing.expectEqual(0, tool.run(&h.ctx, &.{ "auth", "git-credential", "get" }));
+        try std.testing.expectEqual(0, h.stdout().len);
+    }
+    for ([_][]const u8{ "host=a\nhost=b\n", "url=https://a/x/%2f\n", "url=https://a\nhost=b\n", "url=https://a\npath=../x\n" }) |request| {
+        h.ctx.stdin_data = request;
+        try std.testing.expectEqual(2, tool.run(&h.ctx, &.{ "auth", "git-credential", "get" }));
+        try std.testing.expectEqual(0, h.stdout().len);
+    }
+    h.ctx.stdin_data = query;
+    try std.testing.expectEqual(0, tool.run(&h.ctx, &.{ "auth", "git-credential", "get" }));
+    try std.testing.expect(std.mem.startsWith(u8, h.stdout(), "username=me\npassword="));
+    try std.testing.expect(std.mem.endsWith(u8, h.stdout(), "\n\n"));
+}
