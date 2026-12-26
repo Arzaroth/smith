@@ -211,16 +211,16 @@ pub fn reference(arg: []const u8, sigil: u8) Ref {
 }
 
 test reference {
-    const eql = std.testing.expectEqualStrings;
+    const check = std.testing.expectEqualStrings;
     try std.testing.expectEqual(5, reference("!5", '!').number.?);
     try std.testing.expectEqual(5, reference("5", '!').number.?);
-    try eql("fix/5", reference("fix/5", '!').branch.?);
-    try eql("#5", reference("#5", '!').branch.?);
+    try check("fix/5", reference("fix/5", '!').branch.?);
+    try check("#5", reference("#5", '!').branch.?);
     const theirs = reference("https://git.test/o/r/-/merge_requests/7/diffs?x=1", '!');
-    try eql("https://git.test/o/r", theirs.repo.?);
+    try check("https://git.test/o/r", theirs.repo.?);
     try std.testing.expectEqual(7, theirs.number.?);
     const ours = reference("https://git.test/o/r/issues/8#issuecomment-1", '#');
-    try eql("https://git.test/o/r", ours.repo.?);
+    try check("https://git.test/o/r", ours.repo.?);
     try std.testing.expectEqual(8, ours.number.?);
 }
 
@@ -388,4 +388,13 @@ pub fn array(ctx: *Ctx, items: []const json.Value) !json.Value {
     var values: json.Array = .init(ctx.alloc);
     try values.appendSlice(items);
     return .{ .array = values };
+}
+
+pub fn eql(a: []const u8, b: []const u8) bool {
+    return std.mem.eql(u8, a, b);
+}
+
+pub fn required(ctx: *Ctx, inv: *const Invocation, comptime name: []const u8) ![]const u8 {
+    if (inv.get(name)) |v| if (v.len > 0) return v;
+    return usage(ctx, "--" ++ name ++ " is required", .{});
 }
