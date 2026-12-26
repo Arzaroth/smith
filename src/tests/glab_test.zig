@@ -491,3 +491,46 @@ test "glab issue time is validated before creation and stored in seconds" {
     try h.expectRun(0, &.{ "--mode", "glab", "issue", "update", "4", "-R", "o/r", "--spend", "30m" });
     try body(&h, .POST, issue ++ "/times", "\"time\":1800");
 }
+
+test "glab aggregates contributors before sorting and paging" {
+    var h: Harness = undefined;
+    try h.init(&.{.{ .path = root ++ "/commits", .body =
+        \\[{"commit":{"author":{"name":"A","email":"a"}}},{"commit":{"author":{"name":"B","email":"b"}}},{"commit":{"author":{"name":"B","email":"b"}}}]
+    }}, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "--mode", "glab", "repo", "contributors", "-R", "o/r", "-P1", "-Fjson" });
+    try h.expectOut("[{\"name\":\"B\",\"email\":\"b\",\"commits\":2}]");
+    try h.expectRun(0, &.{ "--mode", "glab", "repo", "users", "-R", "o/r", "-P1", "--order", "name", "--sort", "asc" });
+    try h.expectOut("A\ta\t1");
+}
+
+test "glab time reports include the last day and filter the user" {
+    var h: Harness = undefined;
+    try h.init(&.{.{ .path = root ++ "/times", .body =
+        \\[{"time":1200,"user_name":"me","created":"2026-03-01T23:59:59Z","issue":{"number":4,"title":"Bug"}},{"time":1,"user_name":"you","created":"2026-03-01T12:00:00Z"},{"time":2,"user_name":"me","created":"2026-03-02T00:00:00Z"}]
+    }}, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "--mode", "glab", "timelog", "list", "-R", "o/r", "--user", "@me", "--end-date", "2026-03-01", "-Fjson" });
+    try h.expectOut("\"timeSpent\":1200");
+    try h.expectOut("\"fullPath\":\"o/r\"");
+    try h.expectRun(0, &.{ "--mode", "glab", "timelog", "list", "-R", "o/r", "--user", "@me", "--end-date", "2026-03-01" });
+    try h.expectOut("Total: 0h 20m 0s");
+}
+
+test "glab to-dos expose notification IDs and mark only the requested thread" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = "/api/v1/notifications", .body =
+        \\[{"id":7,"unread":false,"subject":{"type":"Issue","title":"Old"}},{"id":9,"unread":true,"subject":{"type":"Pull","title":"Review"}}]
+        },
+        .{ .path = "/api/v1/notifications/threads/9", .method = .PATCH, .status = 204 },
+    }, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "--mode", "glab", "todo", "list", "--type", "MergeRequest", "-Fjson" });
+    try h.expectOut("\"target_type\":\"MergeRequest\"");
+    try h.expectOut("\"state\":\"pending\"");
+    try h.expectRun(1, &.{ "--mode", "glab", "todo", "done", "9", "--all" });
+    try h.expectRun(0, &.{ "--mode", "glab", "todo", "done", "9" });
+    try equal(1, h.mock.count(.PATCH, "/api/v1/notifications/threads/9"));
+    try equal(0, h.mock.count(.PUT, "/api/v1/notifications"));
+}
