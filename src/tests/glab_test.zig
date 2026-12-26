@@ -348,3 +348,103 @@ test "glab schedules a new merge request at the created head and rejects drafts 
     try body(&h, .POST, pr ++ "/merge", "\"merge_when_checks_succeed\":true");
     try h.expectOut("Will auto-merge");
 }
+
+test "glab mode persists and a leading override changes one invocation only" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "config", "get", "mode" });
+    try std.testing.expectEqualStrings("gh\n", h.stdout());
+    try h.expectRun(0, &.{"--help"});
+    try h.expectOut("--mode gh|glab");
+    try h.expectRun(0, &.{ "config", "set", "mode", "glab" });
+    try h.expectRun(0, &.{ "mr", "create", "--help" });
+    try h.expectOut("-d, --description");
+    try h.expectRun(0, &.{ "--mode=gh", "pr", "create", "--help" });
+    try h.expectOut("-d, --draft");
+    try h.expectRun(0, &.{ "config", "list" });
+    try h.expectOut("mode=glab\n");
+    try h.expectRun(0, &.{ "--mode", "gh", "config", "get", "mode" });
+    try std.testing.expectEqualStrings("glab\n", h.stdout());
+    try h.expectRun(0, &.{ "help", "mr", "merge" });
+    try h.expectOut("smith --mode glab mr merge");
+    try h.expectRun(0, &.{ "shim", "run", "fj", "--", "version" });
+    try h.expectOut("fj v");
+    try h.expectRun(0, &.{ "config", "unset", "mode" });
+    try h.expectRun(0, &.{ "pr", "list", "--help" });
+    try h.expectRun(1, &.{ "mr", "list" });
+    try h.expectRun(0, &.{ "--mode=glab", "config", "set", "mode", "gh" });
+    try h.expectRun(0, &.{ "config", "get", "mode" });
+    try std.testing.expectEqualStrings("gh\n", h.stdout());
+    try equal(0, h.mock.requests.items.len);
+}
+
+test "glab mode from config.zon picks the issue parser before interpreting flags" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .method = .POST, .path = root ++ "/issues", .body = ticket, .status = 201 },
+    }, .{});
+    defer h.deinit();
+    try h.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "config/config.zon", .data = ".{ .mode = .glab }" });
+    try h.expectRun(0, &.{ "issue", "create", "-t", "Bug", "-d", "--mode=gh", "-R", "o/r", "-y" });
+    try body(&h, .POST, root ++ "/issues", "\"body\":\"--mode=gh\"");
+    try h.expectRun(0, &.{ "--mode", "gh", "issue", "create", "--help" });
+    try h.expectOut("--body");
+    try h.expectRun(0, &.{ "issue", "create", "--help" });
+    try h.expectOut("--description");
+    try h.expectRun(0, &.{ "config", "set", "mode", "gh" });
+    try h.expectRun(0, &.{ "issue", "create", "--help" });
+    try h.expectOut("--body");
+    try equal(1, h.mock.requests.items.len);
+}
+
+test "glab and gh aliases are independent and cannot change the active mode" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "alias", "set", "open", "pr create" });
+    try h.expectRun(0, &.{ "config", "set", "mode", "glab" });
+    try h.expectRun(0, &.{ "alias", "set", "open", "mr create" });
+    try h.expectRun(0, &.{ "open", "--help" });
+    try h.expectOut("-d, --description");
+    try h.expectRun(0, &.{ "--mode", "gh", "open", "--help" });
+    try h.expectOut("-d, --draft");
+    try h.expectRun(1, &.{ "alias", "set", "mr", "issue list" });
+    try h.expectRun(1, &.{ "alias", "set", "switch", "--mode gh pr list" });
+    try h.expectRun(0, &.{ "alias", "delete", "open" });
+    try h.expectRun(0, &.{ "--mode=gh", "alias", "list" });
+    try h.expectOut("open:\tpr create");
+    try equal(0, h.mock.requests.items.len);
+}
+
+test "glab and gh mode selection rejects mistakes before executing commands" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try h.expectRun(1, &.{"--mode"});
+    try h.expectErr("gh or glab");
+    try h.expectRun(1, &.{ "--mode=", "issue", "list" });
+    try h.expectRun(1, &.{ "--mode", "gitlab", "issue", "list" });
+    try h.expectRun(1, &.{ "--mode=gh", "--mode", "glab", "mr", "list" });
+    try h.expectRun(1, &.{ "config", "set", "mode", "gitlab" });
+    try h.expectErr("mode must be gh or glab");
+    try h.expectRun(0, &.{ "config", "get", "mode" });
+    try std.testing.expectEqualStrings("gh\n", h.stdout());
+    try equal(0, h.mock.requests.items.len);
+}
+
+test "glab completions stay on smith and include overrides in both directions" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "completion", "bash" });
+    try h.expectOut("_smith_subs[\"smith@glab mr\"]");
+    try h.expectRun(0, &.{ "config", "set", "mode", "glab" });
+    try h.expectRun(0, &.{ "completion", "-s", "bash" });
+    try h.expectOut("_smith_subs[\"smith mr\"]");
+    try h.expectOut("_smith_subs[\"smith@gh pr\"]");
+    try h.expectOut("complete -o default -F _smith smith");
+    try h.expectRun(0, &.{ "completion", "fish" });
+    try h.expectOut("-l mode -r -a 'gh glab'");
+    try h.expectOut("@gh pr create");
+}
