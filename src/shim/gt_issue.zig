@@ -312,7 +312,7 @@ fn create(ctx: *Ctx, inv: *const Invocation) !u8 {
     if (inv.on("editor") or bare) body = try ctx.editText("ISSUE.md", shape.text(template, "content"));
     const milestone_id = try milestoneId(ctx, &t, milestone);
     const suggested = if (inv.given("label")) &.{} else shape.elements(template, "labels");
-    const known: metadata.Labels = if (labels.len + suggested.len > 0) try .load(ctx, &t) else .{ .own = &.{}, .shared = &.{} };
+    const known: metadata.Labels = if (labels.len + suggested.len > 0) try .load(ctx, &t, suggested.len > 0 or metadata.Labels.needsShared(labels)) else .{ .own = &.{}, .shared = &.{} };
     const label_ids = try known.ids(ctx, labels);
     const from_template = try templateLabels(ctx, &known, suggested);
     for (dependencies) |d| try d.check(ctx, &t.client);
@@ -442,7 +442,7 @@ fn edit(ctx: *Ctx, inv: *const Invocation) !u8 {
     c.dependencies = try Dependency.resolve(ctx, t, chosen.numbers, dependencies);
     c.fields.milestone = try milestoneId(ctx, t, milestone);
     if (set_labels.len + add_labels.len + remove_labels.len > 0) {
-        const known: metadata.Labels = try .load(ctx, t);
+        const known: metadata.Labels = try .load(ctx, t, metadata.Labels.needsShared(set_labels) or metadata.Labels.needsShared(add_labels) or metadata.Labels.needsShared(remove_labels));
         c.labels = .{ .set = if (inv.given("set-labels")) try known.ids(ctx, set_labels) else null, .add = try known.ids(ctx, add_labels), .remove = try known.ids(ctx, remove_labels) };
     } else if (inv.given("set-labels")) c.labels.set = &.{};
     c.add_assignees = try people(ctx, &t.client, add_logins);

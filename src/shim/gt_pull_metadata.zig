@@ -55,33 +55,10 @@ pub fn checkUsers(ctx: *Ctx, client: *api.Client, list: []const []const u8) !voi
 /// Labels by name, the repository's and its organization's. `repo:` and
 /// `org:` choose between two of the same name.
 pub fn labels(ctx: *Ctx, t: *target.Place, wanted: []const []const u8) ![]const i64 {
-    var ids: std.ArrayList(i64) = .empty;
-    if (wanted.len == 0) return ids.items;
-    const known = try @import("gt_metadata.zig").Labels.load(ctx, t);
-    const own = known.own;
-    const shared = known.shared;
-    for (wanted) |name| {
-        var found: ?json.Value = null;
-        var count: usize = 0;
-        inline for (.{ "", "repo:", "org:" }) |prefix| {
-            if (count == 0 and std.mem.startsWith(u8, name, prefix)) {
-                const bare = name[prefix.len..];
-                inline for (.{ true, false }) |exact| if (count == 0) {
-                    for ([_][]const json.Value{ if (prefix.len == 4) &.{} else own, if (prefix.len == 5) &.{} else shared }) |list| for (list) |l| {
-                        const title = shape.text(l, "name");
-                        if (!(if (exact) std.mem.eql(u8, title, bare) else eqlIgnoreCase(title, bare))) continue;
-                        found = l;
-                        count += 1;
-                    };
-                };
-            }
-        }
-        const label = found orelse return ctx.fail("label \"{s}\" was not found in {s}/{s}", .{ name, t.repo.owner, t.repo.name });
-        if (count > 1) return ctx.fail("several labels are named \"{s}\"; write repo:{s} or org:{s}", .{ name, name, name });
-        const id = shape.int(label, "id");
-        if (std.mem.indexOfScalar(i64, ids.items, id) == null) try ids.append(ctx.alloc, id);
-    }
-    return ids.items;
+    if (wanted.len == 0) return &.{};
+    const Labels = @import("gt_metadata.zig").Labels;
+    const known = try Labels.load(ctx, t, Labels.needsShared(wanted));
+    return known.ids(ctx, wanted);
 }
 
 pub fn checkMilestone(ctx: *Ctx, inv: *const Invocation) !void {

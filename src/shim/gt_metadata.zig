@@ -79,12 +79,19 @@ pub const Labels = struct {
     own: []const json.Value,
     shared: []const json.Value,
 
-    pub fn load(ctx: *Ctx, t: *target.Place) !Labels {
+    pub fn needsShared(names: []const []const u8) bool {
+        for (names) |name| if (!std.mem.startsWith(u8, name, "repo:")) return true;
+        return false;
+    }
+
+    pub fn load(ctx: *Ctx, t: *target.Place, shared: bool) !Labels {
+        const own = try t.client.listValues(try t.repo.path(ctx.alloc, "/labels", .{}), everything, null);
+        if (!shared) return .{ .own = own, .shared = &.{} };
         const path = try std.fmt.allocPrint(ctx.alloc, "/orgs/{s}/labels", .{try api.escape(ctx.alloc, t.repo.owner)});
         const org = try t.client.raw(.GET, try std.fmt.allocPrint(ctx.alloc, "{s}?limit=1", .{path}), .{});
         if (!org.ok() and org.status != 404) return t.client.failStatus(.GET, path, org);
         return .{
-            .own = try t.client.listValues(try t.repo.path(ctx.alloc, "/labels", .{}), everything, null),
+            .own = own,
             .shared = if (org.ok()) try t.client.listValues(path, everything, null) else &.{},
         };
     }
