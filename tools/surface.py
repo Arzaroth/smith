@@ -1,13 +1,14 @@
 """Records the command surface of gh, gt, fj and glab from their releases.
 
   surface.py pin <tool> [<version>]   rewrite the tool's recorded surface
-  surface.py check [<tool>...]        compare the latest releases with it
+  surface.py check [--refresh] [<tool>...]        compare the latest releases with it
 
 `check` exits 1 when a newer release adds, removes or changes anything. Only
 names, flags, arity and JSON field names are kept, never help text. gh, gt and
 fj are asked with --help, in bubblewrap, without network or a real home. glab's
 --help does not say which flags take a value, so the reference pages in its
-source archive are read instead, and nothing of it is run.
+source archive are read instead, and nothing of it is run. --refresh also
+compares the recorded commands when the release version is unchanged.
 """
 
 import concurrent.futures
@@ -357,7 +358,8 @@ def describe(line):
     path = re.search(r'\.path = "([^"]*)"', line)[1]
     flags = {m[1]: m[0] for m in re.finditer(r'\.\{ \.long = "([^"]*)"[^}]*\}', line)}
     fields = re.search(r"\.json = \.\{([^}]*)\}", line)
-    rest = re.sub(r"\.flags = \.\{( \.\{[^}]*\},?)* \}|\.json = \.\{[^}]*\}", "", line)
+    rest = re.sub(r", \.(?:flags|json) = \.\{(?:[^{}]|\{[^{}]*\})*\}", "", line)
+    rest = re.findall(r'"(?:\\.|[^"\\])*"|\w+|[^\s]', rest)
     return path, flags, set(re.findall(r'"([^"]*)"', fields[1])) if fields else set(), rest
 
 
@@ -396,20 +398,20 @@ def pin(tool, version=None):
     print(f"{tool}: {text.count('.path = ')} commands recorded in {TOOLS[tool][3].relative_to(ROOT)}")
 
 
-def compare(tool):
+def compare(tool, refresh=False):
     recorded = TOOLS[tool][3].read_text()
     pinned = re.search(r'\.version = "([^"]*)"', recorded)[1]
     info = release(tool)
     latest = info["tag_name"].lstrip("v")
-    if latest == pinned:
+    if latest == pinned and not refresh:
         return False, f"{tool} {pinned}: up to date"
     found = list(differences(recorded, surface(tool, info)))
     return bool(found), "\n  ".join([f"{tool} {pinned} -> {latest}: {len(found)} differences", *found])
 
 
-def check(tools):
+def check(tools, refresh=False):
     with concurrent.futures.ThreadPoolExecutor() as pool:
-        results = list(pool.map(compare, tools or TOOLS))
+        results = list(pool.map(lambda tool: compare(tool, refresh), tools or TOOLS))
     print("\n".join(text for _, text in results))
     return int(any(changed for changed, _ in results))
 
@@ -418,6 +420,8 @@ if __name__ == "__main__":
     match sys.argv[1:]:
         case ["pin", tool, *version] if tool in TOOLS and len(version) < 2:
             pin(tool, *version)
+        case ["check", "--refresh", *tools] if all(t in TOOLS for t in tools):
+            sys.exit(check(tools, refresh=True))
         case ["check", *tools] if all(t in TOOLS for t in tools):
             sys.exit(check(tools))
         case _:
