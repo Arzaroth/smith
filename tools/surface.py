@@ -280,7 +280,8 @@ def compare(tool):
     latest = info["tag_name"].lstrip("v")
     if latest == pinned:
         return False, f"{tool} {pinned}: up to date"
-    found = list(differences(recorded, surface(tool, info)))
+    latest_text = subprocess.run(["zig", "fmt", "--stdin"], input=surface(tool, info), text=True, capture_output=True, check=True).stdout
+    found = list(differences(recorded, latest_text))
     return bool(found), "\n  ".join([f"{tool} {pinned} -> {latest}: {len(found)} differences", *found])
 
 
