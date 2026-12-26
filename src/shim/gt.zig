@@ -44,9 +44,16 @@ pub const tool: Tool = Tool.validate(.{
     .answers = &([_]Tool.Answer{
         .{ .path = "version", .run = version },
         .{ .path = "schema", .takes = &.{"jq"}, .run = schema },
+        .{ .path = "auth git-credential", .takes = &.{ "host", "user" }, .run = @import("gt_credential.zig").run },
+        .{ .path = "help", .run = help },
+        .{ .path = "man", .takes = &.{"output-file"}, .run = manual },
+        .{ .path = "environment", .run = help },
+        .{ .path = "exit-codes", .run = help },
+        .{ .path = "extensions", .run = help },
+        .{ .path = "formatting", .run = help },
         .{ .path = "auth status", .takes = &(output.flags ++ [_][]const u8{ "active", "verify", "host", "user" }), .run = authStatus },
         .{ .path = "auth token", .takes = &.{ "host", "user" }, .run = authToken },
-    } ++ @import("gt_api.zig").answers ++ read.answers ++ @import("gt_search.zig").answers ++ @import("gt_checkout.zig").answers ++ @import("gt_backport.zig").answers ++ @import("gt_issue.zig").answers ++ @import("gt_discussion.zig").answers ++ @import("gt_label.zig").answers ++ @import("gt_milestone.zig").answers ++ @import("gt_pull.zig").answers ++ @import("gt_review.zig").answers ++ @import("gt_repo.zig").answers ++ @import("gt_branch.zig").answers ++ @import("gt_commit.zig").answers ++ @import("gt_tag.zig").answers ++ @import("gt_release.zig").answers ++ @import("gt_org.zig").answers ++ @import("gt_admin.zig").answers ++ @import("gt_user.zig").answers ++ @import("gt_time.zig").answers ++ @import("gt_package.zig").answers ++ @import("gt_run.zig").answers ++ @import("gt_runner.zig").answers ++ @import("gt_secret.zig").answers ++ @import("gt_webhook.zig").answers ++ @import("gt_wiki.zig").answers ++ @import("gt_local.zig").answers),
+    } ++ @import("gt_api.zig").answers ++ read.answers ++ @import("gt_search.zig").answers ++ @import("gt_checkout.zig").answers ++ @import("gt_backport.zig").answers ++ @import("gt_issue.zig").answers ++ @import("gt_discussion.zig").answers ++ @import("gt_label.zig").answers ++ @import("gt_milestone.zig").answers ++ @import("gt_pull.zig").answers ++ @import("gt_project.zig").answers ++ @import("gt_review.zig").answers ++ @import("gt_repo.zig").answers ++ @import("gt_branch.zig").answers ++ @import("gt_commit.zig").answers ++ @import("gt_tag.zig").answers ++ @import("gt_release.zig").answers ++ @import("gt_org.zig").answers ++ @import("gt_admin.zig").answers ++ @import("gt_user.zig").answers ++ @import("gt_time.zig").answers ++ @import("gt_package.zig").answers ++ @import("gt_run.zig").answers ++ @import("gt_runner.zig").answers ++ @import("gt_secret.zig").answers ++ @import("gt_webhook.zig").answers ++ @import("gt_wiki.zig").answers ++ @import("gt_local.zig").answers),
     .refusals = &([_]Tool.Refusal{
         .{ .path = "extension", .why = "extensions are programs written for gt itself" },
         .{ .path = "skill", .why = "it installs agent skills for gt" },
@@ -55,9 +62,7 @@ pub const tool: Tool = Tool.validate(.{
         .{ .path = "issue move", .why = no_projects },
         .{ .path = "pr queue", .why = no_api },
         .{ .path = "pr review edit", .why = no_api },
-        .{ .path = "pr review resolve", .why = no_api },
-        .{ .path = "pr review unresolve", .why = no_api },
-        .{ .path = "project", .why = no_projects },
+        .{ .path = "project workflow", .why = "Forgejo has no API for board workflows" },
         .{ .path = "runner disable", .why = no_api },
         .{ .path = "runner enable", .why = no_api },
         .{ .path = "runner group", .why = no_api },
@@ -70,7 +75,7 @@ pub const tool: Tool = Tool.validate(.{
 });
 
 const no_api = "Forgejo's API has nothing like it";
-const no_projects = "Forgejo has no API for projects";
+const no_projects = "Forgejo cannot move issues between board columns through the API";
 
 fn version(ctx: *Ctx, _: *const Invocation) !u8 {
     try ctx.out.print("gt version {s} (smith {s})\n", .{ recorded.version, app.version });
@@ -149,11 +154,7 @@ fn authToken(ctx: *Ctx, inv: *const Invocation) !u8 {
 }
 
 fn schema(ctx: *Ctx, inv: *const Invocation) !u8 {
-    var path: []const u8 = "";
-    for (inv.positionals) |word| {
-        const child = recorded.child(path, word) orelse return @import("gt_common.zig").usage(ctx, "unknown command {s}", .{word});
-        path = child.path;
-    }
+    const path = if (try lookup(ctx, inv.positionals)) |cmd| cmd.path else "";
     const Entry = struct { command: []const u8, fields: []const std.json.Value };
     var result: std.ArrayList(Entry) = .empty;
     const a = ctx.alloc;
@@ -178,6 +179,52 @@ fn schema(ctx: *Ctx, inv: *const Invocation) !u8 {
     if (ctx.jq != null or ctx.stdout_tty) try api.printJson(ctx, report) else {
         try std.json.Stringify.value(report, .{}, ctx.out);
         try ctx.out.writeByte('\n');
+    }
+    return 0;
+}
+
+fn topic(name: []const u8) ?[]const u8 {
+    if (std.mem.eql(u8, name, "environment")) return "Select a host with --host, GITEA_CLI_HOST or GITEA_INSTANCE_URL. GITEA_TOKEN requires an environment host. GITEA_CLI_USER selects a login. GITEA_CLI_REPO selects a repository. Use --no-input for scripts and GITEA_CLI_ERROR_FORMAT=json for machine-readable errors.";
+    if (std.mem.eql(u8, name, "exit-codes")) return "0 success, 1 failure, 2 usage, 3 canceled, 4 authentication required, 5 unsuccessful result, 6 changed head, 8 pending.";
+    if (std.mem.eql(u8, name, "extensions")) return "Smith cannot install or execute gt extensions. Use gt alias set to give a built-in command another name.";
+    if (std.mem.eql(u8, name, "formatting")) return "Use --json or --csv with comma-separated field names. Run gt schema followed by a command path to discover its fields. Use --jq to filter JSON or --template to format a result.";
+    return null;
+}
+
+fn lookup(ctx: *Ctx, words: []const []const u8) !?*const surface.Command {
+    var selected: ?*const surface.Command = null;
+    for (words) |word| selected = recorded.child(if (selected) |c| c.path else "", word) orelse return @import("gt_common.zig").usage(ctx, "unknown command {s}", .{word});
+    return selected;
+}
+
+fn help(ctx: *Ctx, inv: *const Invocation) !u8 {
+    const target_cmd = if (std.mem.eql(u8, inv.path(), "help")) try lookup(ctx, inv.positionals) else inv.command;
+    if (target_cmd) |cmd| if (topic(cmd.path)) |s| {
+        try ctx.out.print("{s}\n", .{s});
+        return 0;
+    };
+    try surface.writeHelp(ctx.out, "gt", tool.grammar, target_cmd);
+    return 0;
+}
+
+fn page(w: *std.Io.Writer, cmd: ?*const surface.Command) !void {
+    const name = if (cmd) |c| c.path else "";
+    try w.print(".TH GT 1\n.SH NAME\ngt {s}\n.SH SYNOPSIS\n.nf\n", .{name});
+    try surface.writeHelp(w, "gt", tool.grammar, cmd);
+    try w.writeAll(".fi\n");
+    if (topic(name)) |s| try w.print(".SH DESCRIPTION\n{s}\n", .{s});
+}
+
+fn manual(ctx: *Ctx, inv: *const Invocation) !u8 {
+    const cmd = try lookup(ctx, inv.positionals);
+    const dest = inv.get("output-file") orelse "-";
+    var buf: std.Io.Writer.Allocating = .init(ctx.alloc);
+    const w = if (std.mem.eql(u8, dest, "-")) ctx.out else &buf.writer;
+    try page(w, cmd);
+    if (cmd == null) for (recorded.commands) |*c| try page(w, c);
+    if (w != ctx.out) {
+        const path = try @import("gt_common.zig").inCwd(ctx, dest);
+        std.Io.Dir.cwd().writeFile(ctx.io, .{ .sub_path = path, .data = buf.written(), .flags = .{ .exclusive = true } }) catch |err| return ctx.fail("cannot write {s}: {t}", .{ path, err });
     }
     return 0;
 }

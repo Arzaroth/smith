@@ -164,6 +164,6 @@ fn children(ctx: *Ctx, visible: *const surface.Surface, parent: []const u8) ![]c
 }
 
 fn complete(ctx: *Ctx, inv: *const Tool.Invocation) !u8 {
-    const shell = try common.choice(ctx, inv, "shell", &.{ "bash", "zsh", "fish" });
+    const shell = try common.choice(ctx, inv, "shell", &.{ "bash", "zsh", "fish", "powershell" });
     return @import("../cmd/completion.zig").generate(ctx, shell);
 }

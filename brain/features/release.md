@@ -29,7 +29,15 @@
   new file before deleting the old asset, so a typo loses nothing.
 - Deleting asks first; without a terminal it needs `--yes`.
 
+## Assets
+
+`release list-assets <tag>` resolves the release then lists its attachments.
+Use `rename-asset` to change a file name. The gt tree groups these actions
+under `release asset` and supports selecting output fields.
+
 ## Sources
+
+- `src/shim/gt_release.zig`
 
 - `src/cmd/release.zig`
 - `src/api.zig` (`Client.uploadFile`, `Client.download`)

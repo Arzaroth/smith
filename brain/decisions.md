@@ -328,3 +328,14 @@ take values. The upstream checker reads those pages and records the grammar
 in `glab.zon`. The handlers own the translation to Forgejo and explain
 operations for which the server has no equivalent. Login, token storage and
 the REST API remain smith's.
+
+## Shared command handlers and native parsing (2026-12-26)
+
+Native commands can bind a handler selected by command path at compile time.
+This keeps a single implementation for operations such as editing team
+permissions. The binding supplies smith's own host, repository and output
+rules so environment variables for another CLI cannot redirect a write.
+
+A gt dry run keeps the request structure but masks URL fields, even when
+the upstream tool shows them. A secret may be embedded in the path with
+no query string to identify it.

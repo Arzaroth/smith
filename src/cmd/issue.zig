@@ -107,6 +107,7 @@ pub const command: cli.Command = .{
         discussion.timeline,
         shared.command("issue delete", "<number>...", "Delete issues."),
         shared.renamed("view-comment", shared.command("issue comment view", "<id>", "Show a comment.")),
+        shared.forgejo("issue templates", "", "Show available issue templates."),
     },
 };
 

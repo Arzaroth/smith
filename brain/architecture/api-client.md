@@ -49,7 +49,24 @@
   `max_filtered_pages` (100).
   `/issues/{n}/comments` ignores paging and is read in one request.
 
+## Rehearsing writes
+
+`api.DryRun` records intended mutations and retains real reads for planning.
+Sensitive fields and webhook destination URLs are masked in the report.
+Request headers supplied to `gt api` stay on the original origin. The
+status line and headers from `--include` go to stderr.
+
+## Server capabilities
+
+For boards and review conversations, `src/capabilities.zig` checks the
+selected host's `/swagger.v1.json` for the required method and path.
+If the server hides the schema with 403 or 404, smith reads
+`/api/v1/version`. A failed mutation never triggers a fallback write.
+
 ## Sources
+
+- `src/shim/gt_api.zig`
+- `src/shim/Tool.zig`
 
 - `src/api.zig`
 - `src/types.zig`

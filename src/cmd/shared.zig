@@ -2,7 +2,6 @@ const std = @import("std");
 const cli = @import("../cli.zig");
 const Ctx = @import("../Ctx.zig");
 const surface = @import("../shim/surface.zig");
-const tool = &@import("../shim/gt.zig").tool;
 const has = surface.contains;
 const eql = std.mem.eql;
 
@@ -11,6 +10,21 @@ pub fn group(name: []const u8, summary: []const u8, subs: []const cli.Command) c
 }
 
 pub fn command(comptime path: []const u8, comptime usage: []const u8, comptime summary: []const u8) cli.Command {
+    return bind(.gt, path, usage, summary);
+}
+
+pub fn forgejo(comptime path: []const u8, comptime usage: []const u8, comptime summary: []const u8) cli.Command {
+    return bind(.fj, path, usage, summary);
+}
+
+pub fn orgLabel(comptime path: []const u8, comptime usage: []const u8, comptime summary: []const u8) cli.Command {
+    return bind(.org_label, path, usage, summary);
+}
+
+fn bind(comptime source: enum { gt, fj, org_label }, comptime path: []const u8, comptime usage: []const u8, comptime summary: []const u8) cli.Command {
+    const tool = if (source == .fj) &@import("../shim/fj.zig").tool else &@import("../shim/gt.zig").tool;
+    const label = source == .org_label;
+    const commits = eql(u8, path, "pr view commits");
     @setEvalBranchQuota(2_000_000);
     const spec = tool.grammar.surface.find(path).?;
     const answer = for (tool.answers) |a| {
@@ -19,10 +33,19 @@ pub fn command(comptime path: []const u8, comptime usage: []const u8, comptime s
     const name = if (std.mem.lastIndexOfScalar(u8, path, ' ')) |i| path[i + 1 ..] else path;
     var flags: []const cli.Flag = &.{};
     for (spec.flags) |f| {
+        if (source == .fj and has(&.{ "remote", "repo" }, f.long)) continue;
+        if (label and eql(u8, f.long, "org")) continue;
         if (!has(answer.takes, f.long) or has(&.{ "password", "auth-password", "auth-token" }, f.long)) continue;
-        flags = flags ++ &[_]cli.Flag{flag(f)};
+        const native_flag: cli.Flag = if (eql(u8, path, "project create") and eql(u8, f.long, "template"))
+            .{ .long = "board-template", .value = "value", .help = "Initial columns: none, basic_kanban or bug_triage" }
+        else if (eql(u8, path, "project create") and eql(u8, f.long, "force"))
+            .{ .long = "force", .explicit_false = true, .help = "Update an existing project of the same name" }
+        else
+            flag(f);
+        flags = flags ++ &[_]cli.Flag{native_flag};
     }
-    if (has(spec.inherits, "repo") and has(answer.takes, "repo")) flags = flags ++ &[_]cli.Flag{cli.repo_flag};
+    const repo_arg = source == .fj and !std.mem.startsWith(u8, path, "org ");
+    if (repo_arg or (!label and has(spec.inherits, "repo") and has(answer.takes, "repo"))) flags = flags ++ &[_]cli.Flag{cli.repo_flag};
     if (has(spec.inherits, "yes") and has(answer.takes, "yes")) {
         var yes = cli.yes_flag;
         yes.explicit_false = true;
@@ -34,8 +57,8 @@ pub fn command(comptime path: []const u8, comptime usage: []const u8, comptime s
         .usage = usage,
         .summary = summary,
         .flags = flags,
-        .min_args = spec.min,
-        .max_args = spec.max orelse std.math.maxInt(usize),
+        .min_args = @as(usize, spec.min) + @intFromBool(label),
+        .max_args = if (commits) 1 else if (spec.max) |max| @as(usize, max) + @intFromBool(label) else std.math.maxInt(usize),
         .pages = eql(u8, name, "list"),
         .run = struct {
             fn run(ctx: *Ctx, args: *const cli.Args) !u8 {
@@ -43,13 +66,15 @@ pub fn command(comptime path: []const u8, comptime usage: []const u8, comptime s
                     try ctx.err.print("missing --{s}\n", .{key});
                     return error.Usage;
                 };
+                if (repo_arg and args.has("list") and args.has("repo")) return ctx.fail("--list conflicts with --repo", .{});
+                const bound = if (label) try args.with(ctx.alloc, "org", args.positionals[0]) else args.*;
                 return answer.run(ctx, &.{
                     .native = args,
                     .command = spec,
-                    .names = args.names,
-                    .values = args.values,
-                    .positionals = args.positionals,
-                    .leads = &.{},
+                    .names = bound.names,
+                    .values = bound.values,
+                    .positionals = if (label) args.positionals[1..] else args.positionals,
+                    .leads = if (commits) args.positionals else &.{},
                     .gitflags = &.{},
                     .help = false,
                 });
@@ -66,6 +91,7 @@ pub fn renamed(comptime name: []const u8, comptime c: cli.Command) cli.Command {
 
 fn flag(comptime f: surface.Flag) cli.Flag {
     if (eql(u8, f.long, "limit")) return cli.limit_flag;
+    if (eql(u8, f.long, "ssh")) return .{ .long = "ssh", .explicit_false = true, .help = "Clone over SSH (--ssh=false for HTTPS)" };
     if (f.kind == .optional) @compileError("optional argument on " ++ f.long);
     return .{
         .long = f.long,
@@ -108,7 +134,9 @@ const help = [_][2][]const u8{
     .{ "allow-import-local", "Let this account import local repositories" },
     .{ "max-repo-creation", "Maximum repositories the account can create" },
     .{ "purge", "Remove the account's data as well" },
-    .{ "title", "Public key title" },
+    .{ "title", "Title to use" },
+    .{ "account", "Use personal project boards" },
+    .{ "card-type", "Card display: text_only or images_and_text" },
     .{ "only-performed-by", "Only actions performed by this user" },
     .{ "date", "Filter activity by day (YYYY-MM-DD)" },
     .{ "allow-write", "Grant write access" },
@@ -132,7 +160,7 @@ const help = [_][2][]const u8{
     .{ "wiki", "Import the wiki" },
     .{ "org", "Organization to work with" },
     .{ "output", "File to write" },
-    .{ "by-name", "Select a milestone by title" },
+    .{ "by-name", "Select by title even when it is a number" },
     .{ "kind", "Kind of item to list" },
     .{ "state", "State to include" },
     .{ "ref", "Git reference to read" },
@@ -162,4 +190,23 @@ const help = [_][2][]const u8{
     .{ "editor", "Open the configured editor" },
     .{ "pending", "Save the review for later submission" },
     .{ "request-changes", "Ask for changes" },
+    .{ "color", "Color selection" },
+    .{ "exclude", "Exclude matching paths" },
+    .{ "path", "File or directory path" },
+    .{ "name-only", "Only show filenames" },
+    .{ "name-status", "Include the change type for each file" },
+    .{ "patch", "Show the mail patch" },
+    .{ "stat", "Show a summary of changed lines" },
+    .{ "allow-team", "Team allowed to create matching tags" },
+    .{ "allow-user", "User allowed to create matching tags" },
+    .{ "set", "Set membership visibility to public or private" },
+    .{ "list", "List all matching repositories" },
+    .{ "oneline", "Show one line per commit" },
+    .{ "identity-file", "Private key file for SSH" },
+    .{ "archived", "Archive the label" },
+    .{ "exclusive", "Limit issues to one label from this scope" },
+    .{ "by-name", "Treat the argument as a label name" },
+    .{ "order", "Sort direction (asc or desc)" },
+    .{ "search", "Filter by label name" },
+    .{ "sort", "Sort by name or creation date" },
 };

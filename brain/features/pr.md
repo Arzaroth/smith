@@ -88,7 +88,30 @@ is looked for first, then the most recently updated closed or merged one.
   matches the owner itself and, like `-s merged`, reads on until it has `-L`
   matches.
 
+## Reviews and local branches
+
+`pr reviews` lists and manages individual reviews under
+`/pulls/{number}/reviews`. The singular `pr review` retains its existing
+flags. The plural group includes review requests, pending submissions,
+comments, dismissal and deletion. On Forgejo 18, `reply` uses
+`/pulls/{index}/comments/{id}/replies`. On older servers it posts on the
+same file and line. `resolve` and `unresolve` take a comment ID and an
+optional preceding PR selector, checked before posting to
+`/pulls/comments/{id}/resolve` or `/unresolve`.
+`pr commits` reads the commit list. See [discussion commands](issue.md).
+
+`pr backport` applies a change to another branch. `pr clean` checks branch
+ownership and commit identity before deletion. `gt pr list --local`
+matches local branches by recorded PR number, push destination, branch and
+commit, checking closed requests when needed. Its branch-specific fields
+include `branch`, `commit`, `current` and nullable `number`.
+
 ## Sources
+
+- `src/shim/gt_review.zig`
+- `src/shim/gt_backport.zig`
+- `src/shim/gt_checkout.zig`
+- `src/shim/gt_pull_git.zig`
 
 - `src/cmd/pr.zig`
 - `src/cmd/common.zig`

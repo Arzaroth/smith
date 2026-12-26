@@ -80,7 +80,18 @@ keyring, so a change to either readable secret also stops the write.
 This preserves concurrent switches,
 reuses a replacement token and prevents a stale refresh from undoing logout.
 
+## Compatibility settings
+
+`gt_aliases` is separate from smith's aliases. The gt layer also reads
+editor, browser, pager and color preferences. Its login can require a
+keyring, and explicit OAuth renewal uses the same refresh and persistence
+path as automatic renewal. The fj layer never exports stored credentials
+to another program's files.
+
 ## Sources
+
+- `src/settings.zig`
+- `src/shim/gt_local.zig`
 
 - `src/config.zig`
 - `src/cmd/auth.zig`

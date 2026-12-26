@@ -39,6 +39,7 @@ test "gt pr review comments omit drafts and replies stay on the selected line" {
     try h.init(&.{
         .{ .path = base, .body = "[" ++ approval ++ "," ++ draft ++ "]" },
         .{ .path = base ++ "/12/comments", .body = "[" ++ entry ++ "]" },
+        .{ .path = "/swagger.v1.json", .body = "{\"paths\":{}}" },
         .{ .path = base ++ "/12/comments", .method = .POST, .body = entry },
     }, .{});
     defer h.deinit();
@@ -99,4 +100,56 @@ test "gt pr review targets, dismissals and deletion check IDs and confirmation" 
     try std.testing.expectEqual(0, h.mock.count(.DELETE, base ++ "/12"));
     try gt.run(&h, 0, &.{ "pr", "review", "delete", "3", "12", "-y" });
     try std.testing.expectEqual(1, h.mock.count(.DELETE, base ++ "/12"));
+}
+
+const replies = pull ++ "/comments/34/replies";
+const conversation = "/api/v1/repos/o/r/pulls/comments/34/";
+const thread_api =
+    \\{"paths":{
+    \\  "/repos/{owner}/{repo}/pulls/{index}/comments/{id}/replies":{"post":{}},
+    \\  "/repos/{owner}/{repo}/pulls/comments/{id}/resolve":{"post":{}},
+    \\  "/repos/{owner}/{repo}/pulls/comments/{id}/unresolve":{"post":{}}
+    \\}}
+;
+
+test "gt pr review uses threaded replies and resolves only comments belonging to the selected PR" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = "/swagger.v1.json", .body = thread_api },
+        .{ .path = base, .body = "[" ++ approval ++ "]" },
+        .{ .path = base ++ "/12/comments", .body = "[" ++ entry ++ "]" },
+        .{ .path = replies, .method = .POST, .body = "{\"id\":80,\"body\":\"yes\"}" },
+        .{ .path = conversation ++ "resolve", .method = .POST, .status = 204 },
+        .{ .path = conversation ++ "unresolve", .method = .POST, .status = 204 },
+    }, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 0, &.{ "pr", "review", "reply", "3", "34", "-b", "yes", "--json", "id,body" });
+    try std.testing.expectEqualStrings("{\"body\":\"yes\",\"id\":80}\n", h.stdout());
+    try std.testing.expectEqualStrings("{\"body\":\"yes\"}", h.mock.lastBody(.POST, replies).?);
+    try gt.run(&h, 1, &.{ "pr", "review", "resolve", "3", "35" });
+    try std.testing.expectEqual(0, h.mock.count(.POST, "/api/v1/repos/o/r/pulls/comments/35/resolve"));
+    try gt.run(&h, 0, &.{ "pr", "review", "resolve", "3", "34", "--dry-run" });
+    try std.testing.expectEqual(0, h.mock.count(.POST, conversation ++ "resolve"));
+    try gt.run(&h, 0, &.{ "pr", "review", "resolve", "3", "34" });
+    try gt.run(&h, 2, &.{ "pr", "review", "unresolve", "3_4" });
+    try gt.run(&h, 0, &.{ "pr", "review", "unresolve", "#34" });
+    try std.testing.expectEqual(1, h.mock.count(.POST, conversation ++ "resolve"));
+    try std.testing.expectEqual(1, h.mock.count(.POST, conversation ++ "unresolve"));
+}
+
+test "gt pr review never retries a failed threaded reply as a new comment" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = "/api/v1/version", .body = "{\"version\":\"18.0.0+gitea-1.22.0\"}" },
+        .{ .path = "/swagger.v1.json", .status = 404, .body = "{}" },
+        .{ .path = base, .body = "[" ++ approval ++ "]" },
+        .{ .path = base ++ "/12/comments", .body = "[" ++ entry ++ "]" },
+        .{ .path = replies, .method = .POST, .status = 404, .body = "{}" },
+    }, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 1, &.{ "pr", "review", "reply", "3", "34", "-b", "ok" });
+    try std.testing.expectEqual(1, h.mock.count(.POST, replies));
+    try std.testing.expectEqual(0, h.mock.count(.POST, base ++ "/12/comments"));
 }

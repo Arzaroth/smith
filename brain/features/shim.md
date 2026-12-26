@@ -5,7 +5,8 @@ smith uses its own logins to answer tools that expect those commands.
 T3 Code is one. Why it is built this way: [decisions](../decisions.md).
 
 **The name decides.** `main` asks `Tool.called(argv[0])` and hands over to
-`Tool.run`. Each tool controls argument parsing and help.
+`Tool.run`. Each front end uses its own argument grammar. gt aliases are
+separate from native aliases.
 
 **One tool is three things**:
 
@@ -113,10 +114,40 @@ binary in a temporary home. It checks every runnable command's help or
 refusal against the glab inventory. After reviewing changes, use
 `mise run glab-inventory --write` to regenerate the inventory.
 
-What each gt and fj command still needs from smith is listed in
-`docs/shims/*.tsv`: `direct` same command and flags, `translate` other names,
-`improve-flags` smith lacks a flag, `improve` smith lacks the command, `server`
-Forgejo has no API for it, `none` not a forge command.
+The same check compares Forgejo releases against `tools/forgejo-api.tsv`.
+Use `mise run upstream-pin forgejo 17.0.5` to reproduce the baseline.
+The release tag supplies the Swagger template. The comparison includes
+paths, methods, parameters, success responses and model fields. An added
+endpoint is a cue to check refused commands and server-dependent options.
+
+## Release coverage
+
+The [inventory](../../docs/shims/README.md) includes gt 2.3.0's 345 runnable
+paths and fj 0.7.0's 173. All fj paths have handlers. gt has 302 handlers,
+30 server limitations and 13 installation or extension commands refused.
+Every runnable path needs an answer or a reason. The crawler also checks for
+leaves incorrectly classified as groups. It records hidden Git credential and
+manual commands and the types, nullability and formats used by `gt schema`.
+
+The gt `help` and `man` commands render smith's own descriptions. The
+`environment`, `extensions`, `formatting` and `exit-codes` topics also work
+as commands. Use `fj version` for identification. The pinned fj exits 2 on
+`--version`.
+
+Native smith can bind the same operation through `cmd/shared.zig`. It builds a
+`cli.Command` at compile time. Native arguments keep smith's repository and
+account resolution, native help, plain `--json` and standard output filters.
+They bypass compatibility alias expansion and the gt and fj environment
+selectors. Schema-dependent gt output and fj text stay in their handlers.
+
+## Known differences
+
+Webhook dry runs mask entire URLs, including paths. The two webhook
+comparisons that report a difference at `requests[0].body.config.url`
+exercise this boundary. Do not normalize these differences out of the
+comparison. There is a dedicated regression test for the masking.
+A passing comparison covers the particular inputs exercised. Some features
+need a server with a runner, a matching version or administrative rights.
 
 [glab-1.141.0.tsv](../../docs/glab-1.141.0.tsv) lists each runnable
 command with its supported flags or a reason for refusal. After updating the
@@ -125,6 +156,9 @@ inventory and counts in `src/tests/glab_test.zig`.
 
 ## Sources
 
+- `src/shim/gt_credential.zig`
+- `src/cmd/shared.zig`
+- `src/shim/completion.zig`
 - `src/shim/Tool.zig`
 - `src/shim/surface.zig`
 - `src/shim/output.zig`

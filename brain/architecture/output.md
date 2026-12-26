@@ -55,7 +55,18 @@
   comes from Windows' zone (`SystemTimeToTzSpecificLocalTime`) unless `TZ`
   is set. `!` aliases still need an `sh` on `PATH`.
 
+## Compatibility output
+
+gt builds projections using the recorded fields and types. `--json` and
+`--csv` select fields before filtering. The native bindings expose plain
+`--json` where fixed result fields exist. fj uses English text for a pipe.
+See [shim](../features/shim.md) for exceptions and tests.
+
 ## Sources
+
+- `src/shim/output.zig`
+- `src/shim/shape.zig`
+- `src/shim/fj_render.zig`
 
 - `src/term.zig`
 - `src/localtime.zig`

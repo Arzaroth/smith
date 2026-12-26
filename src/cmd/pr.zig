@@ -224,11 +224,14 @@ pub const command: cli.Command = .{
             shared.command("pr review comments", "[<pr>]", "List inline comments."),
             shared.command("pr review create", "[<pr>]", "Create a review with optional inline comments."),
             shared.command("pr review submit", "[<pr> [<review>]]", "Submit a pending review."),
-            shared.command("pr review reply", "<pr> <comment>", "Post a comment on the same line."),
+            shared.command("pr review reply", "<pr> <comment>", "Reply in the thread, or on the same line on older servers."),
+            shared.command("pr review resolve", "[<pr>] <comment>", "Resolve a review conversation."),
+            shared.command("pr review unresolve", "[<pr>] <comment>", "Reopen a review conversation."),
             shared.command("pr review delete", "<pr> <review>", "Delete a review."),
             shared.command("pr review dismiss", "<pr> <review>", "Dismiss a review."),
             shared.command("pr review undismiss", "<pr> <review>", "Restore a dismissed review."),
         }),
+        shared.forgejo("pr view commits", "[<number>]", "Show commits in a pull request."),
     },
 };
 

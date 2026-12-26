@@ -1,3 +1,4 @@
+const shared = @import("shared.zig");
 const std = @import("std");
 const cli = @import("../cli.zig");
 const Ctx = @import("../Ctx.zig");
@@ -26,6 +27,9 @@ pub const command: cli.Command = .{
             .run = create,
         },
         .{ .name = "delete", .summary = "Delete a tag.", .usage = "<tag>", .min_args = 1, .max_args = 1, .flags = &.{ cli.yes_flag, cli.repo_flag }, .run = delete },
+        shared.command("tag protect", "<pattern>...", "Set tag protection rules."),
+        shared.command("tag unprotect", "<pattern>...", "Remove tag protection rules."),
+        shared.group("protection", "Inspect tag protection.", &.{shared.command("tag protection list", "", "List protected tag patterns.")}),
     },
 };
 

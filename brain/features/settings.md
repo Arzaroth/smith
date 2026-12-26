@@ -71,7 +71,15 @@ its default. `config unset mode` works from either mode.
 
 See the [mode guide](../../docs/glab.md) and [command inventory](../../docs/glab-1.141.0.tsv).
 
+## Settings paths
+
+`config path` prints the locations of the settings and login files.
+gt aliases use a separate collection. See [shim](shim.md) for how gt and
+fj read smith settings and apply environment overrides.
+
 ## Sources
+
+- `src/shim/gt_local.zig`
 
 - `src/settings.zig`
 - `src/cmd/settings.zig`

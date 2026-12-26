@@ -46,7 +46,21 @@
   key); `--view` prints it, `--unset` forgets it. See
   [../architecture/repo-resolution.md](../architecture/repo-resolution.md).
 
+## Additional repository operations
+
+`rename` and `transfer` require confirmation. `migrate` imports a remote URL
+or an absolute path on the server via `/repos/migrate`. Pass credentials via
+`--auth-token-file` or `--auth-password-file`. `deploy-key list|add|delete`
+uses repository `/keys`. `license` and `gitignore` list or show templates.
+`activity` reads the feed and `readme` selects a file from `/contents`.
+Star operations use `/user/starred`, subscriptions use `/subscription`.
+`star-status` and `watch-status` take `--list` for the whole account.
+
 ## Sources
+
+- `src/shim/gt_repo.zig`
+- `src/shim/gt_repo_create.zig`
+- `src/shim/fj_repo.zig`
 
 - `src/cmd/repo.zig`
 - `src/tests/repo_test.zig`

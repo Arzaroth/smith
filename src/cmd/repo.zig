@@ -140,6 +140,13 @@ pub const command: cli.Command = .{
             shared.command("repo license list", "", "List licenses."),
             shared.command("repo license view", "<name>", "Show a license."),
         }),
+        shared.forgejo("repo readme", "[<repository>]", "Display the README."),
+        shared.forgejo("repo star", "[<repository>]", "Star a repository."),
+        shared.forgejo("repo unstar", "[<repository>]", "Remove a star."),
+        shared.forgejo("repo star-status", "[<repository>]", "Check or list stars."),
+        shared.forgejo("repo watch", "[<repository>]", "Subscribe to a repository."),
+        shared.forgejo("repo unwatch", "[<repository>]", "Unsubscribe from a repository."),
+        shared.forgejo("repo watch-status", "[<repository>]", "Check or list subscriptions."),
     },
 };
 

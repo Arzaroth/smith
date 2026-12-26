@@ -22,3 +22,8 @@
 - **Keyring account**: an account whose `keyring = true`; its secrets are in
   the system keyring, the rest of its entry in `hosts.zon`.
 - **Alias**: a shortcut in `config.zon`; `!` ones run with sh.
+
+- A **shim** lets the smith executable answer as gt or fj. See the
+  [compatibility contract](features/shim.md).
+- A **recorded grammar** lists command paths, aliases, arguments and
+  accepted flag spellings for one pinned CLI release.

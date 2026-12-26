@@ -12,6 +12,17 @@ and versions follow [Semantic Versioning](https://semver.org/).
   logins with Gitea CLI and forgejo-cli commands. Use `smith shim run` to
   try a command without installing a link or Windows launcher. Unsupported
   commands and flags fail explicitly.
+- Branch and tag protection, commit comparisons, wiki pages, package
+  versions, repository migrations, deploy keys, stars and subscriptions.
+- Issue and pull request attachments, comment management, dependencies,
+  timelines, locking and pinning, plus reviews and backports.
+- Organizations, team access, profile editing and instance administration.
+- Runners, webhooks, workflow inspection, job and artifact listings, inbox
+  updates, label import and export, milestone membership and release assets.
+- Login renewal, connection checks, PowerShell completion and an upstream
+  comparison for gh, gt, fj and the Forgejo API.
+- Project boards, threaded pull request replies and conversation resolution
+  on Forgejo 18 through both smith and gt.
 - `smith time` logs time, manages time entries and controls stopwatches
   on issues and pull requests.
 - Select glab syntax with `smith --mode glab mr list` or save it with

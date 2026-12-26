@@ -113,6 +113,8 @@ test {
     refAll(@import("shim/gt_metadata.zig"));
     refAll(@import("shim/gt_milestone.zig"));
     refAll(@import("shim/gt_pull.zig"));
+    refAll(@import("capabilities.zig"));
+    refAll(@import("shim/gt_project.zig"));
     refAll(@import("shim/gt_review.zig"));
     refAll(@import("shim/gt_search.zig"));
     refAll(@import("shim/gt_checkout.zig"));
@@ -211,6 +213,7 @@ test {
     _ = @import("tests/shim_gt_label_test.zig");
     _ = @import("tests/shim_gt_milestone_test.zig");
     _ = @import("tests/shim_gt_pull_test.zig");
+    _ = @import("tests/shim_gt_project_test.zig");
     _ = @import("tests/shim_gt_review_test.zig");
     _ = @import("tests/shim_gt_search_test.zig");
     _ = @import("tests/shim_gt_checkout_test.zig");
