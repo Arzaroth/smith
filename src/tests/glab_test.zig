@@ -694,3 +694,40 @@ test "glab preflights attachments and uses issue and note asset endpoints" {
     try h.expectRun(0, &.{ "--mode", "glab", "issue", "note", "4", "-R", "o/r", "-m", "proof", "--attach", "a,b.txt" });
     try body(&h, .POST, comment_assets, "abc");
 }
+
+test "glab templates resolve against the selected project and issue links preserve direction" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = root ++ "/contents/.gitlab/issue_templates/bug.md", .body = "{\"content\":\"QnVn\"}" },
+        .{ .path = root ++ "/issues/3", .body = "{\"number\":3}" },
+        .{ .path = root ++ "/issues", .method = .POST, .body = ticket },
+        .{ .path = issue ++ "/dependencies", .method = .POST, .body = "{}" },
+    }, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "--mode", "glab", "issue", "create", "-R", "o/r", "-t", "Report", "--template", "bug", "--linked-issues", "3,3", "--link-type", "is_blocked_by" });
+    try body(&h, .POST, root ++ "/issues", "\"body\":\"Bug\"");
+    try body(&h, .POST, issue ++ "/dependencies", "\"index\":3");
+    try equal(1, h.mock.count(.POST, issue ++ "/dependencies"));
+}
+
+test "glab mode still serves the git credential helper and isolates shell aliases" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "config", "set", "mode", "glab" });
+    h.ctx.stdin_data = try std.fmt.allocPrint(h.ctx.alloc, "protocol=http\nhost=127.0.0.1:{d}\n\n", .{h.mock.port});
+    try h.expectRun(0, &.{ "auth", "git-credential", "get" });
+    try h.expectOut("password=t0ken");
+    try h.expectRun(0, &.{ "alias", "set", "--shell", "hi", "echo hello" });
+    try h.expectRun(0, &.{ "alias", "list" });
+    try h.expectOut("!echo hello");
+    try h.expectRun(1, &.{ "--mode", "gh", "hi" });
+}
+
+test "glab group labels resolve to the organization without a checkout" {
+    var h: Harness = undefined;
+    try h.init(&.{.{ .path = "/api/v1/orgs/acme/labels", .body = "[{\"id\":2,\"name\":\"bug\",\"color\":\"ff0000\"}]" }}, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "--mode", "glab", "label", "list", "--group", "acme", "-Fjson" });
+    try h.expectOut("\"name\":\"bug\"");
+}
