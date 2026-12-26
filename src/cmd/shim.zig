@@ -134,10 +134,10 @@ fn remove(ctx: *Ctx, path: []const u8) !void {
 /// A copy is ours while it is the one its sidecar was written with. The
 /// sidecar alone is what an interrupted install leaves.
 fn copyState(ctx: *Ctx, path: []const u8) !State {
-    const there = if (Dir.cwd().access(ctx.io, path, .{})) |_| true else |_| false;
+    const there = if (Dir.cwd().access(ctx.io, path, .{})) |_| true else |err| if (err == error.FileNotFound) false else return .foreign;
     if (!std.ascii.eqlIgnoreCase(std.fs.path.extension(path), ".exe")) return if (there) .foreign else .absent;
     const sidecar = try launcher.read(ctx, path) orelse {
-        const other = if (Dir.cwd().access(ctx.io, try launcher.sidecarPath(ctx.alloc, path), .{})) |_| true else |_| false;
+        const other = if (Dir.cwd().access(ctx.io, try launcher.sidecarPath(ctx.alloc, path), .{})) |_| true else |err| if (err == error.FileNotFound) false else return .foreign;
         return if (there or other) .foreign else .absent;
     };
     if (!there) return .ours;
