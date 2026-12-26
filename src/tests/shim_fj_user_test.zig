@@ -179,14 +179,15 @@ test "fj user key lists, shows and uploads" {
     try fj.run(&h, 1, &.{ "user", "key", "upload", "id.pub", "-t", "x" });
     try fj.run(&h, 1, &.{ "user", "key", "upload" });
     try h.tmp.dir.createDirPath(io, ".ssh");
-    try h.tmp.dir.writeFile(io, .{ .sub_path = ".ssh/id_x.pub", .data = "ssh-ed25519 AAAA me@box\n" });
+    const key_path = try std.fs.path.join(h.ctx.alloc, &.{ ".ssh", "id_x.pub" });
+    try h.tmp.dir.writeFile(io, .{ .sub_path = key_path, .data = "ssh-ed25519 AAAA me@box\n" });
     h.ctx.stdin_data = "y\nn\n";
     try fj.run(&h, 1, &.{ "user", "key", "upload" });
     try std.testing.expectEqual(0, h.mock.count(.POST, keys));
     h.ctx.stdin_data = "y\ny\n";
     try fj.run(&h, 0, &.{ "user", "key", "upload", "-r" });
     try expectSent(&h, .POST, keys, "{\"key\":\"ssh-ed25519 AAAA me@box\\n\",\"read_only\":true,\"title\":\"me@box\"}");
-    try expectOut(&h, try std.fmt.allocPrint(h.arena.allocator(), "Guessed key file: {s}\nDoes this look good? [Y/N]Guessed title: me@box\nDoes this look good? [Y/N]msg-user-key-upload-success\n\n{s}", .{ try h.path(".ssh/id_x.pub"), shown_key }));
+    try expectOut(&h, try std.fmt.allocPrint(h.arena.allocator(), "Guessed key file: {s}\nDoes this look good? [Y/N]Guessed title: me@box\nDoes this look good? [Y/N]msg-user-key-upload-success\n\n{s}", .{ try h.path(key_path), shown_key }));
 }
 
 const gpg_key = "{\"id\":4,\"key_id\":\"ABCD1234567890AB\",\"public_key\":\"PUB\",\"can_sign\":true,\"emails\":[{\"email\":\"a@x\",\"verified\":true}],\"subkeys\":[{\"id\":5,\"key_id\":\"EF\"}]}";

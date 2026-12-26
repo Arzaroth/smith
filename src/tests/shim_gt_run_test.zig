@@ -47,6 +47,20 @@ test "gt run lists Forgejo runs and keeps run numbers separate from API IDs" {
     try expect("{\"conclusion\":\"failure\"}\n", h.stdout());
 }
 
+test "gt run watch and log following time out before the second poll" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = run, .body = "{\"id\":54,\"status\":\"running\"}" },
+        .{ .path = run ++ "/jobs", .body = "[]" },
+    }, .{});
+    defer h.deinit();
+    try gt.setUp(&h);
+    try gt.run(&h, 3, &.{ "run", "watch", "54", "--timeout", "100ms" });
+    try std.testing.expectEqual(1, h.mock.count(.GET, run));
+    try gt.run(&h, 3, &.{ "run", "logs", "54", "--follow", "--timeout", "100ms" });
+    try std.testing.expectEqual(2, h.mock.count(.GET, run));
+}
+
 test "gt run rerun, cancel and delete validate targets and withhold writes during dry runs" {
     var h: Harness = undefined;
     try h.init(&.{
