@@ -271,6 +271,7 @@ fn edit(ctx: *Ctx, inv: *const Invocation) !u8 {
     var changed = false;
     if (add.len + drop.len > 0) {
         const old = try t.client.getValue(path);
+        if (old != .object or !old.object.contains("topics")) return ctx.fail("server did not include repository topics", .{});
         if (shape.at(old, "topics") != .array and shape.at(old, "topics") != .null) return ctx.fail("invalid repository topics", .{});
         for (shape.elements(old, "topics")) |v| {
             if (v != .string) return ctx.fail("invalid topic", .{});
