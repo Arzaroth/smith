@@ -63,10 +63,14 @@ pub fn reach(c: *const Clone, remote: []const u8, args: []const []const u8) !voi
 /// The token goes in the child's environment, where other users cannot read
 /// it, unlike an argument.
 pub fn tryReach(c: *const Clone, remote: []const u8, args: []const []const u8) !Result {
+    return c.execAt(args, try c.remoteRepository(remote) != null);
+}
+
+pub fn execAt(c: *const Clone, args: []const []const u8, authenticated: bool) !Result {
     const ctx = c.ctx;
     var env = try ctx.env.clone(ctx.alloc);
     if (env.get("GIT_TERMINAL_PROMPT") == null and !ctx.interactive()) try env.put("GIT_TERMINAL_PROMPT", "0");
-    if (c.place.client.host.token) |token| if (try c.remoteRepository(remote) != null) {
+    if (c.place.client.host.token) |token| if (authenticated) {
         const count = std.fmt.parseInt(usize, env.get("GIT_CONFIG_COUNT") orelse "0", 10) catch 0;
         const plain = try std.fmt.allocPrint(ctx.alloc, "{s}:{s}", .{ c.place.client.host.user orelse "smith", token });
         const encoded = try ctx.alloc.alloc(u8, std.base64.standard.Encoder.calcSize(plain.len));
