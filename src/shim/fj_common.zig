@@ -32,7 +32,7 @@ pub const Place = struct {
 pub fn place(ctx: *Ctx, inv: *const Invocation, arg: ?[]const u8) !Place {
     const cfg = try config.load(ctx);
     const spec: ?repo.Spec = if (arg) |a| repo.parseSpec(a) orelse return usage(ctx, "invalid repository \"{s}\": use [HOST/]OWNER/NAME", .{a}) else null;
-    if (spec) |s| if (s.host) |h| return .{ .host = try fromUrl(ctx, cfg, h), .owner = s.owner, .name = s.name };
+    if (spec) |s| if (s.host) |h| return .{ .host = try known(ctx, cfg, h, if (std.mem.startsWith(u8, arg.?, "http://")) "http" else "https"), .owner = s.owner, .name = s.name };
     const host: ?config.Host = if (inv.get("host")) |url| try fromUrl(ctx, cfg, url) else null;
     const wanted = inv.get("remote");
     const remote = try chooseRemote(ctx, cfg, wanted, host);

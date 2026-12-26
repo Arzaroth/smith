@@ -37,7 +37,5 @@ pub fn archived(ctx: *Ctx, repository: json.Value) !void {
 
 /// A flag's text, or the editor's when it is given with none.
 pub fn typed(ctx: *Ctx, inv: *const Invocation, flag: []const u8, initial: []const u8) !?[]const u8 {
-    if (!inv.given(flag)) return null;
-    const text = inv.get(flag).?;
-    return if (text.len > 0) text else try ctx.editText("fj.md", initial);
+    return if (inv.bare(flag)) try ctx.editText("fj.md", initial) else inv.get(flag);
 }

@@ -79,6 +79,11 @@ pub const Grammar = struct {
     everywhere: []const []const u8,
 };
 
+const absent_storage = [1]u8{0};
+/// Recorded for a flag given without its optional value, and told from an
+/// empty value by its address.
+const absent: []const u8 = absent_storage[0..0];
+
 pub const Invocation = struct {
     /// Null at the top, without a command.
     command: ?*const Command,
@@ -107,6 +112,11 @@ pub const Invocation = struct {
             if (std.mem.eql(u8, inv.names[i], long)) return inv.values[i];
         }
         return null;
+    }
+
+    /// Whether a flag was last given without its optional value.
+    pub fn bare(inv: *const Invocation, long: []const u8) bool {
+        return (inv.get(long) orelse return false).ptr == absent.ptr;
     }
 
     /// Whether a flag without a value is on (`--x`, not `--x=false`).
@@ -231,7 +241,7 @@ const Parser = struct {
             },
             .optional => {
                 if (attached) |v| return p.record(f, v);
-                if (p.g.dialect == .cobra or p.i >= p.argv.len or looksLikeFlag(p.argv[p.i])) return p.record(f, "");
+                if (p.g.dialect == .cobra or p.i >= p.argv.len or looksLikeFlag(p.argv[p.i])) return p.record(f, absent);
                 p.i += 1;
                 return p.record(f, p.argv[p.i - 1]);
             },
@@ -375,7 +385,10 @@ test "the dialects read optional values, booleans and dashes their own way" {
     const spaced = &.{ "issue", "close", "1", "-c", "bye" };
     try testing.expectEqual(2, (try parseAs(a, .cobra, spaced)).positionals.len);
     try testing.expectEqualStrings("bye", (try parseAs(a, .clap, spaced)).get("comment").?);
-    try testing.expectEqualStrings("", (try parseAs(a, .clap, &.{ "issue", "close", "1", "-c" })).get("comment").?);
+    const bare = try parseAs(a, .clap, &.{ "issue", "close", "1", "-c" });
+    try testing.expect(bare.bare("comment"));
+    try testing.expectEqualStrings("", bare.get("comment").?);
+    try testing.expect(!(try parseAs(a, .clap, &.{ "issue", "close", "1", "-c", "" })).bare("comment"));
 
     const dashed = &.{ "issue", "comment", "5", "--body", "-x" };
     try testing.expectEqualStrings("-x", (try parseAs(a, .cobra, dashed)).get("body").?);

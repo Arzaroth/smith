@@ -92,3 +92,27 @@ test "fj refuses what it cannot do rather than ignoring it" {
     try h.expectErr("smith does not support --check of `fj version` yet");
     try run(&h, 2, &.{ "whoami", "--nonsense" });
 }
+
+test "fj acts on the server a repository's URL names, http included" {
+    var h: Harness = undefined;
+    try h.init(&.{.{ .method = .PATCH, .path = "/api/v1/repos/o/r/issues/7", .body = "{\"number\":7,\"title\":\"One\"}" }}, .{ .config = false });
+    defer h.deinit();
+    const ref = try std.fmt.allocPrint(h.arena.allocator(), "{s}/o/r#7", .{try h.base()});
+    try run(&h, 0, &.{ "issue", "close", ref });
+}
+
+test "fj comments with an empty text rather than opening the editor on it" {
+    var h: Harness = undefined;
+    const issue = "/api/v1/repos/o/r/issues/7";
+    try h.init(&.{
+        .{ .method = .POST, .path = issue ++ "/comments", .status = 201, .body = "{\"id\":4}" },
+        .{ .method = .PATCH, .path = issue, .body = "{\"number\":7,\"title\":\"One\"}" },
+    }, .{});
+    defer h.deinit();
+    try h.env.put("FJ_FALLBACK_HOST", try h.base());
+    try h.env.put("SMITH_EDITOR", "false");
+    try run(&h, 0, &.{ "issue", "close", "o/r#7", "-w", "" });
+    try std.testing.expectEqualStrings("{\"body\":\"\"}", h.mock.lastBody(.POST, issue ++ "/comments").?);
+    try run(&h, 1, &.{ "issue", "close", "o/r#7", "-w" });
+    try h.expectErr("editor exited with an error");
+}
