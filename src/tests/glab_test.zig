@@ -442,14 +442,19 @@ test "glab completions stay on smith and include overrides in both directions" {
     defer h.deinit();
     try h.expectRun(0, &.{ "completion", "bash" });
     try h.expectOut("_smith_subs[\"smith@glab mr\"]");
+    try h.expectOut("_smith_values[\"smith@glab mr\"]=\" --repo -R \"");
     try h.expectRun(0, &.{ "config", "set", "mode", "glab" });
     try h.expectRun(0, &.{ "completion", "-s", "bash" });
     try h.expectOut("_smith_subs[\"smith mr\"]");
+    try h.expectOut("_smith_values[\"smith mr\"]=\" --repo -R \"");
+    try h.expectOut("_smith_values[\"smith config\"]=\" \"");
     try h.expectOut("_smith_subs[\"smith@gh pr\"]");
     try h.expectOut("complete -o default -F _smith smith");
     try h.expectRun(0, &.{ "completion", "fish" });
     try h.expectOut("-l mode -r -a 'gh glab'");
     try h.expectOut("@gh pr create");
+    try h.expectOut("\"mr:--repo\" \"mr:-R\"");
+    try expect(std.mem.indexOf(u8, h.stdout(), "config:--global") == null);
 }
 
 test "glab work items paginate issues, return glab JSON and guard other types" {
