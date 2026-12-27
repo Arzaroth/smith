@@ -79,8 +79,10 @@ fn helper(ctx: *Ctx, inv: *const Invocation) !u8 {
     const host = std.mem.trimEnd(u8, if (start) |p| raw[p + 3 ..] else raw, "/");
     if (host.len == 0 or std.mem.indexOfAny(u8, host, "/@?#\\ \r\n\t") != null) return ctx.fail("invalid registry host", .{});
     const cfg = try config.load(ctx);
-    const stored = cfg.find(host) orelse return ctx.fail("credentials not found for registry", .{});
-    if (!std.ascii.eqlIgnoreCase(host, stored.name) or (start != null and !eq(raw[0..start.?], stored.scheme))) return ctx.fail("credentials not found for registry", .{});
+    const stored = for (cfg.hosts) |entry| {
+        if (entry.active and std.ascii.eqlIgnoreCase(host, entry.name)) break entry;
+    } else return ctx.fail("credentials not found for registry", .{});
+    if (start != null and !eq(raw[0..start.?], stored.scheme)) return ctx.fail("credentials not found for registry", .{});
     var client = try api.Client.init(ctx, try config.withEnv(ctx, cfg, stored));
     if (client.host.token == null or client.host.token.?.len == 0) return ctx.fail("no registry token configured", .{});
     const user = try common.me(ctx, &client);

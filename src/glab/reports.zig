@@ -120,7 +120,10 @@ fn timelog(ctx: *Ctx, inv: *const Invocation) !u8 {
     try common.exclusive(ctx, inv, &.{ "group", "repo" });
     const as_json = try common.wantsJson(ctx, inv);
     const start = try common.Moment.flag(ctx, inv, "start-date");
-    const end = try common.Moment.flag(ctx, inv, "end-date");
+    var end = try common.Moment.flag(ctx, inv, "end-date");
+    if (inv.get("end-date")) |raw| {
+        if (raw.len == 10 and raw[4] == '-' and raw[7] == '-') end.? += 86399;
+    }
     if (start != null and end != null and start.? > end.?) return common.usage(ctx, "--start-date must be on or before --end-date", .{});
     var logs: std.ArrayList(Log) = .empty;
     const group = inv.get("group");
@@ -129,7 +132,7 @@ fn timelog(ctx: *Ctx, inv: *const Invocation) !u8 {
     const client = if (at) |*p| &p.client else &host.?;
     const range: Range = .{
         .start = start,
-        .end = if (end) |e| e + 86399 else null,
+        .end = end,
         .user = if (inv.get("user")) |name| try common.person(ctx, client, name) else null,
     };
     if (group) |org| {

@@ -128,7 +128,10 @@ fn update(ctx: *Ctx, inv: *const Invocation) !u8 {
 fn local(ctx: *Ctx, inv: *const Invocation) !u8 {
     if (eql(inv.path(), "repo clone") and inv.arg(0) == null) return common.usage(ctx, "give a repository to clone", .{});
     const at = try common.place(ctx, inv, inv.arg(0));
-    var a = try Argv.init(ctx, &.{ "repo", inv.path()["repo ".len..], try at.spec() });
+    const in_clone = eql(inv.path(), "repo fork") and inv.arg(0) == null and inv.get("repo") == null;
+    if (inv.on("remote") and !in_clone) return common.usage(ctx, "--remote requires an in-clone fork without a repository argument", .{});
+    var a = try Argv.init(ctx, &.{ "repo", inv.path()["repo ".len..] });
+    if (!in_clone) try a.add(try at.spec());
     if (inv.arg(1)) |dir| {
         if (std.mem.startsWith(u8, dir, "-")) return common.usage(ctx, "use ./ before a directory beginning with -", .{});
         try a.add(dir);

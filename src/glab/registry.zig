@@ -74,7 +74,11 @@ fn segment(ctx: *Ctx, s: []const u8) ![]const u8 {
 
 fn packagePath(at: *Place, kind: []const u8, name: []const u8, version: []const u8) ![]const u8 {
     const ctx = at.ctx;
-    return fmt(ctx.alloc, "/packages/{s}/{s}/{s}/{s}", .{ at.repo.owner, try segment(ctx, kind), try segment(ctx, name), try segment(ctx, version) });
+    if (eql(kind, "container")) {
+        var parts = std.mem.splitScalar(u8, name, '/');
+        while (parts.next()) |part| _ = try segment(ctx, part);
+    } else _ = try segment(ctx, name);
+    return fmt(ctx.alloc, "/packages/{s}/{s}/{s}/{s}", .{ at.repo.owner, try segment(ctx, kind), try api.escape(ctx.alloc, name), try segment(ctx, version) });
 }
 
 fn selected(at: *Place, inv: *const Invocation) ![]const u8 {
