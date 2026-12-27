@@ -192,20 +192,7 @@ test "stack sync reconciles an unacknowledged push and retries missing reviewers
         .{ .method = .POST, .path = reviewers, .status = 204 },
     }, .{});
     defer h.deinit();
-    const ssh = try h.script("ssh",
-        \\#!/bin/sh
-        \\case "$2" in
-        \\git-upload-pack*) exec git-upload-pack "$HOME/remote" ;;
-        \\git-receive-pack*) exec git-receive-pack "$HOME/remote" ;;
-        \\*) exit 1 ;;
-        \\esac
-        \\
-    );
-    try h.env.put("GIT_SSH", ssh);
-    try h.env.put("GIT_SSH_VARIANT", "simple");
-    try start(&h);
-    try h.git(&.{ "init", "--bare", "remote" });
-    try h.git(&.{ "-C", "work", "remote", "set-url", "origin", "git@127.0.0.1:o/r.git" });
+    try publicationRemote(&h);
     try h.git(&.{ "-C", "work", "push", "../remote", "HEAD:refs/heads/smith/demo/1" });
     const sha = try stack.rev(&h.ctx, "HEAD");
     const state = try readState(&h);
@@ -227,4 +214,21 @@ test "stack sync reconciles an unacknowledged push and retries missing reviewers
     try h.expectRun(0, &.{ "stack", "sync" });
     try testing.expectEqual(2, h.mock.count(.POST, reviewers));
     try testing.expectEqualStrings(try stack.rev(&h.ctx, "HEAD"), (try readState(&h)).stacks[0].layers[0].pushed);
+}
+
+fn publicationRemote(h: *Harness) !void {
+    const ssh = try h.script("ssh",
+        \\#!/bin/sh
+        \\case "$2" in
+        \\git-upload-pack*) exec git-upload-pack "$HOME/remote" ;;
+        \\git-receive-pack*) exec git-receive-pack "$HOME/remote" ;;
+        \\*) exit 1 ;;
+        \\esac
+        \\
+    );
+    try h.env.put("GIT_SSH", ssh);
+    try h.env.put("GIT_SSH_VARIANT", "simple");
+    try start(h);
+    try h.git(&.{ "init", "--bare", "remote" });
+    try h.git(&.{ "-C", "work", "remote", "set-url", "origin", "git@127.0.0.1:o/r.git" });
 }
