@@ -392,7 +392,7 @@ fn resumeReplay(ctx: *Ctx, file: File, state: *State, abort: bool) !void {
                     r.waiting = true;
                     r.token = try ctx.nonce();
                     try file.write(state.*);
-                    git.run(ctx, &.{ "rebase", "--merge", "--no-update-refs", "--reapply-cherry-picks", "--keep-empty", "--empty=keep", "--onto", parent, l.parent, r.old[i] }) catch {
+                    git.run(ctx, &.{ "rebase", "--merge", "--no-rebase-merges", "--no-update-refs", "--reapply-cherry-picks", "--keep-empty", "--empty=keep", "--onto", parent, l.parent, r.old[i] }) catch {
                         if (try rebasing(ctx)) try checkStep(ctx, r);
                         return ctx.fail("resolve and stage conflicts, then run stack reorder --continue, or use --abort", .{});
                     };
