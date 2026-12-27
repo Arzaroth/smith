@@ -18,7 +18,8 @@ pull request (`/issues/<n>` redirects to a pull request), a file on the
 default branch or `-b`, the settings (`-s`) or Actions (`-a`); `-n` prints
 the URL instead.
 
-**`completion <bash|zsh|fish>`**: generated from the command tree. bash
+**`completion <bash|zsh|fish>`**: generated from both command trees. The script captures the default mode at generation time.
+Regenerate and reload it when that default changes. A leading `--mode` switches trees. bash
 completes subcommands and the flags of the command typed so far; zsh loads
 the bash script through `bashcompinit`; fish uses a helper that works out the
 command path from the tokens typed.
@@ -27,7 +28,7 @@ command path from the tokens typed.
 formatting]`**: `help pr checks` is `pr checks --help`; the last three
 are gh's help topics, each a section of the reference. `help reference` writes the whole command tree as
 Markdown (conventions, exit codes, environment, then every command with its
-usage and flags), walked from `app.root` like completion, so it cannot fall
+usage and flags), walked from the active command tree, so it cannot fall
 behind the code. `help man` writes the same as the `smith(1)` man page
 (roff, ASCII only: the Markdown of the topics becomes bold, other
 characters `\[uXXXX]`), which the release archives and packages ship. `help skill` writes a `SKILL.md` that teaches a coding

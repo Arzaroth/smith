@@ -26,6 +26,7 @@ source of truth: when a doc disagrees with it, fix the doc.
 | Keyring or file: where does the token live? | [architecture/config.md](architecture/config.md) |
 | How is a release built and published? | [stack.md](stack.md) |
 | How do I install smith, or master? | [stack.md](stack.md) |
+| How do I use glab commands with Forgejo? | [features/settings.md](features/settings.md#glab-mode) |
 | How do aliases expand? | [features/settings.md](features/settings.md) |
 | How do `--jq` and `--template` work? | [features/tools.md](features/tools.md) |
 | What does "host" mean vs "ssh host"? | [glossary.md](glossary.md) |
@@ -46,6 +47,7 @@ source of truth: when a doc disagrees with it, fix the doc.
 | org | list, view, create, edit, delete, member, activity, visibility, label | [features/org.md](features/org.md) |
 | team | list, view, create, edit, delete, member, repo | [features/team.md](features/team.md) |
 | admin | user, org, email, cron | [features/admin.md](features/admin.md) |
+| stack | create, save, amend, list, switch, delete, infer, first, last, prev, next, move, reorder, sync | [features/stacks.md](features/stacks.md) |
 | shim | install, uninstall, run | [features/shim.md](features/shim.md) |
 | auth | login, status, switch, refresh, logout, token, setup-git, git-credential | [features/auth.md](features/auth.md) |
 | repo | clone, view, create, fork, edit, sync, archive, unarchive, delete, set-default, list, activity, rename, transfer, migrate, deploy-key, gitignore, license, readme, star, unstar, star-status, watch, unwatch, watch-status | [features/repo.md](features/repo.md) |

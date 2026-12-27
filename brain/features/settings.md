@@ -1,13 +1,15 @@
 # config, alias
 
-Both live in `$SMITH_CONFIG_DIR/config.zon` (next to `hosts.zon`, nothing
-secret in it), read at the start of every invocation. A file that does
+Smith reads preferences and aliases at startup from `config.zon` next to
+`hosts.zon` in `$SMITH_CONFIG_DIR`. Saving a mode or glab alias switches
+the active file to `config-v2.zon` to isolate older writers. A file that does
 not parse is reported and ignored there, so it never blocks the commands
 that repair it; `config` and `alias`, which rewrite it, refuse to until it
 is fixed or deleted.
 
-**config** `get`, `set`, `unset`, `list` over five keys (`get` and `list`
+**config** `get`, `set`, `unset`, `list` over six keys (`get` and `list`
 show the default of an unset key):
+- `mode` selects `gh` (default) or [glab](#glab-mode) command syntax.
 - `git_protocol`: `ssh` (default) or `https`, given to hosts logged in to
   afterwards. With `-h HOST` (`--host`), `get`, `set` and `list` read or
   change a logged-in host's own protocol in `hosts.zon` instead (every
@@ -24,7 +26,7 @@ show the default of an unset key):
   needed for creation (`Ctx.interactive`). Secrets and variables are then read
   from standard input.
 
-**alias** `set <name> <expansion>`, `list`, `delete [<name> | --all]`,
+**gh-mode alias** `set <name> <expansion>`, `list`, `delete [<name> | --all]`,
 `import [<file> | -]`:
 - `set <name> -` reads the expansion from standard input.
 - `import` reads gh's alias file, a YAML map of `name: expansion` lines
@@ -47,11 +49,52 @@ show the default of an unset key):
   shell's status.
 - Aliases do not expand inside aliases.
 
+## glab mode
+
+`app.dispatch` selects a leading `--mode gh` or `--mode glab` before expanding
+aliases. Without an override it reads `Settings.mode` from the active file,
+defaulting to `.gh`. `config get mode` always shows the saved preference or
+its default. `config unset mode` works from either mode.
+
+- `src/glab/glab.zig` uses the recorded grammar and the shared command
+  parser. Its supported commands feed smith's own help and completion.
+  Only gt and fj participate in shim installation and executable dispatch.
+- glab supports `alias set`, `alias list` and `alias delete NAME`. Set replaces
+  an existing alias, accepts `--shell` and checks command names in glab mode.
+- `Settings.aliasFor` selects `aliases` or `glab_aliases`. The gt shim uses
+  its own `gt_aliases`. The Git credential helper remains available in either
+  command mode. All preference writers take `config.zon.lock` across the
+  final comparison and rename, including when migrating to v2. They
+  compare the active path and contents with the snapshot they loaded.
+  `config edit` runs the editor and validates its output before locking.
+- `src/glab/common.zig` resolves repositories and validates explicit URLs
+  against `-R`. `mr.zig` checks push destinations and supplies the observed
+  head to `pr.submitMerge`. `ci.zig` translates pipelines to Actions runs.
+  `reports.zig` reads tracked time, commit authors and notification threads.
+  `registry.zig` groups linked container versions by image name.
+  `shapes.zig` maps response fields for JSON.
+
+See the [mode guide](../../docs/glab.md) and [command inventory](../../docs/glab-1.141.0.tsv).
+
 ## Settings paths
 
-`config path` prints the locations of the settings and login files.
+In gh mode, `config path` prints the settings and login file locations.
+In glab mode it prints the active settings path or its directory with `--dir`.
 gt aliases use a separate collection. See [shim](shim.md) for how gt and
 fj read smith settings and apply environment overrides.
+
+## Local glab operations
+
+`src/glab/draft.zig` uses the authenticated account and pull request
+identity to choose a locked private file. Only publication sends a review.
+An inline draft records its head commit. `note.zig` checks Forgejo
+capabilities for replies and thread resolution.
+
+`credentials.zig` maps Docker's get operation to an exact configured registry,
+and uses a separate password-authenticated request for personal token
+revocation. `maintenance.zig` handles schedule listing, trailer-based
+changelogs and local pruning. Pruning owns its preview because the shared
+HTTP dry run cannot suppress Git writes.
 
 ## Sources
 
@@ -61,3 +104,5 @@ fj read smith settings and apply environment overrides.
 - `src/cmd/settings.zig`
 - `src/app.zig` (`dispatch`, `shellAlias`)
 - `src/tests/settings_test.zig`
+- `src/glab/local.zig`
+- `src/glab/draft.zig`

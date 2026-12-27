@@ -11,13 +11,53 @@ test "config set, get, list and unset; unknown keys and values are refused" {
     try h.expectRun(0, &.{ "config", "get", "editor" });
     try std.testing.expectEqualStrings("nano -w\n", h.stdout());
     try h.expectRun(0, &.{ "config", "list" });
-    try std.testing.expectEqualStrings("git_protocol=https\neditor=nano -w\nbrowser=\npager=\nprompt=enabled\n", h.stdout());
+    try std.testing.expectEqualStrings("mode=gh\ngit_protocol=https\neditor=nano -w\nbrowser=\npager=\nprompt=enabled\n", h.stdout());
     try h.expectRun(1, &.{ "config", "set", "spinner", "off" });
     try h.expectErr("unknown key");
     try h.expectRun(1, &.{ "config", "set", "git_protocol", "ftp" });
     try h.expectRun(0, &.{ "config", "unset", "editor" });
     try h.expectRun(0, &.{ "config", "get", "editor" });
     try std.testing.expectEqualStrings("\n", h.stdout());
+}
+
+test "config saves reject stale preferences before and after migration" {
+    const settings = @import("../settings.zig");
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    const missing = try settings.loadWithSource(&h.ctx);
+    try h.expectRun(0, &.{ "config", "set", "editor", "vim" });
+    try std.testing.expectError(error.Reported, settings.save(&h.ctx, missing));
+    const legacy = try settings.loadWithSource(&h.ctx);
+    try h.expectRun(0, &.{ "config", "set", "mode", "glab" });
+    try std.testing.expectError(error.Reported, settings.save(&h.ctx, legacy));
+    var stale = try settings.loadWithSource(&h.ctx);
+    stale.prefs.browser = "firefox";
+    try h.expectRun(0, &.{ "config", "set", "editor", "nano" });
+    try std.testing.expectError(error.Reported, settings.save(&h.ctx, stale));
+    try h.expectErr("preferences changed");
+    const saved = try settings.load(&h.ctx);
+    try std.testing.expectEqual(settings.Mode.glab, saved.mode.?);
+    try std.testing.expectEqualStrings("nano", saved.editor.?);
+    try std.testing.expect(saved.browser == null);
+}
+
+test "glab config edit preserves a preference migration while the editor is open" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "config", "set", "editor", "vim" });
+    try h.env.put("SMITH_EDITOR", try h.script("concurrent-editor",
+        \\#!/bin/sh
+        \\set -eu
+        \\printf '.{ .mode = .glab }' > "$SMITH_CONFIG_DIR/config-v2.zon"
+        \\printf '.{ .editor = "stale" }' > "$1"
+        \\
+    ));
+    try h.expectRun(1, &.{ "--mode", "glab", "config", "edit" });
+    try h.expectErr("preferences changed");
+    try h.expectRun(0, &.{ "config", "get", "mode" });
+    try h.expectOut("glab");
 }
 
 test "the browser preference is used for --web" {

@@ -23,9 +23,10 @@ One doc per command group.
 | Actions runs | [run.md](run.md) |
 | Workflows, secrets, variables | [actions-settings.md](actions-settings.md) |
 | Releases | [release.md](release.md) |
+| Stacked pull requests in both modes | [stacks.md](stacks.md) |
 | Issue time and stopwatches | [time.md](time.md) |
 | Labels, milestones | [planning.md](planning.md) |
 | Search, status, notifications, keys | [account.md](account.md) |
-| Preferences and aliases | [settings.md](settings.md) |
-| Standing in for gt and fj; the upstream check | [shim.md](shim.md) |
+| Command modes, preferences and aliases | [settings.md](settings.md) |
+| Standing in for gt and fj and checking upstream releases | [shim.md](shim.md) |
 | API, browse, completion, doctor, help (reference, agent skill), --jq, --template | [tools.md](tools.md) |

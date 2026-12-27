@@ -132,7 +132,7 @@ API reference: `https://<host>/swagger.v1.json`. Developed against Forgejo
       mentions across the host), `notification list` and `read`.
 - [x] `ssh-key`, `gpg-key`, `org list`.
 - [x] `alias set|list|delete` (placeholders, `!` shell aliases, never
-      shadowing a command), `config get|set|unset|list` (editor, browser,
+      shadowing a command), `config get|set|unset|list` (mode, editor, browser,
       git_protocol) in `config.zon`.
 - [x] `--jq` on every `--json` (through the system jq), `--template` (a
       built-in Go-template subset).
@@ -147,6 +147,14 @@ API reference: `https://<host>/swagger.v1.json`. Developed against Forgejo
 - `auth logout` revoking a password-route token (needs the password again).
 - Packaging: publish the PKGBUILDs on the AUR (`mise run aur` renders them),
   Homebrew tap, Nix flake. The `.deb` and `.rpm` ship with each release.
+
+## glab commands on Forgejo
+
+- [x] Select gh or glab 1.141.0 syntax with `--mode` or `smith config set mode`.
+      [Coverage](docs/glab-1.141.0.tsv) tracks each command, the flags
+      smith handles and the reasons some commands are unavailable.
+- [x] Check glab releases with `mise run upstream` and verify the command
+      inventory against the built binary in `mise run check`.
 
 ## Full stand-ins for gt and fj
 

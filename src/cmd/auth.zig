@@ -227,12 +227,18 @@ pub fn signIn(ctx: *Ctx, args: *const cli.Args, opts: LoginOptions) !u8 {
 /// adding an SSH key: the token it creates cannot write to the account.
 const Password = struct { basic: []const u8, otp: ?[]const u8 };
 
-fn otpHeaders(ctx: *Ctx, otp: ?[]const u8) ![]const std.http.Header {
+pub fn otpHeaders(ctx: *Ctx, otp: ?[]const u8) ![]const std.http.Header {
     const code = otp orelse return &.{};
     return ctx.alloc.dupe(std.http.Header, &.{
         .{ .name = "X-Forgejo-OTP", .value = code },
         .{ .name = "X-Gitea-OTP", .value = code },
     });
+}
+
+pub fn basicAuth(ctx: *Ctx, user: []const u8, password: []const u8) ![]const u8 {
+    const credentials = try std.fmt.allocPrint(ctx.alloc, "{s}:{s}", .{ user, password });
+    const encoded = try ctx.alloc.alloc(u8, std.base64.standard.Encoder.calcSize(credentials.len));
+    return std.fmt.allocPrint(ctx.alloc, "Basic {s}", .{std.base64.standard.Encoder.encode(encoded, credentials)});
 }
 
 /// Trades a username, password and, if the account has one, a TOTP code for
@@ -241,9 +247,7 @@ fn loginWithPassword(ctx: *Ctx, host: config.Host, args: *const cli.Args, kept: 
     const user = args.get("user") orelse try ctx.prompt("Username:");
     if (user.len == 0) return ctx.fail("a username is required", .{});
     const password = try ctx.promptSecret("Password:");
-    const credentials = try std.fmt.allocPrint(ctx.alloc, "{s}:{s}", .{ user, password });
-    const encoded = try ctx.alloc.alloc(u8, std.base64.standard.Encoder.calcSize(credentials.len));
-    const basic = try std.fmt.allocPrint(ctx.alloc, "Basic {s}", .{std.base64.standard.Encoder.encode(encoded, credentials)});
+    const basic = try basicAuth(ctx, user, password);
 
     const token_name = try std.fmt.allocPrint(ctx.alloc, "smith on {s} ({d})", .{ try platform.machineName(ctx.alloc, ctx.env), ctx.now });
     const body = try std.json.Stringify.valueAlloc(ctx.alloc, .{ .name = token_name, .scopes = token_scopes }, .{});
@@ -540,7 +544,7 @@ pub fn gitConfigured(ctx: *Ctx, h: config.Host, helper: []const u8) !bool {
     return false;
 }
 
-fn shellQuote(alloc: std.mem.Allocator, s: []const u8) ![]const u8 {
+pub fn shellQuote(alloc: std.mem.Allocator, s: []const u8) ![]const u8 {
     for (s) |c| {
         if (!std.ascii.isAlphanumeric(c) and std.mem.indexOfScalar(u8, "/._+-", c) == null) break;
     } else return s;

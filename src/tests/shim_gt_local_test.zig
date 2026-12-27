@@ -77,6 +77,20 @@ test "gt config separates instance and global preferences and validates field se
     try std.testing.expectEqual(0, h.mock.requests.items.len);
 }
 
+test "gt preference sources follow the loaded snapshot across a mode migration" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try gt.run(&h, 0, &.{ "config", "set", "editor", "vim" });
+    const before = try @import("../settings.zig").loadWithSource(&h.ctx);
+    try h.expectRun(0, &.{ "config", "set", "mode", "glab" });
+    try gt.run(&h, 0, &.{ "config", "set", "editor", "nano" });
+    try std.testing.expectEqualStrings("vim", before.prefs.editor.?);
+    try std.testing.expectEqualStrings("config.zon", before.source);
+    try gt.run(&h, 0, &.{ "config", "get", "editor", "--show-source" });
+    try std.testing.expectEqualStrings("nano\tconfig-v2.zon\n", h.stdout());
+}
+
 test "gt command coverage includes every runnable path" {
     try std.testing.expectEqual(0, @import("../shim/gt.zig").tool.pending());
 }

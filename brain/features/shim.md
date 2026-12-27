@@ -1,7 +1,7 @@
 # Standing in for gt and fj
 
-Under the name `gt` (Gitea's CLI) or `fj` (forgejo-cli), smith answers as that
-CLI from smith's own logins, for tools that know Forgejo only through them.
+Under the names `gt` (Gitea CLI) and `fj` (forgejo-cli),
+smith uses its own logins to answer tools that expect those commands.
 T3 Code is one. Why it is built this way: [decisions](../decisions.md).
 
 **The name decides.** `main` asks `Tool.called(argv[0])` and hands over to
@@ -17,7 +17,7 @@ separate from native aliases.
   grammar at compile time.
 - `refusals`: commands that will never have an answer, and why.
 
-`surface.parse` reads arguments in the tool's dialect. cobra (gt) takes global
+`surface.parse` reads arguments in the tool's dialect. cobra (gt and glab) takes global
 flags anywhere and values only attached to an optional flag; clap (fj) also
 takes arguments ahead of a subcommand. A command without an answer or a flag
 outside `takes` is a usage error. `Tool.pending` counts the commands left; a
@@ -95,14 +95,25 @@ developer's home and logins.
 
 ## The upstream check
 
-`mise run upstream` downloads the latest gh, gt and fj, reads their surface in
-bubblewrap (no network, no home) and lists what changed since the recorded one;
-it exits 1 when anything did. `mise run upstream-pin <tool> [version]` records
-it again. For gt and fj that changes what the parser accepts, and a new command
-shows up as a changed `pending` count. gh's record (`tools/gh.zon`) is only
-compared: it shows new gh features smith may want to follow. gh and gt
-downloads are checked against their published checksums; fj publishes none. The
-check needs the network, so it is not part of the gate.
+`mise run upstream` compares the latest releases with the pinned grammars.
+It reads help for gh, gt and fj in bubblewrap without a network or a home
+directory. For glab it parses generated command pages inside the source
+archive without executing glab. The checker verifies published checksums
+for gh, gt and glab. fj publishes none.
+
+A difference gives exit code 1. `mise run upstream-pin <tool> [version]`
+records a new grammar. A new runnable gt, fj or glab command increases
+`pending` only when no existing handler or group refusal covers it. Inspect
+the grammar diff for additions under refused groups. The gh
+inventory in `tools/gh.zon` tracks potential features for native smith.
+These checks require downloads and run separately from the local gate.
+Use `mise run upstream --refresh glab` to compare commands even when the
+version matches. Without a tool name, `--refresh` checks all four CLIs and the Forgejo API.
+
+The local gate runs `tools/glab_inventory.py` against the built smith
+binary in a temporary home. It checks every runnable command's help or
+refusal against the glab inventory. After reviewing changes, use
+`mise run glab-inventory --write` to regenerate the inventory.
 
 The same check compares Forgejo releases against `tools/forgejo-api.tsv`.
 Use `mise run upstream-pin forgejo 17.0.5` to reproduce the baseline.
@@ -138,6 +149,11 @@ exercise this boundary. Do not normalize these differences out of the
 comparison. There is a dedicated regression test for the masking.
 A passing comparison covers the particular inputs exercised. Some features
 need a server with a runner, a matching version or administrative rights.
+
+[glab-1.141.0.tsv](../../docs/glab-1.141.0.tsv) lists each runnable
+command with its supported flags or a reason for refusal. After updating the
+pin, check each command with `smith --mode glab <command> --help` and refresh the
+inventory and counts in `src/tests/glab_test.zig`.
 
 ## Sources
 

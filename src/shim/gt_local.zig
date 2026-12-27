@@ -175,7 +175,8 @@ fn earlier(_: void, a: settings.Alias, b: settings.Alias) bool {
 }
 
 fn alias(ctx: *Ctx, inv: *const Invocation) !u8 {
-    var prefs = try settings.load(ctx);
+    var loaded = try settings.loadWithSource(ctx);
+    const prefs = &loaded.prefs;
     var list: std.ArrayList(settings.Alias) = .empty;
     try list.appendSlice(ctx.alloc, prefs.gt_aliases);
     if (eql(u8, inv.path(), "alias list")) {
@@ -211,7 +212,7 @@ fn alias(ctx: *Ctx, inv: *const Invocation) !u8 {
         }
     }
     prefs.gt_aliases = list.items;
-    try settings.save(ctx, prefs);
+    try settings.save(ctx, loaded);
     return 0;
 }
 
@@ -226,8 +227,8 @@ const Value = struct {
     fn str(s: []const u8, from: []const u8) Value {
         return .{ .value = shapes.string(s), .source = from };
     }
-    fn pref(v: ?[]const u8, default: []const u8) Value {
-        return if (v) |s| str(s, "config.zon") else str(default, "default");
+    fn pref(source: []const u8, v: ?[]const u8, default: []const u8) Value {
+        return if (v) |s| str(s, source) else str(default, "default");
     }
     fn env(ctx: *Ctx, key: []const u8, fallback: Value) Value {
         return if (ctx.getenv(key)) |v| str(v, key) else fallback;
@@ -235,18 +236,19 @@ const Value = struct {
 };
 const Key = enum { browser, client_cert, client_key, color, default_host, editor, extension_hosts, extension_owners, extensions, git_protocol, headers, http_timeout, hyperlinks, insecure, markdown, oauth_client_id, pager, prompt, remote, ssh_agent, ssh_certificate_principal, ssh_host, ssh_key, ssh_key_fingerprint, update_notifier, user, version };
 
-fn settingValue(ctx: *Ctx, inv: *const Invocation, s: settings.Settings, host: ?config.Host, base: ?[]const u8, key: Key) !?Value {
+fn settingValue(ctx: *Ctx, inv: *const Invocation, loaded: settings.Loaded, host: ?config.Host, base: ?[]const u8, key: Key) !?Value {
+    const s = loaded.prefs;
     const source = "hosts.zon";
     const v: Value = switch (key) {
-        .browser => if (s.browser != null) Value.pref(s.browser, "") else Value.env(ctx, "BROWSER", Value.str("", "default")),
-        .editor => Value.env(ctx, "GITEA_CLI_EDITOR", if (s.editor != null) Value.pref(s.editor, "") else Value.env(ctx, "VISUAL", Value.env(ctx, "EDITOR", Value.str("", "default")))),
-        .pager => Value.env(ctx, "GITEA_CLI_PAGER", if (s.pager != null) Value.pref(s.pager, "") else Value.env(ctx, "PAGER", Value.str("", "default"))),
-        .prompt => Value.pref(if (s.prompt) |p| @tagName(p) else null, "enabled"),
-        .color => Value.env(ctx, "GITEA_CLI_COLOR", Value.pref(s.gt_color, "auto")),
-        .remote => Value.pref(s.gt_remote, ""),
+        .browser => if (s.browser != null) Value.pref(loaded.source, s.browser, "") else Value.env(ctx, "BROWSER", Value.str("", "default")),
+        .editor => Value.env(ctx, "GITEA_CLI_EDITOR", if (s.editor != null) Value.pref(loaded.source, s.editor, "") else Value.env(ctx, "VISUAL", Value.env(ctx, "EDITOR", Value.str("", "default")))),
+        .pager => Value.env(ctx, "GITEA_CLI_PAGER", if (s.pager != null) Value.pref(loaded.source, s.pager, "") else Value.env(ctx, "PAGER", Value.str("", "default"))),
+        .prompt => Value.pref(loaded.source, if (s.prompt) |p| @tagName(p) else null, "enabled"),
+        .color => Value.env(ctx, "GITEA_CLI_COLOR", Value.pref(loaded.source, s.gt_color, "auto")),
+        .remote => Value.pref(loaded.source, s.gt_remote, ""),
         .version => Value.str("1", "default"),
         .default_host => Value.str(base orelse return null, if (inv.given("host")) "--host" else if (ctx.getenv("GITEA_CLI_HOST") != null) "GITEA_CLI_HOST" else if (ctx.getenv("GITEA_INSTANCE_URL") != null) "GITEA_INSTANCE_URL" else source),
-        .git_protocol => if (ctx.getenv("GITEA_TOKEN") != null and target.environmentInstance(ctx) != null) Value.pref(if (s.git_protocol) |p| @tagName(p) else null, "https") else if (host) |h| Value.str(@tagName(h.git_protocol), source) else Value.pref(if (s.git_protocol) |p| @tagName(p) else null, "https"),
+        .git_protocol => if (ctx.getenv("GITEA_TOKEN") != null and target.environmentInstance(ctx) != null) Value.pref(loaded.source, if (s.git_protocol) |p| @tagName(p) else null, "https") else if (host) |h| Value.str(@tagName(h.git_protocol), source) else Value.pref(loaded.source, if (s.git_protocol) |p| @tagName(p) else null, "https"),
         .user => Value.str((host orelse return null).user orelse return null, source),
         .ssh_host => Value.str((host orelse return null).ssh_host orelse return null, source),
         .oauth_client_id => Value.str((host orelse return null).oauth_client_id orelse "", source),
@@ -262,7 +264,7 @@ fn settingValue(ctx: *Ctx, inv: *const Invocation, s: settings.Settings, host: ?
 }
 
 fn readConfig(ctx: *Ctx, inv: *const Invocation) !u8 {
-    const s = try settings.load(ctx);
+    const loaded = try settings.loadWithSource(ctx);
     const cfg = try config.load(ctx);
     const requested = target.instance(ctx, inv);
     const active = if (requested) |url| try target.account(ctx, cfg, url, inv.get("user")) else cfg.defaultHost(ctx);
@@ -275,7 +277,7 @@ fn readConfig(ctx: *Ctx, inv: *const Invocation) !u8 {
     for (inv.command.?.json) |name| {
         const key = std.meta.stringToEnum(Key, name) orelse continue;
         if (one != null and key != one.?) continue;
-        const got = try settingValue(ctx, inv, s, active, base, key) orelse {
+        const got = try settingValue(ctx, inv, loaded, active, base, key) orelse {
             if (one != null) return 1;
             continue;
         };
@@ -304,9 +306,9 @@ fn setConfig(ctx: *Ctx, inv: *const Invocation) !u8 {
     const v = inv.arg(1).?;
     const per = inv.get("host");
     if (per != null and key != .git_protocol and key != .ssh_host) return common.usage(ctx, "this preference is global", .{});
-    const lock = try config.lockHosts(ctx);
-    defer lock.close(ctx.io);
     if (key == .default_host or per != null) {
+        const lock = try config.lockHosts(ctx);
+        defer lock.close(ctx.io);
         var cfg = try config.load(ctx);
         const which = per orelse v;
         if (key == .default_host and v.len == 0) cfg.default_host = null else {
@@ -330,7 +332,8 @@ fn setConfig(ctx: *Ctx, inv: *const Invocation) !u8 {
         try config.save(ctx, cfg);
         return 0;
     }
-    var s = try settings.load(ctx);
+    var loaded = try settings.loadWithSource(ctx);
+    const s = &loaded.prefs;
     const optional = if (v.len > 0) v else null;
     switch (key) {
         .editor => s.editor = optional,
@@ -342,7 +345,7 @@ fn setConfig(ctx: *Ctx, inv: *const Invocation) !u8 {
         .remote => s.gt_remote = if (optional) |r| try @import("gt_repo_git.zig").remoteName(ctx, r) else null,
         else => return common.usage(ctx, "smith cannot set {s}", .{@tagName(key)}),
     }
-    try settings.save(ctx, s);
+    try settings.save(ctx, loaded);
     return 0;
 }
 

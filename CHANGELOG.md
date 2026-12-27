@@ -20,11 +20,24 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Runners, webhooks, workflow inspection, job and artifact listings, inbox
   updates, label import and export, milestone membership and release assets.
 - Login renewal, connection checks, PowerShell completion and an upstream
-  comparison for gh, gt, fj and the Forgejo API.
+  comparison for gh, gt, fj, glab and the Forgejo API.
 - Project boards, threaded pull request replies and conversation resolution
   on Forgejo 18 through both smith and gt.
 - `smith time` logs time, manages time entries and controls stopwatches
   on issues and pull requests.
+- Select glab syntax with `smith --mode glab mr list` or save it with
+  `smith config set mode glab`. Both modes use smith's Forgejo login and
+  have separate aliases. The default remains `gh`. See the [mode guide](docs/glab.md)
+  for supported commands and flags.
+- Use glab syntax for issue work items, time reports, push mirrors,
+  contributors, notification to-dos, container images and Actions workflow
+  dispatch. The upstream check now includes glab, and `mise run check`
+  verifies the published glab command inventory.
+- [Native stacks](docs/stacks.md) in both command modes, with branch
+  navigation, inference, conflict recovery and chained pull request sync.
+- glab mode can stage private reviews, list closing issues, prune merged
+  branches, read workflow schedules, generate changelogs, manage personal
+  tokens and configure Docker. Forgejo 18 adds replies and thread resolution.
 
 ## [0.10.2] - 2026-12-18
 

@@ -138,6 +138,10 @@ remote work without logging in.
 
 ## Commands
 
+smith uses `gh` syntax by default. To use `mr` and `ci` with the same Forgejo
+login, select [glab mode](#glab-mode) with `smith --mode glab` or
+`smith config set mode glab`.
+
 ```sh
 smith pr list | view | diff | create | checkout | merge | checks | review | reviews
 smith pr status | update-branch | ready | comment | close | reopen | edit | delete
@@ -247,15 +251,18 @@ smith alias import aliases.yml             # gh's alias file
 arguments are appended, and a leading `!` (or `--shell`) runs the rest with
 `sh`. An alias can never take a smith command's name, and replacing one
 needs `--clobber`; `alias import` reads gh's YAML alias file.
-Preferences (`git_protocol` for new logins, or per host with `-h`,
+Preferences (`mode`, `git_protocol` for new logins, or per host with `-h`,
 `editor`, `browser`, `pager`, and `prompt disabled` to never ask) and
-aliases live in `config.zon`.
+aliases live in the preferences file shown by `smith config path`.
 
 ## Configuration
 
 `~/.config/smith/` (or `$XDG_CONFIG_HOME/smith`, or `$SMITH_CONFIG_DIR`)
 holds `hosts.zon` (mode 0600: hosts and accounts, and tokens when there is no
-keyring) and `config.zon` (preferences and aliases). Concurrent commands
+keyring) and `config.zon` (preferences and aliases). Saving a mode or glab
+alias moves preferences to `config-v2.zon` so older smith versions cannot
+erase those settings. The original file stays available to older versions.
+Concurrent commands
 coordinate updates through `hosts.zon.lock` and share one token renewal
 per account through `refresh-<hash>.lock`.
 
@@ -285,6 +292,54 @@ that reads `SKILL.md` files) to use smith: install it once with
 mkdir -p ~/.claude/skills/smith
 smith help skill > ~/.claude/skills/smith/SKILL.md
 ```
+
+## glab mode
+
+Put `--mode` before the command to choose the syntax for one invocation.
+Both modes use smith's Forgejo login and the same repository.
+
+```sh
+smith --mode glab mr list -R team/site -F json
+smith --mode gh pr list -R team/site
+```
+
+To make glab syntax the default, run `smith config set mode glab` first.
+This saves your preferences in `config-v2.zon`, where older Smith versions
+cannot overwrite the mode. Use `smith config path` to find that file for
+later edits.
+
+```sh
+smith config set mode glab
+smith mr create -s fix-nav -b main -t 'Fix navigation' -d 'Keep the menu open'
+smith ci list --ref main
+smith --mode gh pr checks
+smith config unset mode
+```
+
+Here `-b` selects the target branch and `-d` supplies the description. Use
+`--draft` to open a draft. The example assumes `fix-nav` is already pushed.
+With `--fill`, add `--push=false` to keep git from pushing the current branch.
+
+`smith config get mode` reports the saved default. `smith config set mode gh`
+and `smith config unset mode` both restore gh syntax. See the [glab mode
+guide](docs/glab.md) for aliases, completions and command coverage.
+
+## Stacked pull requests
+
+`smith stack` works in both modes. Start on the branch that should receive
+the first pull request. Each save commits a layer on its own branch.
+
+```sh
+smith stack create navigation
+smith stack save -m 'Add the menu model' src/menu.zig
+smith stack save -m 'Render the menu' src/view.zig
+smith stack sync
+```
+
+`sync` pushes the branches and opens pull requests in order. Use
+`smith stack sync --skip-push` to replay changes locally. See
+[working with stacks](docs/stacks.md) for existing commits, reordering,
+review feedback and recovery.
 
 ## Tools that expect gt or fj
 
@@ -347,6 +402,9 @@ mise install          # Zig 0.17.1, shellcheck, nfpm
 mise run build        # zig-out/bin/smith
 mise run test         # unit and invocation tests (-Dtest-filter=... for a subset)
 mise run check        # the gate: zig fmt --check, shellcheck, installer and packaging checks, tests, safe build
+mise run upstream     # compare gh, gt, fj, glab and the Forgejo API with their recorded releases
+mise run upstream --refresh glab  # recheck even when the glab version matches
+mise run glab-inventory          # verify the command inventory against the built CLI
 mise run dist         # release archives, .deb and .rpm packages and the source tarball in dist/
 mise run aur 0.9.0    # the Arch PKGBUILDs for a published release (0.9.0 or later), in dist/aur
 mise run coverage     # line coverage under kcov (needs kcov installed)

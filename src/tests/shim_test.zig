@@ -93,7 +93,7 @@ test "shim install fj waits until fj's own logins are out of the way" {
     try h.expectRun(0, &.{ "shim", "uninstall", "fj" });
 }
 
-test "shim run answers without installing, and knows only gt and fj" {
+test "shim run answers without installing, and rejects unknown tools" {
     var h: Harness = undefined;
     try h.init(&.{}, .{});
     defer h.deinit();

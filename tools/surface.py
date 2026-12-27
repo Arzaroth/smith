@@ -1,12 +1,15 @@
-"""Records the command surface of gh, gt and fj and the Forgejo API.
+"""Records the command surface of gh, gt, fj and glab and the Forgejo API.
 
   surface.py pin <tool> [<version>]   rewrite the tool's recorded surface
-  surface.py check [<tool>...]        compare the latest releases with it
+  surface.py check [--refresh] [<tool>...]        compare the latest releases with it
 
 `check` exits 1 when a newer release adds, removes or changes anything. Only
-names, flags, arity and JSON field names and types are kept, never help text.
-Forgejo records endpoints and schemas from the release tag. The downloaded
-programs run in bubblewrap, without network or a real home.
+names, flags, arity, JSON field names and types are kept. gh, gt and fj
+run in bubblewrap without network or a real home. glab's --help omits
+flag value types, so the checker reads the reference pages in its source
+archive without executing glab. --refresh also compares the recorded
+commands when the release version is unchanged. Forgejo records endpoints
+and schemas from the release tag.
 """
 
 import concurrent.futures
@@ -25,11 +28,32 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 GH = "https://api.github.com/repos/cli/cli/releases"
 GT = "https://gitea.com/api/v1/repos/gitea/cli/releases"
 FJ = "https://codeberg.org/api/v1/repos/forgejo-contrib/forgejo-cli/releases"
+GLAB = "https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/releases"
 TOOLS = {
     "gh": (GH, r"linux_amd64\.tar\.gz$", r"checksums\.txt$", ROOT / "tools/gh.zon"),
     "gt": (GT, r"linux-amd64\.xz$", r"linux-amd64\.xz\.sha256$", ROOT / "src/shim/gt.zon"),
     # fj publishes no checksums.
     "fj": (FJ, r"x86_64-linux\.tar\.gz$", None, ROOT / "src/shim/fj.zon"),
+    "glab": (GLAB, r"_source\.tar\.gz$", r"checksums\.txt$", ROOT / "src/glab/glab.zon"),
+}
+# Flags glab still takes but leaves out of its reference.
+RETIRED = {
+    ("mr", "note"): [("m", "message", "string"), ("", "unique", "")],
+    ("mr", "list"): [("", "mine", ""), ("O", "opened", "")],
+    ("mr", "merge"): [("", "when-pipeline-succeeds", "")],
+    ("issue", "list"): [("M", "mine", ""), ("o", "opened", "")],
+}
+# How many arguments glab takes where its usage lines say otherwise.
+ARITY = {
+    ("stack", "create"): (0, 1),
+    ("stack", "save"): (0, None),
+    ("stack", "amend"): (0, None),
+    ("auth", "docker-helper"): (0, 1),
+    ("ci", "delete"): (0, 1),
+    **{("mr", verb): (0, None) for verb in ("approve", "close", "delete", "reopen", "revoke", "subscribe", "unsubscribe")},
+    ("mr", "checkout"): (1, 1),
+    **{(kind, verb): (1, 1) for kind in ("issue", "incident") for verb in ("close", "reopen")},
+    **{("variable", verb): (1, 2) for verb in ("set", "update")},
 }
 FLAG = re.compile(r"^\s+(?:-(\w), )?--([\w-]+)(?:[ ]?(\[?\S+(?: \S+)*))?(?:\s{2,}.*|\s*)$")
 
@@ -45,12 +69,17 @@ def fetch(url):
 
 def release(tool, version=None):
     base = TOOLS[tool][0]
+    if tool == "glab":
+        return json.loads(fetch(f"{base}/v{version}" if version else f"{base}/permalink/latest"))
     return json.loads(fetch(f"{base}/tags/v{version}" if version else f"{base}/latest"))
 
 
 def download(tool, info, directory):
     _, wanted, sums, _ = TOOLS[tool]
-    assets = {a["name"]: a["browser_download_url"] for a in info["assets"]}
+    if tool == "glab":
+        assets = {a["name"]: a["direct_asset_url"] for a in info["assets"]["links"]}
+    else:
+        assets = {a["name"]: a["browser_download_url"] for a in info["assets"]}
     name = next(n for n in assets if re.search(wanted, n))
     data = fetch(assets[name])
     if sums:
@@ -61,6 +90,9 @@ def download(tool, info, directory):
     else:
         print(f"note: {tool} publishes no checksum for {name}", file=sys.stderr)
     program = directory / tool
+    if tool == "glab":
+        program.write_bytes(data)
+        return program
     if name.endswith(".xz"):
         program.write_bytes(lzma.decompress(data))
     else:
@@ -220,8 +252,75 @@ UNTOLD = {
     "pr review request": {"max": None},
 }
 
+def alternatives(part):
+    """The choices inside one bracketed word, split at its own ` | `s."""
+    inner = part[1:-1] if part[0] + part[-1] in ("[]", "{}") else part
+    out, depth = [""], 0
+    for word in re.split(r"( +)", inner):
+        if word == "|" and depth == 0:
+            out.append("")
+            continue
+        depth += sum(word.count(c) for c in "<[{") - sum(word.count(c) for c in ">]}")
+        out[-1] += word
+    return [o.strip() for o in out]
+
+
+def reference(text, path):
+    """One page of glab's generated reference."""
+    blocks = {}
+    for title, block in re.findall(r"^(?:## ([^\n]*)\n\n)?```plaintext\n(.*?)^```", text, re.M | re.S):
+        blocks.setdefault(title, block.splitlines())
+    usage = next((b[0] for b in blocks.values() if b[0].startswith("glab ")), "")
+    low = high = 0
+    many = False
+    skip = False
+    own = re.sub(r" \[-- .*", "", usage)
+    for part in words(own)[1 + len(path):]:
+        if skip or part in ("[flags]", "[command]", "<command>") or part.startswith(("--", "[--")):
+            skip = not skip and part.startswith("--")
+            continue
+        choices = [c for c in alternatives(part) if not c.startswith("-")] or [part]
+        many = many or "..." in part
+        needed = [len([w for w in words(c) if not w.startswith("[")]) for c in choices]
+        low += 0 if part.startswith("[") else min(needed)
+        high += max(len(words(c)) for c in choices)
+    low, high = ARITY.get(tuple(path), (low, None if many else high))
+    flags = {}
+    for title in ("Options", "Options inherited from parent commands"):
+        for m in map(FLAG.match, blocks.get(title, [])):
+            if m and m[2] != "help":
+                flags.setdefault(m[2], flag(*m.groups()))
+    if path == ["repo", "create"] and "readme" in flags:
+        flags["readme"]["kind"] = "none"
+    for retired in RETIRED.get(tuple(path), []):
+        flags.setdefault(retired[1], flag(*retired))
+    return {
+        "aliases": sorted(set(blocks.get("Aliases", [])) - set(path[-1:])),
+        "runs": bool(usage) and "<command>" not in words(usage),
+        "min": low,
+        "max": high,
+        "flags": sorted(flags.values(), key=lambda f: f["long"]),
+        "gitflags": "[-- " in usage,
+    }
+
+
+def pages(archive):
+    nodes = {}
+    with tarfile.open(archive) as tar:
+        for member in tar:
+            _, found, page = member.name.partition("docs/source/")
+            if not found or not page.endswith(".md") or not member.isfile():
+                continue
+            path = tuple(page.removesuffix(".md").removesuffix("/_index").split("/"))
+            text = tar.extractfile(member).read().decode()
+            if text.startswith("---\ntitle: '`glab "):
+                nodes[path] = reference(text, list(path))
+    return nodes
+
 
 def crawl(tool, program):
+    if tool == "glab":
+        return pages(program)
     parse = clap if tool == "fj" else cobra
     nodes, level = {}, [()]
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
@@ -282,7 +381,8 @@ def describe(line):
     path = re.search(r'\.path = "([^"]*)"', line)[1]
     flags = {m[1]: m[0] for m in re.finditer(r'\.\{ \.long = "([^"]*)"[^}]*\}', line)}
     fields = re.search(r"\.json = \.\{([^}]*)\}", line)
-    rest = re.sub(r"\.flags = \.\{( \.\{[^}]*\},?)* \}|\.json = \.\{[^}]*\}", "", line)
+    rest = re.sub(r", \.(?:flags|json) = \.\{(?:[^{}]|\{[^{}]*\})*\}", "", line)
+    rest = re.findall(r'"(?:\\.|[^"\\])*"|\w+|[^\s]', rest)
     return path, flags, set(re.findall(r'"([^"]*)"', fields[1])) if fields else set(), rest
 
 
@@ -373,10 +473,10 @@ def api_diff(old, new):
     return [f"- {line}" for line in sorted(before - after)] + [f"+ {line}" for line in sorted(after - before)]
 
 
-def compare_api():
+def compare_api(refresh=False):
     pinned, *recorded = API_RECORD.read_text().splitlines()
     latest = api_version()
-    changes = [] if latest == pinned else api_diff(recorded, api_surface(latest))
+    changes = [] if latest == pinned and not refresh else api_diff(recorded, api_surface(latest))
     label = pinned if latest == pinned else f"{pinned} -> {latest}"
     return bool(changes), "\n  ".join([f"forgejo {label}: {len(changes)} API differences", *changes])
 
@@ -394,23 +494,23 @@ def pin(tool, version=None):
     print(f"{tool}: {text.count('.path = ')} commands recorded in {TOOLS[tool][3].relative_to(ROOT)}")
 
 
-def compare(tool):
+def compare(tool, refresh=False):
     if tool == "forgejo":
-        return compare_api()
+        return compare_api(refresh)
     recorded = TOOLS[tool][3].read_text()
     pinned = re.search(r'\.version = "([^"]*)"', recorded)[1]
     info = release(tool)
     latest = info["tag_name"].lstrip("v")
-    if latest == pinned:
+    if latest == pinned and not refresh:
         return False, f"{tool} {pinned}: up to date"
     latest_text = subprocess.run(["zig", "fmt", "--stdin"], input=surface(tool, info), text=True, capture_output=True, check=True).stdout
     found = list(differences(recorded, latest_text))
     return bool(found), "\n  ".join([f"{tool} {pinned} -> {latest}: {len(found)} differences", *found])
 
 
-def check(tools):
+def check(tools, refresh=False):
     with concurrent.futures.ThreadPoolExecutor() as pool:
-        results = list(pool.map(compare, tools or [*TOOLS, "forgejo"]))
+        results = list(pool.map(lambda tool: compare(tool, refresh), tools or [*TOOLS, "forgejo"]))
     print("\n".join(text for _, text in results))
     return int(any(changed for changed, _ in results))
 
@@ -419,6 +519,8 @@ if __name__ == "__main__":
     match sys.argv[1:]:
         case ["pin", tool, *version] if (tool == "forgejo" or tool in TOOLS) and len(version) < 2:
             pin(tool, *version)
+        case ["check", "--refresh", *tools] if all(t == "forgejo" or t in TOOLS for t in tools):
+            sys.exit(check(tools, refresh=True))
         case ["check", *tools] if all(t == "forgejo" or t in TOOLS for t in tools):
             sys.exit(check(tools))
         case _:

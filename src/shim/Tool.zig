@@ -22,12 +22,14 @@ exit: Exit,
 expand: ?*const fn (*Ctx, []const []const u8) anyerror![]const []const u8 = null,
 /// Set to `json` in this variable, failures print as one JSON object.
 error_format: ?[]const u8 = null,
+help: ?*const fn (*Ctx, *std.Io.Writer, *const Invocation) anyerror!void = null,
 
 pub const Answer = struct {
     path: []const u8,
     /// Every flag `run` honours, beside the ones handled here.
     takes: []const []const u8 = &.{},
     run: *const fn (*Ctx, *const Invocation) anyerror!u8,
+    local_dry_run: bool = false,
 };
 
 /// Commands below `path` (or `path` itself) that will never have an answer.
@@ -87,7 +89,7 @@ fn writeFailure(err: *std.Io.Writer, code: u8, said: []const u8) !void {
     try err.writeByte('\n');
 }
 
-fn execute(tool: *const Tool, ctx: *Ctx, given: []const []const u8) !u8 {
+pub fn execute(tool: *const Tool, ctx: *Ctx, given: []const []const u8) !u8 {
     const argv = if (tool.expand) |expand| try expand(ctx, given) else given;
     if (tool.grammar.dialect == .cobra and argv.len == 1 and std.mem.eql(u8, argv[0], "--version")) return tool.execute(ctx, &.{"version"});
     const inv = surface.parse(ctx.alloc, tool.grammar, argv, ctx.err) catch |e| {
@@ -98,8 +100,12 @@ fn execute(tool: *const Tool, ctx: *Ctx, given: []const []const u8) !u8 {
     if (inv.help or !runs) {
         const code = if (inv.help) 0 else tool.exit.no_command;
         const w = if (code == 0) ctx.out else ctx.err;
-        try w.print("smith answering as {s}, {s} {s}.\n\n", .{ tool.name, tool.title, tool.grammar.surface.version });
-        try surface.writeHelp(w, tool.name, tool.grammar, inv.command);
+        if (tool.help) |help| {
+            try help(ctx, w, &inv);
+        } else {
+            try w.print("smith answering as {s}, {s} {s}.\n\n", .{ tool.name, tool.title, tool.grammar.surface.version });
+            try surface.writeHelp(w, tool.name, tool.grammar, inv.command);
+        }
         return code;
     }
 
@@ -145,7 +151,7 @@ fn execute(tool: *const Tool, ctx: *Ctx, given: []const []const u8) !u8 {
     };
     ctx.sudo = inv.get("sudo");
     ctx.debug = inv.on("debug");
-    return if (inv.on("dry-run")) rehearse(ctx, answer, &inv) else answer.run(ctx, &inv);
+    return if (inv.on("dry-run") and !answer.local_dry_run) rehearse(ctx, answer, &inv) else answer.run(ctx, &inv);
 }
 
 /// Runs the command with its writes withheld and prints those instead.

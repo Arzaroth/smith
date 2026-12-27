@@ -12,7 +12,7 @@ const discussion = @import("discussion.zig").For(.pull);
 const issue = @import("issue.zig");
 
 const selector_usage = "[<number> | <url> | <branch>]";
-const draft_prefix = "WIP: ";
+pub const draft_prefix = "WIP: ";
 
 pub const command: cli.Command = .{
     .name = "pr",
@@ -245,6 +245,12 @@ const Found = struct {
 /// as pushed: the owner and branch of its upstream. An open one first, else
 /// the most recently updated closed or merged one.
 pub fn find(ctx: *Ctx, client: *api.Client, r: repo.Repo, sel: ?[]const u8) !Found {
+    return findIn(ctx, client, r, sel, .any);
+}
+
+pub const BranchState = enum { any, opened, closed, merged };
+
+pub fn findIn(ctx: *Ctx, client: *api.Client, r: repo.Repo, sel: ?[]const u8, wanted: BranchState) !Found {
     if (sel) |s| if (common.parseNumber(s)) |n| {
         const v = try client.getValue(try r.path(ctx.alloc, "/pulls/{d}", .{n}));
         return .{ .pr = try api.decode(types.PullRequest, ctx, v), .value = v };
@@ -265,11 +271,13 @@ pub fn find(ctx: *Ctx, client: *api.Client, r: repo.Repo, sel: ?[]const u8) !Fou
         }
     }
     for ([_][]const u8{ "open", "closed" }) |state| {
+        if (wanted != .any and (wanted == .opened) != std.mem.eql(u8, state, "open")) continue;
         const path = try r.path(ctx.alloc, "/pulls?state={s}&sort=recentupdate", .{state});
         const values = try client.listValues(path, if (std.mem.eql(u8, state, "open")) 500 else 100, null);
         for (values) |v| {
             const pr = try api.decode(types.PullRequest, ctx, v);
             if (!std.mem.eql(u8, pr.head.ref, branch)) continue;
+            if ((wanted == .merged and !pr.merged) or (wanted == .closed and pr.merged)) continue;
             const head_owner = if (pr.head.repo) |hr| (if (hr.owner) |o| o.login else "") else "";
             if (std.ascii.eqlIgnoreCase(head_owner, owner)) return .{ .pr = pr, .value = v };
         }
@@ -436,7 +444,7 @@ fn diff(ctx: *Ctx, args: *const cli.Args) !u8 {
 /// as pushed to its upstream's remote, prefixed with the owner when that
 /// remote is a fork. The pushed branch must carry the local branch's name: a
 /// branch cut from origin/main tracks main, which is not what it holds.
-fn headFor(ctx: *Ctx, args: *const cli.Args, r: repo.Repo) !struct { head: []const u8, branch: []const u8 } {
+pub fn headFor(ctx: *Ctx, args: *const cli.Args, r: repo.Repo) !struct { head: []const u8, branch: []const u8 } {
     if (args.get("head")) |h| {
         const branch = if (std.mem.indexOfScalar(u8, h, ':')) |i| h[i + 1 ..] else h;
         return .{ .head = h, .branch = branch };
@@ -461,11 +469,11 @@ fn headFor(ctx: *Ctx, args: *const cli.Args, r: repo.Repo) !struct { head: []con
     return .{ .head = branch, .branch = branch };
 }
 
-const Fill = struct { title: []const u8, body: []const u8 };
+pub const Fill = struct { title: []const u8, body: []const u8 };
 
 /// Title and body from the commits between the base and HEAD: one commit's
 /// subject and body, or the branch name and a list of subjects.
-fn fillFromCommits(ctx: *Ctx, r: repo.Repo, base: []const u8, branch: []const u8) !Fill {
+pub fn fillFromCommits(ctx: *Ctx, r: repo.Repo, base: []const u8, branch: []const u8) !Fill {
     const remote = r.remote orelse "origin";
     const range = try std.fmt.allocPrint(ctx.alloc, "{s}/{s}..HEAD", .{ remote, base });
     const shas = try git.capture(ctx, &.{ "log", "--reverse", "--format=%H", range }) orelse "";
@@ -657,28 +665,7 @@ fn merge(ctx: *Ctx, args: *const cli.Args) !u8 {
         .merge_when_checks_succeed = auto,
         .force_merge = args.has("admin"),
     }, .{ .emit_null_optional_fields = false });
-    var tries: u32 = 0;
-    const resp = while (true) : (tries += 1) {
-        const answer = try client.raw(.POST, try r.path(ctx.alloc, "/pulls/{d}/merge", .{pr.number}), .{ .body = merge_body });
-        // Forgejo says "try again later" both while it is still checking the
-        // branch (after a push or an update), which settles in seconds, and
-        // for conflicts, which do not.
-        const busy = answer.status == 405 and std.mem.indexOf(u8, api.errorMessage(ctx.alloc, answer.body) orelse "", "try again later") != null;
-        if (!busy or tries == merge_retries) break answer;
-        if (tries == 0) try ctx.err.print("- Forgejo cannot merge #{d} yet; retrying for a few seconds\n", .{pr.number});
-        try ctx.io.sleep(.fromSeconds(1), .awake);
-    };
-    if (!resp.ok()) {
-        const msg = api.errorMessage(ctx.alloc, resp.body);
-        return switch (resp.status) {
-            405 => if (std.mem.indexOf(u8, msg orelse "", "try again later") != null)
-                ctx.fail("pull request #{d} cannot be merged: it has conflicts, or Forgejo is still checking it; see {s}", .{ pr.number, pr.html_url })
-            else
-                ctx.fail("pull request #{d} is not mergeable: {s}", .{ pr.number, msg orelse "checks, reviews or conflicts are in the way" }),
-            409 => ctx.fail("pull request #{d} cannot be merged now: {s}", .{ pr.number, msg orelse "it changed while merging, or is already scheduled" }),
-            else => client.failStatus(.POST, "/pulls/merge", resp),
-        };
-    }
+    const resp = try submitMerge(ctx, &client, r, pr.number, pr.html_url, merge_body);
     // Forgejo answers 201 when it schedules the merge, 200 when the checks
     // already passed and it merged at once.
     if (auto and resp.status == 201) {
@@ -688,6 +675,32 @@ fn merge(ctx: *Ctx, args: *const cli.Args) !u8 {
     try ctx.err.print("✓ Merged pull request #{d} ({s}) with {s}\n", .{ pr.number, pr.title, method.? });
     if (delete) try deleteLocalBranch(ctx, r, pr, true);
     return 0;
+}
+
+pub fn submitMerge(ctx: *Ctx, client: *api.Client, r: repo.Repo, number: i64, url: []const u8, merge_body: []const u8) !api.Client.Response {
+    var tries: u32 = 0;
+    const resp = while (true) : (tries += 1) {
+        const answer = try client.raw(.POST, try r.path(ctx.alloc, "/pulls/{d}/merge", .{number}), .{ .body = merge_body });
+        // Forgejo says "try again later" both while it is still checking the
+        // branch (after a push or an update), which settles in seconds, and
+        // for conflicts, which do not.
+        const busy = answer.status == 405 and std.mem.indexOf(u8, api.errorMessage(ctx.alloc, answer.body) orelse "", "try again later") != null;
+        if (!busy or tries == merge_retries) break answer;
+        if (tries == 0) try ctx.err.print("- Forgejo cannot merge #{d} yet; retrying for a few seconds\n", .{number});
+        try ctx.io.sleep(.fromSeconds(1), .awake);
+    };
+    if (!resp.ok()) {
+        const msg = api.errorMessage(ctx.alloc, resp.body);
+        return switch (resp.status) {
+            405 => if (std.mem.indexOf(u8, msg orelse "", "try again later") != null)
+                ctx.fail("pull request #{d} cannot be merged: it has conflicts, or Forgejo is still checking it; see {s}", .{ number, url })
+            else
+                ctx.fail("pull request #{d} is not mergeable: {s}", .{ number, msg orelse "checks, reviews or conflicts are in the way" }),
+            409 => ctx.fail("pull request #{d} cannot be merged now: {s}", .{ number, msg orelse "it changed while merging, or is already scheduled" }),
+            else => client.failStatus(.POST, "/pulls/merge", resp),
+        };
+    }
+    return resp;
 }
 
 const merge_retries = 5;
@@ -774,7 +787,7 @@ fn isDraft(pr: types.PullRequest) bool {
     return pr.draft or !std.mem.eql(u8, withoutDraftPrefix(pr.title), pr.title);
 }
 
-fn withoutDraftPrefix(title: []const u8) []const u8 {
+pub fn withoutDraftPrefix(title: []const u8) []const u8 {
     for (wip_prefixes) |p| {
         if (title.len >= p.len and std.ascii.eqlIgnoreCase(title[0..p.len], p))
             return std.mem.trimStart(u8, title[p.len..], " ");

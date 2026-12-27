@@ -1,9 +1,13 @@
 # Command line
 
-The command tree is data: every command is a `cli.Command` (name, summary,
-usage, flags, subcommands, `run` function, argument bounds). `app.root` holds
-the tree; `smith completion` and `--help` are generated from it, so a new flag
-exists everywhere once it is declared.
+`app.dispatch` selects the [command mode](../features/settings.md#glab-mode)
+before expanding aliases or parsing command flags. A leading `--mode` wins
+over the saved preference for this invocation. In glab mode, `Tool.execute`
+uses the recorded glab grammar. Translated commands that delegate to
+`app.execute` go directly to the native tree, avoiding another mode lookup.
+
+The default gh syntax uses `app.root`, a tree of `cli.Command` values
+containing names, summaries, flags, subcommands and handlers.
 
 - **Parsing** (`cli.parse`): long flags (`--state closed`, `--state=closed`),
   short flags with attached or separate values (`-L5`, `-L 5`), clustered
