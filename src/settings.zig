@@ -56,19 +56,25 @@ pub fn path(ctx: *Ctx) ![]const u8 {
     return current;
 }
 
+pub const Loaded = struct { prefs: Settings, source: []const u8 };
+
+pub fn loadWithSource(ctx: *Ctx) !Loaded {
+    const p = try path(ctx);
+    return .{ .prefs = try read(ctx, p, false), .source = std.fs.path.basename(p) };
+}
+
 pub fn load(ctx: *Ctx) !Settings {
-    return read(ctx, false);
+    return (try loadWithSource(ctx)).prefs;
 }
 
 /// Like `load`, but a file that does not parse is reported and ignored, so
 /// a broken `config.zon` never blocks the commands that could repair it.
 pub fn loadLenient(ctx: *Ctx) !Settings {
-    return read(ctx, true);
+    if (ctx.getenv("SMITH_CONFIG_DIR") == null and try @import("platform.zig").configRoot(ctx.alloc, ctx.env) == null) return .{};
+    return read(ctx, try path(ctx), true);
 }
 
-fn read(ctx: *Ctx, lenient: bool) !Settings {
-    if (lenient and ctx.getenv("SMITH_CONFIG_DIR") == null and try @import("platform.zig").configRoot(ctx.alloc, ctx.env) == null) return .{};
-    const p = try path(ctx);
+fn read(ctx: *Ctx, p: []const u8, lenient: bool) !Settings {
     const bytes = Io.Dir.cwd().readFileAllocOptions(ctx.io, p, ctx.alloc, .limited(1024 * 1024), .of(u8), 0) catch |e| switch (e) {
         error.FileNotFound => return .{},
         else => return ctx.fail("cannot read {s}: {t}", .{ p, e }),
