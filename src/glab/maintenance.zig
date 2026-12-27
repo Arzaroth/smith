@@ -61,7 +61,7 @@ fn prune(ctx: *Ctx, inv: *const Invocation) !u8 {
     const state = try lock.read(stack.State, .{});
     var lines = std.mem.tokenizeScalar(u8, branches, '\n');
     var deletes: std.Io.Writer.Allocating = .init(ctx.alloc);
-    var count: usize = 0;
+    var selected: std.StringHashMapUnmanaged(Str) = .empty;
     outer: while (lines.next()) |line| {
         var it = std.mem.tokenizeScalar(u8, line, ' ');
         const sha = it.next() orelse continue;
@@ -86,13 +86,25 @@ fn prune(ctx: *Ctx, inv: *const Invocation) !u8 {
             } else continue;
         }
         try deletes.writer.print("delete refs/heads/{s} {s}\n", .{ try git.safeName(ctx, "branch", name), sha });
-        count += 1;
+        try selected.put(ctx.alloc, name, sha);
         try ctx.out.print("{s}\n", .{name});
     }
+    const count = selected.count();
     if (count == 0 or inv.on("dry-run")) return 0;
     if (!try ctx.confirm(try fmt(ctx.alloc, "Delete {d} local branches?", .{count}), inv.on("yes"))) return error.Canceled;
     if (!eq(branches, try stack.capture(ctx, &.{ "for-each-ref", "--format=%(objectname) %(refname:strip=2) %(worktreepath)", "refs/heads" }))) return ctx.fail("branch list changed, run prune again", .{});
     try git.updateRefs(ctx, deletes.written());
+    var worktrees = std.mem.tokenizeScalar(u8, try stack.capture(ctx, &.{ "worktree", "list", "--porcelain" }), '\n');
+    const prefix = "branch refs/heads/";
+    var restored = false;
+    while (worktrees.next()) |line| {
+        if (!std.mem.startsWith(u8, line, prefix)) continue;
+        const name = line[prefix.len..];
+        const sha = selected.get(name) orelse continue;
+        try git.updateRefs(ctx, try fmt(ctx.alloc, "create refs/heads/{s} {s}\n", .{ name, sha }));
+        restored = true;
+    }
+    if (restored) return ctx.fail("a branch was checked out during pruning and has been restored", .{});
     return 0;
 }
 fn changelog(ctx: *Ctx, inv: *const Invocation) !u8 {
