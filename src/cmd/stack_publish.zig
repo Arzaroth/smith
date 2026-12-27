@@ -39,19 +39,16 @@ fn fastForward(ctx: *Ctx, name: Str, l: *stack.Layer, current: Str) !void {
         l.pending_push = "";
         return;
     }
-    if (l.pushed.len == 0) {
-        if (ls.len != 0) return ctx.fail("remote branch {s} already exists", .{l.branch});
-        return;
-    }
-    if (ls.len == 0) return ctx.fail("published branch {s} has been deleted remotely", .{l.branch});
     if (eq(advertised, l.pushed)) return;
+    if (ls.len == 0) return ctx.fail("published branch {s} has been deleted remotely", .{l.branch});
+    if (l.pushed.len == 0 and l.pending_push.len == 0) return ctx.fail("remote branch {s} already exists", .{l.branch});
     const tip = try fetchTip(ctx, name, l.branch);
     const local = try stack.branchTip(ctx, l.branch);
-    if (eq(tip, local)) {
-        l.pushed = tip;
-        return;
+    const pending = l.pending_push.len != 0 and try git.capture(ctx, &.{ "merge-base", "--is-ancestor", l.pending_push, tip }) != null;
+    if (!pending) {
+        if (l.pushed.len == 0) return ctx.fail("remote branch {s} already exists", .{l.branch});
+        if (!eq(tip, local) and try git.capture(ctx, &.{ "merge-base", "--is-ancestor", l.pushed, tip }) == null) return ctx.fail("remote history changed for {s}, inspect it before syncing", .{l.branch});
     }
-    if (try git.capture(ctx, &.{ "merge-base", "--is-ancestor", l.pushed, tip }) == null) return ctx.fail("remote history changed for {s}, inspect it before syncing", .{l.branch});
     if (try git.capture(ctx, &.{ "merge-base", "--is-ancestor", tip, local }) == null) {
         if (try git.capture(ctx, &.{ "merge-base", "--is-ancestor", local, tip }) == null) return ctx.fail("local and remote changes diverged on {s}", .{l.branch});
         if (eq(current, l.branch)) {
@@ -60,6 +57,7 @@ fn fastForward(ctx: *Ctx, name: Str, l: *stack.Layer, current: Str) !void {
         } else try git.run(ctx, &.{ "update-ref", ref, tip, local });
     }
     l.pushed = tip;
+    l.pending_push = "";
 }
 fn eq(a: Str, b: Str) bool {
     return std.mem.eql(u8, a, b);
