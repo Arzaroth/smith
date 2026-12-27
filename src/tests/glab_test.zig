@@ -1089,3 +1089,25 @@ test "glab draft publication stops after an uncertain response until drafts are 
     try h.expectRun(0, &(draft_cmd ++ [_][]const u8{ "delete", "7", "1", "-R", "o/r", "--yes" }));
     try h.expectRun(0, &create);
 }
+
+test "glab preferences survive a legacy writer replacing config.zon" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "config", "set", "editor", "vim" });
+    try h.expectRun(0, &.{ "config", "set", "mode", "glab" });
+    try h.expectRun(0, &.{ "alias", "set", "mine", "mr list --mine" });
+    try h.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "config/config.zon", .data = ".{ .editor = \"nano\" }" });
+    try h.expectRun(0, &.{ "config", "path" });
+    try h.expectOut("config-v2.zon");
+    try h.expectRun(0, &.{ "config", "get", "mode" });
+    try h.expectOut("glab");
+    try h.expectRun(0, &.{ "alias", "list" });
+    try h.expectOut("mr list --mine");
+    try h.expectRun(0, &.{ "config", "get", "editor" });
+    try h.expectOut("vim");
+    try h.expectRun(0, &.{ "config", "unset", "mode" });
+    try h.expectRun(0, &.{ "config", "path" });
+    try h.expectOut("config-v2.zon");
+    try h.expectOut("hosts.zon");
+}
