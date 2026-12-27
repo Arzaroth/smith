@@ -318,8 +318,25 @@ fn rebasing(ctx: *Ctx) !bool {
 fn rebaseFile(ctx: *Ctx, r: *const Replay, name: Str) !Str {
     return std.fs.path.join(ctx.alloc, &.{ r.worktree, "rebase-merge", name });
 }
+fn matchesRange(ctx: *Ctx, r: *const Replay) !bool {
+    const span = try fmt(ctx.alloc, "{s}..{s}", .{ r.order[r.step].parent, r.old[r.step] });
+    var commits = std.mem.tokenizeAny(u8, try capture(ctx, &.{ "rev-list", "--reverse", span }), "\r\n");
+    if (commits.peek() == null) return false;
+    for ([_]Str{ "done", "git-rebase-todo" }) |name| {
+        const path = try rebaseFile(ctx, r, name);
+        const data = std.Io.Dir.cwd().readFileAlloc(ctx.io, path, ctx.alloc, .limited(16 * 1024 * 1024)) catch return false;
+        var lines = std.mem.tokenizeAny(u8, data, "\r\n");
+        while (lines.next()) |line| {
+            var fields = std.mem.tokenizeAny(u8, line, " \t");
+            const action = fields.next() orelse continue;
+            if (!eq(action, "pick") and !eq(action, "p")) return false;
+            if (!eq(fields.next() orelse return false, commits.next() orelse return false)) return false;
+        }
+    }
+    return commits.next() == null;
+}
 fn checkStep(ctx: *Ctx, r: *const Replay) !void {
-    if (r.token.len == 0 or r.step >= r.old.len or r.step > r.tips.len) return ctx.fail("invalid replay step", .{});
+    if (r.token.len == 0 or r.step >= r.order.len or r.step >= r.old.len or r.step > r.tips.len) return ctx.fail("invalid replay step", .{});
     const dir = std.Io.Dir.cwd();
     const marker = try rebaseFile(ctx, r, "smith-step");
     if (dir.readFileAlloc(ctx.io, marker, ctx.alloc, .limited(128))) |saved| {
@@ -333,6 +350,7 @@ fn checkStep(ctx: *Ctx, r: *const Replay) !void {
         const data = dir.readFileAlloc(ctx.io, try rebaseFile(ctx, r, name), ctx.alloc, .limited(128)) catch return ctx.fail("cannot verify the active rebase belongs to this stack", .{});
         if (!eq(std.mem.trimEnd(u8, data, "\r\n"), value)) return ctx.fail("another rebase is in progress", .{});
     }
+    if (!try matchesRange(ctx, r)) return ctx.fail("active rebase does not match the saved replay range", .{});
     try dir.writeFile(ctx.io, .{ .sub_path = marker, .data = r.token, .flags = .{ .exclusive = true } });
 }
 fn committed(ctx: *Ctx, r: *const Replay) !bool {
