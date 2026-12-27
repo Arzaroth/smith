@@ -151,20 +151,35 @@ fn summary(path: []const u8) []const u8 {
     return "";
 }
 
+fn usage(ctx: *Ctx, c: surface.Command) ![]const u8 {
+    if (std.mem.startsWith(u8, c.path, "stack ")) {
+        for (@import("../cmd/stack.zig").command.subs) |sub| if (common.eql(sub.name, c.path[6..])) return sub.usage;
+    }
+    var parts: std.ArrayList([]const u8) = .empty;
+    for (0..c.min) |_| try parts.append(ctx.alloc, "<arg>");
+    if (c.max) |max| {
+        for (c.min..max) |_| try parts.append(ctx.alloc, "[<arg>]");
+    } else try parts.append(ctx.alloc, "[<arg>...]");
+    return std.mem.join(ctx.alloc, " ", parts.items);
+}
+
 fn children(ctx: *Ctx, visible: *const surface.Surface, parent: []const u8) ![]const cli.Command {
     var subs: std.ArrayList(cli.Command) = .empty;
     for (visible.commands) |c| {
         const name = c.below(parent) orelse continue;
         var flags: std.ArrayList(cli.Flag) = .empty;
         for (c.flags) |f| try flags.append(ctx.alloc, .{ .long = f.long, .short = f.short, .value = if (f.kind == .none) null else "value", .help = "" });
-        try subs.append(ctx.alloc, .{ .name = name, .summary = summary(c.path), .flags = flags.items, .subs = try children(ctx, visible, c.path) });
+        try subs.append(ctx.alloc, .{ .name = name, .summary = summary(c.path), .usage = try usage(ctx, c), .flags = flags.items, .subs = try children(ctx, visible, c.path) });
     }
     if (parent.len == 0) {
         try subs.append(ctx.alloc, @import("../cmd/shim.zig").command);
         try subs.append(ctx.alloc, @import("../cmd/help.zig").command);
-    } else if (common.eql(parent, "config")) {
-        for (@import("../cmd/settings.zig").config_command.subs) |sub| {
-            if (shared(&.{ parent, sub.name })) try subs.append(ctx.alloc, sub);
+    } else {
+        for (app.root.subs) |group| {
+            if (!common.eql(parent, group.name)) continue;
+            for (group.subs) |sub| {
+                if (shared(&.{ parent, sub.name })) try subs.append(ctx.alloc, sub);
+            }
         }
     }
     return subs.items;
@@ -172,5 +187,5 @@ fn children(ctx: *Ctx, visible: *const surface.Surface, parent: []const u8) ![]c
 
 fn complete(ctx: *Ctx, inv: *const Tool.Invocation) !u8 {
     const shell = try common.choice(ctx, inv, "shell", &.{ "bash", "zsh", "fish", "powershell" });
-    return @import("../cmd/completion.zig").generate(ctx, shell);
+    return @import("../cmd/completion.zig").generate(ctx, shell, !inv.on("no-desc"));
 }

@@ -13,10 +13,10 @@ pub const command: cli.Command = .{
 };
 
 fn run(ctx: *Ctx, args: *const cli.Args) !u8 {
-    return generate(ctx, args.arg(0).?);
+    return generate(ctx, args.arg(0).?, true);
 }
 
-pub fn generate(ctx: *Ctx, shell: []const u8) !u8 {
+pub fn generate(ctx: *Ctx, shell: []const u8, descriptions: bool) !u8 {
     const gh = &@import("../app.zig").root;
     const glab = try @import("../glab/glab.zig").commandTree(ctx);
     const trees: Trees = if (ctx.mode == .glab)
@@ -29,7 +29,7 @@ pub fn generate(ctx: *Ctx, shell: []const u8) !u8 {
         try ctx.out.writeAll("#compdef smith\nautoload -U +X bashcompinit && bashcompinit\n");
         try bash(ctx.out, trees);
     } else if (std.mem.eql(u8, shell, "fish")) {
-        try fish(ctx.out, trees);
+        try fish(ctx.out, trees, descriptions);
     } else if (std.mem.eql(u8, shell, "powershell")) {
         var commands: std.ArrayList(surface.Command) = .empty;
         try collect(ctx.alloc, trees.default, "", &commands);
@@ -119,7 +119,7 @@ fn bashEntry(w: *Writer, path: []const u8, cmd: *const cli.Command) Writer.Error
     try w.writeAll("\"\n");
 }
 
-fn fish(w: *Writer, trees: Trees) !void {
+fn fish(w: *Writer, trees: Trees, descriptions: bool) !void {
     try w.print("set -g __smith_alternate {s}\n", .{trees.alternate});
     try w.writeAll(
         \\function __smith_path
@@ -153,7 +153,7 @@ fn fish(w: *Writer, trees: Trees) !void {
         \\complete -c smith -f
         \\
     );
-    try trees.emit(w, "", fishEntry);
+    try trees.emit(w, "", if (descriptions) fishEntry else fishBare);
 }
 
 fn trimPath(path: []const u8) []const u8 {
@@ -166,21 +166,35 @@ fn fishKnown(w: *Writer, path: []const u8, cmd: *const cli.Command) Writer.Error
 }
 
 fn fishEntry(w: *Writer, path: []const u8, cmd: *const cli.Command) Writer.Error!void {
+    return fishOptions(w, path, cmd, true);
+}
+
+fn fishBare(w: *Writer, path: []const u8, cmd: *const cli.Command) Writer.Error!void {
+    return fishOptions(w, path, cmd, false);
+}
+
+fn fishOptions(w: *Writer, path: []const u8, cmd: *const cli.Command, descriptions: bool) Writer.Error!void {
     const p = trimPath(path);
     for (cmd.subs) |s| {
-        try w.print("complete -c smith -n 'test \"$(__smith_path)\" = \"{s}\"' -a {s} -d '", .{ p, s.name });
-        try fishQuoted(w, s.summary);
-        try w.writeAll("'\n");
+        try w.print("complete -c smith -n 'test \"$(__smith_path)\" = \"{s}\"' -a {s}", .{ p, s.name });
+        try fishDescription(w, if (descriptions) s.summary else null);
     }
     for ([_][]const cli.Flag{ cmd.flags, cli.implicitFlags(cmd) }) |group| for (group) |f| {
         try w.print("complete -c smith -n 'test \"$(__smith_path)\" = \"{s}\"' -l {s}", .{ p, f.long });
         if (f.short) |s| try w.print(" -s {c}", .{s});
         if (f.value != null) try w.writeAll(" -r");
         if (std.mem.eql(u8, f.long, "mode")) try w.writeAll(" -a 'gh glab'");
-        try w.writeAll(" -d '");
-        try fishQuoted(w, f.help);
-        try w.writeAll("'\n");
+        try fishDescription(w, if (descriptions) f.help else null);
     };
+}
+
+fn fishDescription(w: *Writer, description: ?[]const u8) !void {
+    if (description) |value| {
+        try w.writeAll(" -d '");
+        try fishQuoted(w, value);
+        try w.writeByte(39);
+    }
+    try w.writeByte('\n');
 }
 
 fn fishQuoted(w: *Writer, s: []const u8) !void {
