@@ -37,7 +37,7 @@ pub const command = cli.Command{ .name = "stack", .summary = "Manage a chain of 
     sub("reorder", "Replay layers in a new order", "[<branch>...]", 0, std.math.maxInt(usize), &.{ cli.repo_flag, .{ .long = "abort", .help = "Cancel a replay" }, .{ .long = "continue", .help = "Resume after resolving conflicts" } }),
     sub("sync", "Restack branches, push and reconcile pull requests", "", 0, 0, &.{ cli.repo_flag, hooks, .{ .long = "update-base", .help = "Replay onto the latest base" }, .{ .long = "skip-push", .help = "Only restack locally" }, .{ .long = "skip-mr-creation", .help = "Do not create pull requests" }, .{ .long = "skip-mr-retargeting", .help = "Keep existing pull request targets" }, .{ .long = "template", .value = "file", .help = "Pull request template name or local path" }, .{ .long = "label", .short = 'l', .value = "label", .help = "Label new pull requests" }, .{ .long = "assignee", .short = 'a', .value = "login", .help = "Assign new pull requests" }, .{ .long = "reviewer", .value = "login", .help = "Request a review" } }),
 } };
-pub const Layer = struct { branch: Str, parent: Str, pushed: Str = "", pull: i64 = 0 };
+pub const Layer = struct { branch: Str, parent: Str, pushed: Str = "", pending_push: Str = "", pull: i64 = 0, pending_reviewers: []const Str = &.{} };
 pub const Stack = struct {
     name: Str,
     base: Str,

@@ -33,10 +33,24 @@ fn fetchTip(ctx: *Ctx, name: Str, branch: Str) !Str {
 fn fastForward(ctx: *Ctx, name: Str, l: *stack.Layer, current: Str) !void {
     const ref = try fmt(ctx.alloc, "refs/heads/{s}", .{try git.safeName(ctx, "layer", l.branch)});
     const ls = try stack.capture(ctx, &.{ "ls-remote", "--heads", name, ref });
+    const advertised = std.mem.sliceTo(ls, '\t');
+    if (l.pending_push.len != 0 and eq(advertised, l.pending_push)) {
+        l.pushed = l.pending_push;
+        l.pending_push = "";
+        return;
+    }
+    if (l.pushed.len == 0) {
+        if (ls.len != 0) return ctx.fail("remote branch {s} already exists", .{l.branch});
+        return;
+    }
     if (ls.len == 0) return ctx.fail("published branch {s} has been deleted remotely", .{l.branch});
-    if (eq(std.mem.sliceTo(ls, '\t'), l.pushed)) return;
+    if (eq(advertised, l.pushed)) return;
     const tip = try fetchTip(ctx, name, l.branch);
     const local = try stack.branchTip(ctx, l.branch);
+    if (eq(tip, local)) {
+        l.pushed = tip;
+        return;
+    }
     if (try git.capture(ctx, &.{ "merge-base", "--is-ancestor", l.pushed, tip }) == null) return ctx.fail("remote history changed for {s}, inspect it before syncing", .{l.branch});
     if (try git.capture(ctx, &.{ "merge-base", "--is-ancestor", tip, local }) == null) {
         if (try git.capture(ctx, &.{ "merge-base", "--is-ancestor", local, tip }) == null) return ctx.fail("local and remote changes diverged on {s}", .{l.branch});
@@ -61,7 +75,6 @@ pub fn prepare(ctx: *Ctx, args: *const Args, s: *stack.Stack, file: File, state:
     try stack.checkWorktrees(ctx, s.layers, current);
     var completed: usize = 0;
     for (s.layers, 0..) |*l, i| {
-        if (l.pushed.len == 0) continue;
         if (l.pull != 0) {
             const pr = try client.getValue(try r.path(ctx.alloc, "/pulls/{d}", .{l.pull}));
             if (!eq(shape.text(pr, "head.ref"), l.branch)) return ctx.fail("unexpected source branch on pull request #{d}", .{l.pull});
@@ -122,14 +135,21 @@ pub fn push(ctx: *Ctx, args: *const Args, s: *stack.Stack, file: File, state: *s
     }
     try cmd.append(ctx.alloc, target);
     for (s.layers, tips) |l, tip| try cmd.append(ctx.alloc, try fmt(ctx.alloc, "{s}:refs/heads/{s}", .{ tip, l.branch }));
+    for (s.layers, tips) |*l, tip| l.pending_push = tip;
+    try file.write(state.*);
     try git.run(ctx, cmd.items);
-    for (s.layers, tips) |*l, tip| l.pushed = tip;
+    for (s.layers, tips) |*l, tip| {
+        l.pushed = tip;
+        l.pending_push = "";
+    }
     try file.write(state.*);
     var base = s.base;
     for (s.layers, tips) |*l, tip| {
         defer base = l.branch;
+        var existing: ?std.json.Value = null;
         for (pulls) |p| {
             if (!std.mem.eql(u8, shape.text(p, "head.ref"), l.branch) or !same(shape.text(p, "head.repo.full_name"), full)) continue;
+            existing = p;
             l.pull = shape.int(p, "number");
             if (retarget and !std.mem.eql(u8, shape.text(p, "base.ref"), base))
                 try client.sendNoContent(.PATCH, try r.path(ctx.alloc, "/pulls/{d}", .{shape.int(p, "number")}), .{ .base = base });
@@ -138,11 +158,27 @@ pub fn push(ctx: *Ctx, args: *const Args, s: *stack.Stack, file: File, state: *s
             const title = try stack.capture(ctx, &.{ "log", "-1", "--format=%s", tip });
             const text = try stack.capture(ctx, &.{ "log", "-1", "--format=%b", tip });
             const body = if (preamble.len == 0) text else try fmt(ctx.alloc, "{s}\n\n{s}", .{ preamble, text });
+            if (reviewers.len != 0 and l.pending_reviewers.len == 0) {
+                l.pending_reviewers = reviewers;
+                try file.write(state.*);
+            }
             const made = try client.sendValue(.POST, try r.path(ctx.alloc, "/pulls", .{}), .{ .head = l.branch, .base = base, .title = title, .body = body, .labels = labels, .assignees = assignees });
             l.pull = shape.int(made, "number");
             try file.write(state.*);
             try ctx.out.print("{s}\n", .{shape.text(made, "html_url")});
-            if (reviewers.len != 0) try client.sendNoContent(.POST, try r.path(ctx.alloc, "/pulls/{d}/requested_reviewers", .{shape.int(made, "number")}), .{ .reviewers = reviewers });
+        }
+        if (create and l.pending_reviewers.len != 0) {
+            var missing: std.ArrayList(Str) = .empty;
+            for (l.pending_reviewers) |user| {
+                if (existing) |pr| {
+                    for (shape.elements(pr, "requested_reviewers")) |account| {
+                        if (same(shape.text(account, "login"), user)) break;
+                    } else try missing.append(ctx.alloc, user);
+                } else try missing.append(ctx.alloc, user);
+            }
+            if (missing.items.len != 0) try client.sendNoContent(.POST, try r.path(ctx.alloc, "/pulls/{d}/requested_reviewers", .{l.pull}), .{ .reviewers = missing.items });
+            l.pending_reviewers = &.{};
+            try file.write(state.*);
         }
     }
 }
