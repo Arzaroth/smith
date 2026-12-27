@@ -1111,3 +1111,25 @@ test "glab preferences survive a legacy writer replacing config.zon" {
     try h.expectOut("config-v2.zon");
     try h.expectOut("hosts.zon");
 }
+
+test "glab prune restores a branch checked out during the ref transaction" {
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = root, .body = "{\"default_branch\":\"main\"}" },
+        .{ .path = root ++ "/branch_protections", .body = "[]" },
+    }, .{});
+    defer h.deinit();
+    try h.clone("work", "o", "r");
+    try h.git(&.{ "-C", "work", "branch", "racing" });
+    try h.tmp.dir.createDirPath(std.testing.io, "work/.git/hooks");
+    _ = try h.script("work/.git/hooks/reference-transaction",
+        \\#!/bin/sh
+        \\if [ "$1" = committed ] && grep -q ' 00* refs/heads/racing$'; then
+        \\    printf 'ref: refs/heads/racing\n' > .git/HEAD
+        \\fi
+        \\
+    );
+    try h.expectRun(1, &.{ "--mode", "glab", "repo", "prune", "--merged", "-y" });
+    try h.expectErr("restored");
+    try h.git(&.{ "-C", "work", "show-ref", "--verify", "refs/heads/racing" });
+}
