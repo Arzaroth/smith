@@ -47,7 +47,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 - Saving a command mode or glab alias moves preferences to `config-v2.zon`.
   Older versions keep using `config.zon`. Run `smith config path` to find
-  the active file. Smith refuses to overwrite a concurrent preference edit.
+  the active file. Smith's config and alias commands reject stale saves
+  when another Smith command changes preferences. Direct file edits bypass
+  Smith's lock and can be overwritten.
 
 ### Fixed
 
