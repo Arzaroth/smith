@@ -70,7 +70,7 @@ const Trees = struct {
 };
 
 fn bash(w: *Writer, trees: Trees) !void {
-    try w.writeAll("typeset -gA _smith_subs _smith_flags\n");
+    try w.writeAll("typeset -gA _smith_subs _smith_flags _smith_values\n");
     try trees.emit(w, "smith", bashEntry);
     try w.print("_smith_alternate={s}\n", .{trees.alternate});
     try w.writeAll(
@@ -91,7 +91,13 @@ fn bash(w: *Writer, trees: Trees) !void {
         \\    [[ $mode == "$_smith_alternate" ]] && key="smith@$mode"
         \\    for ((; i < COMP_CWORD; i++)); do
         \\        w=${COMP_WORDS[i]}
-        \\        [[ $w == -* ]] && continue
+        \\        if [[ $w == -* ]]; then
+        \\            if [[ ${_smith_values["$key"]-} == *" $w "* ]]; then
+        \\                ((i++))
+        \\                [[ ${COMP_WORDS[i]} == "=" ]] && ((i++))
+        \\            fi
+        \\            continue
+        \\        fi
         \\        [[ -n ${_smith_flags["$key $w"]+x} ]] || break
         \\        key="$key $w"
         \\    done
@@ -117,6 +123,14 @@ fn bashEntry(w: *Writer, path: []const u8, cmd: *const cli.Command) Writer.Error
         first = false;
     };
     try w.writeAll("\"\n");
+    if (cmd.subs.len == 0) return;
+    try w.print("_smith_values[\"{s}\"]=\" ", .{path});
+    for (cmd.flags) |f| {
+        if (f.value == null) continue;
+        try w.print("--{s} ", .{f.long});
+        if (f.short) |short| try w.print("-{c} ", .{short});
+    }
+    try w.writeAll("\"\n");
 }
 
 fn fish(w: *Writer, trees: Trees, descriptions: bool) !void {
@@ -126,6 +140,8 @@ fn fish(w: *Writer, trees: Trees, descriptions: bool) !void {
         \\    set -l known
     );
     try trees.emit(w, "", fishKnown);
+    try w.writeAll("\n    set -l valued");
+    try trees.emit(w, "", fishValues);
     try w.writeAll(
         \\
         \\    set -l toks (commandline -opc)
@@ -142,8 +158,16 @@ fn fish(w: *Writer, trees: Trees, descriptions: bool) !void {
         \\    if test "$mode" = "$__smith_alternate"
         \\        set path "@$mode"
         \\    end
+        \\    set -l skip 0
         \\    for t in $toks
-        \\        string match -q -- '-*' $t; and continue
+        \\        if test $skip = 1
+        \\            set skip 0
+        \\            continue
+        \\        end
+        \\        if string match -q -- '-*' $t
+        \\            contains -- "$path:$t" $valued; and set skip 1
+        \\            continue
+        \\        end
         \\        set -l next (string trim -- "$path $t")
         \\        contains -- $next $known; or break
         \\        set path $next
@@ -158,6 +182,16 @@ fn fish(w: *Writer, trees: Trees, descriptions: bool) !void {
 
 fn trimPath(path: []const u8) []const u8 {
     return std.mem.trim(u8, path, " ");
+}
+
+fn fishValues(w: *Writer, path: []const u8, cmd: *const cli.Command) Writer.Error!void {
+    if (cmd.subs.len == 0) return;
+    const p = trimPath(path);
+    for (cmd.flags) |f| {
+        if (f.value == null) continue;
+        try w.print(" \"{s}:--{s}\"", .{ p, f.long });
+        if (f.short) |short| try w.print(" \"{s}:-{c}\"", .{ p, short });
+    }
 }
 
 fn fishKnown(w: *Writer, path: []const u8, cmd: *const cli.Command) Writer.Error!void {
