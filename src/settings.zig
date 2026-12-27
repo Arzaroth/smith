@@ -1,4 +1,4 @@
-//! Preferences and aliases: `$SMITH_CONFIG_DIR/config.zon`, next to the
+//! Preferences and aliases in `$SMITH_CONFIG_DIR`, next to the
 //! hosts file but holding nothing secret.
 const std = @import("std");
 const Io = std.Io;
@@ -43,8 +43,17 @@ pub const Settings = struct {
 
 pub const Prompt = enum { enabled, disabled };
 
+fn versioned(ctx: *Ctx) ![]const u8 {
+    return std.fs.path.join(ctx.alloc, &.{ try config.dir(ctx), "config-v2.zon" });
+}
+
 pub fn path(ctx: *Ctx) ![]const u8 {
-    return std.fs.path.join(ctx.alloc, &.{ try config.dir(ctx), "config.zon" });
+    const current = try versioned(ctx);
+    Io.Dir.cwd().access(ctx.io, current, .{}) catch |e| switch (e) {
+        error.FileNotFound => return std.fs.path.join(ctx.alloc, &.{ try config.dir(ctx), "config.zon" }),
+        else => return ctx.fail("cannot access {s}: {t}", .{ current, e }),
+    };
+    return current;
 }
 
 pub fn load(ctx: *Ctx) !Settings {
@@ -84,14 +93,14 @@ pub fn save(ctx: *Ctx, s: Settings) !void {
     var aw: Io.Writer.Allocating = .init(ctx.alloc);
     try std.zon.stringify.serialize(s, .{ .emit_default_optional_fields = false }, &aw.writer);
     try aw.writer.writeByte('\n');
-    return write(ctx, aw.written());
+    return write(ctx, aw.written(), s);
 }
 
-fn write(ctx: *Ctx, bytes: []const u8) !void {
+fn write(ctx: *Ctx, bytes: []const u8, s: Settings) !void {
     const d = try config.dir(ctx);
     const cwd = Io.Dir.cwd();
     cwd.createDirPath(ctx.io, d) catch |e| return ctx.fail("cannot create {s}: {t}", .{ d, e });
-    const p = try path(ctx);
+    const p = if (s.mode != null or s.glab_aliases.len != 0) try versioned(ctx) else try path(ctx);
     const tmp = try std.fmt.allocPrint(ctx.alloc, "{s}.tmp", .{p});
     cwd.writeFile(ctx.io, .{ .sub_path = tmp, .data = bytes }) catch |e| return ctx.fail("cannot write {s}: {t}", .{ tmp, e });
     cwd.rename(tmp, cwd, p, ctx.io) catch |e| return ctx.fail("cannot write {s}: {t}", .{ p, e });
@@ -367,11 +376,11 @@ pub fn edit(ctx: *Ctx) !void {
         error.FileNotFound => null,
         else => return ctx.fail("cannot read {s}: {t}", .{ p, e }),
     };
-    const edited = try ctx.editText("config.zon", before orelse ".{}\n");
+    const edited = try ctx.editText(std.fs.path.basename(p), before orelse ".{}\n");
     if (edited.len == 0 or std.mem.eql(u8, edited, before orelse ".{}\n")) return;
     if (edited.len > limit) return ctx.fail("config.zon exceeds 1 MiB", .{});
     var diag: std.zon.parse.Diagnostics = undefined;
-    _ = std.zon.parse.fromSlice(Settings, .{
+    const parsed = std.zon.parse.fromSlice(Settings, .{
         .gpa = ctx.alloc,
         .arena = ctx.alloc,
         .source = try ctx.alloc.dupeSentinel(u8, edited, 0),
@@ -384,6 +393,6 @@ pub fn edit(ctx: *Ctx) !void {
         error.FileNotFound => null,
         else => return ctx.fail("cannot read {s}: {t}", .{ p, e }),
     };
-    if ((before == null) != (current == null) or !std.mem.eql(u8, before orelse "", current orelse "")) return ctx.fail("preferences changed during editing; no changes saved", .{});
-    try write(ctx, edited);
+    if (!std.mem.eql(u8, p, try path(ctx)) or (before == null) != (current == null) or !std.mem.eql(u8, before orelse "", current orelse "")) return ctx.fail("preferences changed during editing; no changes saved", .{});
+    try write(ctx, edited, parsed);
 }

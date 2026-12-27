@@ -128,7 +128,7 @@ fn preference(ctx: *Ctx, inv: *const Invocation) !u8 {
     }
     if (eql(inv.path(), "config path")) {
         const dir = try config.dir(ctx);
-        try ctx.out.print("{s}\n", .{if (inv.on("dir")) dir else try std.fs.path.join(ctx.alloc, &.{ dir, "config.zon" })});
+        try ctx.out.print("{s}\n", .{if (inv.on("dir")) dir else try settings.path(ctx)});
         return 0;
     }
     try common.exclusive(ctx, inv, &.{ "host", "global" });
