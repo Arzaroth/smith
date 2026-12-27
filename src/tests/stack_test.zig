@@ -232,3 +232,65 @@ fn publicationRemote(h: *Harness) !void {
     try h.git(&.{ "init", "--bare", "remote" });
     try h.git(&.{ "-C", "work", "remote", "set-url", "origin", "git@127.0.0.1:o/r.git" });
 }
+
+test "stack first publication recovers a remote advance and refuses unrelated history" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try publicationRemote(&h);
+    const sync = [_][]const u8{ "stack", "sync", "--skip-mr-creation", "--skip-mr-retargeting" };
+    const pending = try stack.rev(&h.ctx, "HEAD");
+    const state = try readState(&h);
+    state.stacks[0].layers[0].pending_push = pending;
+    {
+        const file = try stack.storage(&h.ctx);
+        defer file.close();
+        try file.write(state);
+    }
+    try h.git(&.{ "-C", "work", "push", "../remote", "main:refs/heads/smith/demo/1" });
+    try h.expectRun(1, &sync);
+    try testing.expectEqualStrings(pending, try stack.rev(&h.ctx, "HEAD"));
+    try testing.expectEqualStrings("", (try readState(&h)).stacks[0].layers[0].pushed);
+    try h.git(&.{ "-C", "work", "switch", "-c", "contributor" });
+    try h.git(&.{ "-C", "work", "commit", "--allow-empty", "-m", "remote edit" });
+    const advance = try stack.rev(&h.ctx, "HEAD");
+    try h.git(&.{ "-C", "work", "push", "../remote", "HEAD:refs/heads/smith/demo/1" });
+    try h.git(&.{ "-C", "work", "switch", "smith/demo/1" });
+    try h.expectRun(0, &sync);
+    try testing.expectEqualStrings(advance, try stack.rev(&h.ctx, "HEAD"));
+    const layer = (try readState(&h)).stacks[0].layers[0];
+    try testing.expectEqualStrings(advance, layer.pushed);
+    try testing.expectEqualStrings("", layer.pending_push);
+}
+
+test "stack recovers a matching rebase interrupted before marker creation" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try start(&h);
+    try put(&h, "work/a", "second");
+    try h.expectRun(0, &.{ "stack", "save", "-m", "second", "a" });
+    try h.expectRun(1, &reorder);
+    const dir = "work/.git/rebase-merge/";
+    try h.tmp.dir.deleteFile(testing.io, dir ++ "smith-step");
+    for ([_][]const u8{ "onto", "orig-head", "head-name" }) |name| {
+        const path = try std.mem.concat(h.ctx.alloc, u8, &.{ dir, name });
+        const saved = try h.tmp.dir.readFileAlloc(testing.io, path, h.ctx.alloc, .limited(256));
+        try put(&h, path, "unrelated\n");
+        try h.expectRun(1, &abort_stack);
+        try h.expectRun(1, &resume_stack);
+        try put(&h, path, saved);
+    }
+    try h.expectRun(0, &abort_stack);
+    try branch(&h, "smith/demo/2");
+    try h.expectRun(1, &reorder);
+    try h.tmp.dir.deleteFile(testing.io, dir ++ "smith-step");
+    try put(&h, "work/a", "resolved");
+    try h.git(&.{ "-C", "work", "add", "a" });
+    try h.expectRun(1, &resume_stack);
+    try h.expectErr("--continue");
+    try put(&h, "work/a", "final");
+    try h.git(&.{ "-C", "work", "add", "a" });
+    try h.expectRun(0, &resume_stack);
+    try testing.expectEqualStrings("final", try stack.capture(&h.ctx, &.{ "show", "smith/demo/1:a" }));
+}
