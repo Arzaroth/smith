@@ -150,6 +150,8 @@ API reference: `https://<host>/swagger.v1.json`. Developed against Forgejo
 
 ## glab commands on Forgejo
 
+- [x] Manage [stacked pull requests](docs/stacks.md) in both command modes,
+      including branch reordering, conflict recovery and pull request sync.
 - [x] Select gh or glab 1.141.0 syntax with `--mode` or `smith config set mode`.
       [Coverage](docs/glab-1.141.0.tsv) tracks each command, the flags
       smith handles and the reasons some commands are unavailable.

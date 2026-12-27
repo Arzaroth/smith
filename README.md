@@ -4,8 +4,10 @@ A command-line client for [Forgejo](https://forgejo.org), in the spirit of
 `gh` and `glab`: clone repositories, open, review and merge pull requests,
 work issues, follow Actions runs, cut releases, without leaving the terminal.
 
-> **Status: feature complete** against `gh`'s command surface, wherever
-> Forgejo's API can back it ([ROADMAP.md](ROADMAP.md) says what cannot).
+> Smith defaults to `gh` syntax. [Glab mode](docs/glab.md) translates 156 of
+> 277 commands from glab 1.141.0. Both modes support [stacked pull requests](docs/stacks.md).
+> See the [roadmap](ROADMAP.md) for Forgejo limitations and the
+> [compatibility tables](docs/shims/README.md) for `gt` and `fj`.
 
 ## Why another one
 
@@ -146,6 +148,8 @@ login, select [glab mode](#glab-mode) with `smith --mode glab` or
 smith pr list | view | diff | create | checkout | merge | checks | review | reviews
 smith pr status | update-branch | ready | comment | close | reopen | edit | delete
 smith pr backport | clean | commits
+smith stack create | save | amend | list | switch | delete | infer
+smith stack first | last | prev | next | move | reorder | sync
 smith issue list | view | create | close | reopen | comment | edit | delete | templates
 smith issue lock | unlock | pin | unpin | attachment | dependency | timeline  # also pr
 smith issue list-comments | view-comment | edit-comment | delete-comment    # also pr
