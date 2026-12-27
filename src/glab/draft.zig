@@ -8,7 +8,7 @@ const common = @import("common.zig");
 const mr = @import("mr.zig");
 const Str = []const u8;
 const Draft = struct { id: i64, body: Str, head: Str, path: Str = "", new_position: i64 = 0, old_position: i64 = 0 };
-const Pending = struct { next: i64 = 1, notes: []Draft = &.{} };
+const Pending = struct { publishing: bool = false, next: i64 = 1, notes: []Draft = &.{} };
 pub const answers = [_]Tool.Answer{
     .{ .path = "mr note draft create", .takes = &.{ "repo", "message", "file", "line", "old-line" }, .run = run },
     .{ .path = "mr note draft list", .takes = &(common.read_flags ++ [_]Str{"file"}), .run = run },
@@ -30,6 +30,8 @@ fn run(ctx: *Ctx, inv: *const Tool.Invocation) !u8 {
     defer file.close();
     file.protect = true;
     var pending = try file.read(Pending, .{});
+    if (pending.publishing and !common.eql(op, "list") and !common.eql(op, "delete"))
+        return ctx.fail("a previous publication may have succeeded, check the review on Forgejo before deleting or recreating these drafts", .{});
     if (common.eql(op, "list")) {
         const json = try common.wantsJson(ctx, inv);
         var selected: std.ArrayList(Draft) = .empty;
@@ -64,6 +66,7 @@ fn run(ctx: *Ctx, inv: *const Tool.Invocation) !u8 {
             if (common.eql(op, "delete")) {
                 if (!try ctx.confirm("Delete this draft?", inv.on("yes"))) return error.Canceled;
                 pending.notes = try std.mem.concat(ctx.alloc, Draft, &.{ pending.notes[0..i], pending.notes[i + 1 ..] });
+                if (pending.notes.len == 0) pending.publishing = false;
             } else d.body = try common.message(ctx, inv, d.body);
             try file.write(pending);
             return 0;
@@ -84,9 +87,23 @@ fn run(ctx: *Ctx, inv: *const Tool.Invocation) !u8 {
         }
     }
     if (!try ctx.confirm(try std.fmt.allocPrint(ctx.alloc, "Publish {d} drafts on !{d}?", .{ pending.notes.len, m.number }), inv.on("yes"))) return error.Canceled;
-    const made = try m.at.send(.POST, "/pulls/{d}/reviews", .{m.number}, .{ .event = event, .commit_id = m.head(), .body = try std.mem.join(ctx.alloc, "\n\n", parts.items), .comments = comments.items });
-    pending.notes = &.{};
+    const path = try m.at.path("/pulls/{d}/reviews", .{m.number});
+    const body = try std.json.Stringify.valueAlloc(ctx.alloc, .{ .event = event, .commit_id = m.head(), .body = try std.mem.join(ctx.alloc, "\n\n", parts.items), .comments = comments.items }, .{});
+    pending.publishing = true;
     try file.write(pending);
-    try ctx.out.print("Published review {d} on !{d}\n", .{ shape.int(made, "id"), m.number });
+    const response = try m.at.client.raw(.POST, path, .{ .body = body });
+    if (!response.ok()) {
+        if (response.status >= 400 and response.status < 500 and response.status != 408) {
+            pending.publishing = false;
+            try file.write(pending);
+        }
+        return m.at.client.failStatus(.POST, path, response);
+    }
+    const made = try m.at.client.parseValue(response.body);
+    const number = shape.int(made, "id");
+    pending.notes = &.{};
+    pending.publishing = false;
+    file.write(pending) catch return ctx.fail("Forgejo accepted review {d} on !{d}, but local cleanup failed. Do not publish it again", .{ number, m.number });
+    try ctx.out.print("Published review {d} on !{d}\n", .{ number, m.number });
     return 0;
 }
