@@ -340,11 +340,18 @@ A gt dry run keeps the request structure but masks URL fields, even when
 the upstream tool shows them. A secret may be embedded in the path with
 no query string to identify it.
 
-## Keep stack state in the clone and private reviews in the user profile
+## Keep stack state in the clone and private reviews in the user profile (2026-12-26)
 
 Switching command modes should preserve a stack, including its branch
 order, pull requests and recovery state. The native command tree supplies
 both parsers. Store its state beside Git's refs and check for other
 worktrees before replay. A shared clone may have several Forgejo accounts.
-Draft bodies stay in owner-only account-scoped files until publication,
-with an explicit head check for line comments.
+Draft files use owner-only permissions on Unix and user-scoped encryption
+on Windows. Check the head before publishing line comments.
+
+## Isolate preferences that older versions discard (2026-12-27)
+
+Older smith binaries silently omit unknown fields when saving preferences.
+Once Smith saves a mode or glab alias it uses `config-v2.zon` for the whole
+profile. The original file remains available for older binaries. Keeping
+one active file lets `config edit` replace all preferences together.

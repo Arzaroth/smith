@@ -18,7 +18,8 @@ pull request (`/issues/<n>` redirects to a pull request), a file on the
 default branch or `-b`, the settings (`-s`) or Actions (`-a`); `-n` prints
 the URL instead.
 
-**`completion <bash|zsh|fish>`**: generated from both command trees. The selected mode sets the default and a leading `--mode` switches trees. bash
+**`completion <bash|zsh|fish>`**: generated from both command trees. The script captures the default mode at generation time.
+Regenerate and reload it when that default changes. A leading `--mode` switches trees. bash
 completes subcommands and the flags of the command typed so far; zsh loads
 the bash script through `bashcompinit`; fish uses a helper that works out the
 command path from the tokens typed.

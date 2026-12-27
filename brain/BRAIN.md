@@ -47,6 +47,7 @@ source of truth: when a doc disagrees with it, fix the doc.
 | org | list, view, create, edit, delete, member, activity, visibility, label | [features/org.md](features/org.md) |
 | team | list, view, create, edit, delete, member, repo | [features/team.md](features/team.md) |
 | admin | user, org, email, cron | [features/admin.md](features/admin.md) |
+| stack | create, save, amend, list, switch, delete, infer, first, last, prev, next, move, reorder, sync | [features/stacks.md](features/stacks.md) |
 | shim | install, uninstall, run | [features/shim.md](features/shim.md) |
 | auth | login, status, switch, refresh, logout, token, setup-git, git-credential | [features/auth.md](features/auth.md) |
 | repo | clone, view, create, fork, edit, sync, archive, unarchive, delete, set-default, list, activity, rename, transfer, migrate, deploy-key, gitignore, license, readme, star, unstar, star-status, watch, unwatch, watch-status | [features/repo.md](features/repo.md) |

@@ -54,10 +54,16 @@ by running `smith stack reorder` without arguments.
 smith stack reorder smith/menu/2 smith/menu/1
 ```
 
-Start a replay with a clean worktree. If Git stops on a conflict, edit and
+Start a replay with a clean worktree. Smith refuses to replay layers that
+contain merge commits because flattening them can lose merge resolutions. If Git stops on a conflict, edit and
 stage the affected files, then use `smith stack reorder --continue`.
 `smith stack reorder --abort` cancels the replay. These commands also
-recover a replay started by sync. Run sync again to publish after recovery.
+recover a replay started by sync. Run them in the original worktree.
+Use Smith to continue a conflict so it can verify the active Git operation.
+If the rebase ended outside Smith before its result was recorded, save any
+detached work, run `smith stack reorder --abort` and retry. If Git has
+already committed the branch updates, use `--continue` to finish saving
+the new order. Run sync again to publish after recovery.
 
 ## Publish and follow reviews
 
@@ -73,7 +79,9 @@ The template can be a local file or a name under
 `.forgejo/PULL_REQUEST_TEMPLATE`. Use `--skip-mr-creation` or
 `--skip-mr-retargeting` to disable those steps individually. Git push and
 the Forgejo requests are separate operations. Rerunning sync discovers
-existing open pull requests.
+existing open pull requests. Smith records the intended tips before pushing
+and compares them with the remote on retry. It also retains outstanding
+reviewer requests and checks which reviewers are already assigned.
 
 Once the bottom request merges into the base, sync retires its layer and
 replays the remaining layers onto the updated base. The local branch

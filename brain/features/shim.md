@@ -102,8 +102,9 @@ archive without executing glab. The checker verifies published checksums
 for gh, gt and glab. fj publishes none.
 
 A difference gives exit code 1. `mise run upstream-pin <tool> [version]`
-records a new grammar. For gt, fj and glab a new runnable command changes
-the `pending` count until smith handles it or records a refusal. The gh
+records a new grammar. A new runnable gt, fj or glab command increases
+`pending` only when no existing handler or group refusal covers it. Inspect
+the grammar diff for additions under refused groups. The gh
 inventory in `tools/gh.zon` tracks potential features for native smith.
 These checks require downloads and run separately from the local gate.
 Use `mise run upstream --refresh glab` to compare commands even when the

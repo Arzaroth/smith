@@ -1,7 +1,8 @@
 # config, alias
 
-Both live in `$SMITH_CONFIG_DIR/config.zon` (next to `hosts.zon`, nothing
-secret in it), read at the start of every invocation. A file that does
+Smith reads preferences and aliases at startup from `config.zon` next to
+`hosts.zon` in `$SMITH_CONFIG_DIR`. Saving a mode or glab alias switches
+the active file to `config-v2.zon` to isolate older writers. A file that does
 not parse is reported and ignored there, so it never blocks the commands
 that repair it; `config` and `alias`, which rewrite it, refuse to until it
 is fixed or deleted.
@@ -25,7 +26,7 @@ show the default of an unset key):
   needed for creation (`Ctx.interactive`). Secrets and variables are then read
   from standard input.
 
-**alias** `set <name> <expansion>`, `list`, `delete [<name> | --all]`,
+**gh-mode alias** `set <name> <expansion>`, `list`, `delete [<name> | --all]`,
 `import [<file> | -]`:
 - `set <name> -` reads the expansion from standard input.
 - `import` reads gh's alias file, a YAML map of `name: expansion` lines
@@ -51,13 +52,15 @@ show the default of an unset key):
 ## glab mode
 
 `app.dispatch` selects a leading `--mode gh` or `--mode glab` before expanding
-aliases. Without an override it reads `Settings.mode` from `config.zon`,
+aliases. Without an override it reads `Settings.mode` from the active file,
 defaulting to `.gh`. `config get mode` always shows the saved preference or
 its default. `config unset mode` works from either mode.
 
 - `src/glab/glab.zig` uses the recorded grammar and the shared command
   parser. Its supported commands feed smith's own help and completion.
   Only gt and fj participate in shim installation and executable dispatch.
+- glab supports `alias set`, `alias list` and `alias delete NAME`. Set replaces
+  an existing alias, accepts `--shell` and checks command names in glab mode.
 - `Settings.aliasFor` selects `aliases` or `glab_aliases`. The gt shim uses
   its own `gt_aliases`. The Git credential helper remains available in either
   command mode. `config edit` validates the edited ZON and checks for
@@ -73,18 +76,10 @@ See the [mode guide](../../docs/glab.md) and [command inventory](../../docs/glab
 
 ## Settings paths
 
-`config path` prints the locations of the settings and login files.
+In gh mode, `config path` prints the settings and login file locations.
+In glab mode it prints the active settings path or its directory with `--dir`.
 gt aliases use a separate collection. See [shim](shim.md) for how gt and
 fj read smith settings and apply environment overrides.
-
-## Sources
-
-- `src/shim/gt_local.zig`
-
-- `src/settings.zig`
-- `src/cmd/settings.zig`
-- `src/app.zig` (`dispatch`, `shellAlias`)
-- `src/tests/settings_test.zig`
 
 ## Local glab operations
 
@@ -98,3 +93,14 @@ and uses a separate password-authenticated request for personal token
 revocation. `maintenance.zig` handles schedule listing, trailer-based
 changelogs and local pruning. Pruning owns its preview because the shared
 HTTP dry run cannot suppress Git writes.
+
+## Sources
+
+- `src/shim/gt_local.zig`
+
+- `src/settings.zig`
+- `src/cmd/settings.zig`
+- `src/app.zig` (`dispatch`, `shellAlias`)
+- `src/tests/settings_test.zig`
+- `src/glab/local.zig`
+- `src/glab/draft.zig`

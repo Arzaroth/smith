@@ -15,7 +15,13 @@ smith config get mode          # still glab
 smith config unset mode        # back to gh
 ```
 
-You can also edit `config.zon` directly. A minimal file is
+Run `smith config path` to find the active preferences file. Smith starts
+with `config.zon`. The first time Smith saves a mode or glab alias, it
+writes the full preferences to `config-v2.zon` in the same directory.
+Older versions keep using `config.zon`. Changes made by those versions
+stay separate, even after `config unset mode`.
+
+You can also edit the active file directly. A minimal file is
 `.{ .mode = .glab }`. In an existing file, add the field to the existing
 settings. Use `.gh` to select the original syntax.
 
@@ -96,11 +102,17 @@ smith mr note draft publish 42 --yes
 ```
 
 Drafts are private local files in smith's configuration directory, scoped to
-the server, repository, pull request and signed-in account. Use `--old-line`
+the server, repository, pull request and signed-in account. On Windows,
+Smith protects draft contents with the current user's Data Protection API.
+Use `--old-line`
 for a line on the removed side. If the head changes, delete and recreate
 affected inline drafts. Publication combines general notes into the review
-body and sends the inline comments in the same request. A failed request
-leaves drafts available. `--reviewer-state requested_changes` requests
+body and sends the inline comments in the same request. A rejected review
+keeps the drafts for correction. If Smith cannot tell whether Forgejo
+accepted a review, it blocks repeat publication. Check Forgejo, list the
+local drafts, save any unpublished text and delete the affected drafts.
+Recreate only the notes you still need to publish.
+`--reviewer-state requested_changes` requests
 changes. The default and `reviewed` submit comments without approval.
 
 On Forgejo 18, use an inline note ID from `mr note list 42` with
@@ -121,7 +133,9 @@ time on large repositories.
   pull requests from this repository. `--merged` uses ancestry of the local
   default branch. Smith preserves checked-out branches, the default branch,
   protected branches, stack bases and layers, and `--exclude` patterns.
-  Review the preview before running `repo prune --yes`.
+  Review the preview before running `repo prune --yes`. Avoid concurrent
+  checkouts. If Smith detects a checkout during deletion, it tries to
+  restore that branch at the original tip and reports the race.
 - `schedule list -F json` lists each cron declaration under `on.schedule`
   in Actions workflows on the default branch. Edit the workflow to change it.
 - `changelog generate --from v1.0.0 --to HEAD --version 1.1.0` prints

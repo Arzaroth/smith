@@ -253,13 +253,16 @@ arguments are appended, and a leading `!` (or `--shell`) runs the rest with
 needs `--clobber`; `alias import` reads gh's YAML alias file.
 Preferences (`mode`, `git_protocol` for new logins, or per host with `-h`,
 `editor`, `browser`, `pager`, and `prompt disabled` to never ask) and
-aliases live in `config.zon`.
+aliases live in the preferences file shown by `smith config path`.
 
 ## Configuration
 
 `~/.config/smith/` (or `$XDG_CONFIG_HOME/smith`, or `$SMITH_CONFIG_DIR`)
 holds `hosts.zon` (mode 0600: hosts and accounts, and tokens when there is no
-keyring) and `config.zon` (preferences and aliases). Concurrent commands
+keyring) and `config.zon` (preferences and aliases). Saving a mode or glab
+alias moves preferences to `config-v2.zon` so older smith versions cannot
+erase those settings. The original file stays available to older versions.
+Concurrent commands
 coordinate updates through `hosts.zon.lock` and share one token renewal
 per account through `refresh-<hash>.lock`.
 
@@ -301,7 +304,7 @@ smith --mode gh pr list -R team/site
 ```
 
 To make glab syntax the default, run `smith config set mode glab` or set
-`.mode = .glab` in `config.zon`.
+`.mode = .glab` in the file shown by `smith config path`.
 
 ```sh
 smith config set mode glab

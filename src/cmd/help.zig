@@ -18,7 +18,7 @@ const environment = [_][2][]const u8{
     .{ "SMITH_TOKEN", "Token for the default host only (its exact name, https unless configured)" },
     .{ "SMITH_TOKEN_<HOST>", "Token for one host, e.g. SMITH_TOKEN_GIT_EXAMPLE_COM" },
     .{ "SMITH_HOST", "Default host when not in a clone" },
-    .{ "SMITH_CONFIG_DIR", "Where hosts.zon and config.zon live" },
+    .{ "SMITH_CONFIG_DIR", "Directory for hosts.zon and preferences" },
     .{ "SMITH_KEYRING", "none to keep tokens in hosts.zon, or secret-tool / security" },
     .{ "SMITH_LOGIN_TIMEOUT", "Seconds the browser login waits (default 300)" },
     .{ "SMITH_EDITOR, VISUAL, EDITOR", "Editor for bodies" },
@@ -226,6 +226,10 @@ fn man(w: *Writer, root: *const cli.Command) !void {
         \\.TP
         \\\fI$SMITH_CONFIG_DIR/config.zon\fR
         \\Preferences (\fBsmith config\fR) and aliases (\fBsmith alias\fR).
+        \\.TP
+        \\\fI$SMITH_CONFIG_DIR/config-v2.zon\fR
+        \\Replaces config.zon after saving a mode or glab alias. Use
+        \\\fBsmith config path\fR to locate the active file.
         \\.SH SEE ALSO
         \\\fBgit\fR(1), \fBgh\fR(1)
         \\
