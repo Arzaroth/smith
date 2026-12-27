@@ -154,7 +154,7 @@ jobs:
     steps:
       - name: Tools
         run: |
-          pacman -Syu --noconfirm --needed base-devel git pacman-contrib
+          pacman -Syu --noconfirm --needed base-devel git jq pacman-contrib
           case "$(pacman -Si zig | awk '/^Version/ { print $3 }')" in
             0.17.0-*) ;;
             0.17.*) pacman -S --noconfirm --needed zig ;;
