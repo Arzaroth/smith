@@ -53,7 +53,7 @@ pub const Stack = struct {
         return fmt(ctx.alloc, "smith/{s}/{d}", .{ s.name, s.next });
     }
 };
-const Replay = struct { stack: Str, original: Str, worktree: Str, root: Str, order: []Layer, old: []Str, tips: []Str, step: usize = 0, waiting: bool = false };
+const Replay = struct { stack: Str, original: Str, worktree: Str, root: Str, order: []Layer, old: []Str, tips: []Str, step: usize = 0, waiting: bool = false, token: Str = "" };
 pub const State = struct {
     stacks: []Stack = &.{},
     selected: Str = "",
@@ -292,6 +292,11 @@ fn replay(ctx: *Ctx, file: File, state: *State, s: *Stack, branch: Str, root: St
         parent = old[i];
     }
     if (!changed) return;
+    for (order, old) |l, tip| {
+        const span = try fmt(ctx.alloc, "{s}..{s}", .{ l.parent, tip });
+        if ((try capture(ctx, &.{ "rev-list", "--merges", "-1", span })).len != 0)
+            return ctx.fail("layer {s} contains merge commits, replay requires linear history", .{l.branch});
+    }
     try clean(ctx);
     try checkWorktrees(ctx, order, branch);
     state.replay = .{ .stack = s.name, .original = branch, .worktree = try worktree(ctx), .root = root, .order = order, .old = old, .tips = try ctx.alloc.alloc(Str, order.len) };
@@ -310,13 +315,36 @@ fn rebasing(ctx: *Ctx) !bool {
     }
     return false;
 }
+fn marker(ctx: *Ctx, r: *const Replay) !Str {
+    return std.fs.path.join(ctx.alloc, &.{ r.worktree, "rebase-merge", "smith-step" });
+}
+fn checkStep(ctx: *Ctx, r: *const Replay) !void {
+    const saved = std.Io.Dir.cwd().readFileAlloc(ctx.io, try marker(ctx, r), ctx.alloc, .limited(128)) catch return ctx.fail("cannot verify the active rebase belongs to this stack", .{});
+    if (r.token.len == 0 or !eq(saved, r.token)) return ctx.fail("another rebase is in progress", .{});
+}
+fn committed(ctx: *Ctx, r: *const Replay) !bool {
+    var before = true;
+    var after = true;
+    for (r.order, r.old, r.tips) |l, old, new| {
+        const tip = try branchTip(ctx, l.branch);
+        before = before and eq(tip, old);
+        after = after and eq(tip, new);
+    }
+    if (!before and !after) return ctx.fail("stack branches changed during replay, inspect the saved and current tips before recovery", .{});
+    return after;
+}
 fn resumeReplay(ctx: *Ctx, file: File, state: *State, abort: bool) !void {
     const r = if (state.replay) |*p| p else return ctx.fail("no stack replay in progress", .{});
     if (!eq(try worktree(ctx), r.worktree)) return ctx.fail("resume from the worktree that started this replay", .{});
     const s = state.find(r.stack) orelse return ctx.fail("stack state is incomplete", .{});
+    const active = try rebasing(ctx);
+    if (active) {
+        if (!r.waiting) return ctx.fail("another rebase is in progress", .{});
+        try checkStep(ctx, r);
+    }
     if (abort) {
-        if (r.waiting and try rebasing(ctx)) try git.run(ctx, &.{ "rebase", "--abort" });
-        try checkout(ctx, r.original);
+        if (r.step == r.order.len and try committed(ctx, r)) return ctx.fail("branch updates already committed, use stack reorder --continue", .{});
+        if (active) try git.run(ctx, &.{ "rebase", "--abort" });
     } else {
         while (r.step < r.order.len) {
             const i = r.step;
@@ -326,31 +354,38 @@ fn resumeReplay(ctx: *Ctx, file: File, state: *State, abort: bool) !void {
                 r.tips[i] = r.old[i];
             } else {
                 if (r.waiting) {
-                    if (try rebasing(ctx)) try git.run(ctx, &.{ "-c", "core.editor=true", "rebase", "--continue" });
+                    if (!active) return ctx.fail("interrupted replay has no active rebase, use stack reorder --abort", .{});
+                    try git.run(ctx, &.{ "-c", "core.editor=true", "rebase", "--continue" });
                 } else {
                     if (try rebasing(ctx)) return ctx.fail("another rebase is in progress", .{});
                     r.waiting = true;
+                    r.token = try ctx.nonce();
                     try file.write(state.*);
-                    git.run(ctx, &.{ "rebase", "--no-update-refs", "--reapply-cherry-picks", "--keep-empty", "--empty=keep", "--onto", parent, l.parent, r.old[i] }) catch return ctx.fail("resolve and stage conflicts, then run stack reorder --continue, or use --abort", .{});
+                    git.run(ctx, &.{ "rebase", "--merge", "--no-update-refs", "--reapply-cherry-picks", "--keep-empty", "--empty=keep", "--onto", parent, l.parent, r.old[i] }) catch {
+                        if (try rebasing(ctx)) try std.Io.Dir.cwd().writeFile(ctx.io, .{ .sub_path = try marker(ctx, r), .data = r.token, .flags = .{ .exclusive = true } });
+                        return ctx.fail("resolve and stage conflicts, then run stack reorder --continue, or use --abort", .{});
+                    };
                 }
                 const tip = try rev(ctx, "HEAD");
                 if (try git.currentBranch(ctx) != null or eq(tip, parent) or try git.capture(ctx, &.{ "merge-base", "--is-ancestor", parent, tip }) == null) return ctx.fail("unexpected replay result, use stack reorder --abort", .{});
                 l.parent = parent;
                 r.tips[i] = tip;
                 r.waiting = false;
+                r.token = "";
             }
             r.step += 1;
             try file.write(state.*);
         }
-        try checkWorktrees(ctx, r.order, "");
-        var refs: std.Io.Writer.Allocating = .init(ctx.alloc);
-        for (r.order, r.tips, r.old) |l, new, old| try refs.writer.print("update refs/heads/{s} {s} {s}\n", .{ try git.safeName(ctx, "branch", l.branch), new, old });
-        try git.updateRefs(ctx, refs.written());
+        if (!try committed(ctx, r)) {
+            try checkWorktrees(ctx, r.order, "");
+            var refs: std.Io.Writer.Allocating = .init(ctx.alloc);
+            for (r.order, r.tips, r.old) |l, new, old| try refs.writer.print("update refs/heads/{s} {s} {s}\n", .{ try git.safeName(ctx, "branch", l.branch), new, old });
+            try git.updateRefs(ctx, refs.written());
+        }
         s.layers = r.order;
         s.root = r.root;
     }
-    const original = r.original;
+    try checkout(ctx, r.original);
     state.replay = null;
     try file.write(state.*);
-    if (!abort) try checkout(ctx, original);
 }
