@@ -315,12 +315,25 @@ fn rebasing(ctx: *Ctx) !bool {
     }
     return false;
 }
-fn marker(ctx: *Ctx, r: *const Replay) !Str {
-    return std.fs.path.join(ctx.alloc, &.{ r.worktree, "rebase-merge", "smith-step" });
+fn rebaseFile(ctx: *Ctx, r: *const Replay, name: Str) !Str {
+    return std.fs.path.join(ctx.alloc, &.{ r.worktree, "rebase-merge", name });
 }
 fn checkStep(ctx: *Ctx, r: *const Replay) !void {
-    const saved = std.Io.Dir.cwd().readFileAlloc(ctx.io, try marker(ctx, r), ctx.alloc, .limited(128)) catch return ctx.fail("cannot verify the active rebase belongs to this stack", .{});
-    if (r.token.len == 0 or !eq(saved, r.token)) return ctx.fail("another rebase is in progress", .{});
+    if (r.token.len == 0 or r.step >= r.old.len or r.step > r.tips.len) return ctx.fail("invalid replay step", .{});
+    const dir = std.Io.Dir.cwd();
+    const marker = try rebaseFile(ctx, r, "smith-step");
+    if (dir.readFileAlloc(ctx.io, marker, ctx.alloc, .limited(128))) |saved| {
+        if (!eq(saved, r.token)) return ctx.fail("another rebase is in progress", .{});
+        return;
+    } else |err| if (err != error.FileNotFound) return err;
+
+    const parent = if (r.step == 0) r.root else r.tips[r.step - 1];
+    const expected = [_]Str{ parent, r.old[r.step], "detached HEAD" };
+    for ([_]Str{ "onto", "orig-head", "head-name" }, expected) |name, value| {
+        const data = dir.readFileAlloc(ctx.io, try rebaseFile(ctx, r, name), ctx.alloc, .limited(128)) catch return ctx.fail("cannot verify the active rebase belongs to this stack", .{});
+        if (!eq(std.mem.trimEnd(u8, data, "\r\n"), value)) return ctx.fail("another rebase is in progress", .{});
+    }
+    try dir.writeFile(ctx.io, .{ .sub_path = marker, .data = r.token, .flags = .{ .exclusive = true } });
 }
 fn committed(ctx: *Ctx, r: *const Replay) !bool {
     var before = true;
@@ -362,7 +375,7 @@ fn resumeReplay(ctx: *Ctx, file: File, state: *State, abort: bool) !void {
                     r.token = try ctx.nonce();
                     try file.write(state.*);
                     git.run(ctx, &.{ "rebase", "--merge", "--no-update-refs", "--reapply-cherry-picks", "--keep-empty", "--empty=keep", "--onto", parent, l.parent, r.old[i] }) catch {
-                        if (try rebasing(ctx)) try std.Io.Dir.cwd().writeFile(ctx.io, .{ .sub_path = try marker(ctx, r), .data = r.token, .flags = .{ .exclusive = true } });
+                        if (try rebasing(ctx)) try checkStep(ctx, r);
                         return ctx.fail("resolve and stage conflicts, then run stack reorder --continue, or use --abort", .{});
                     };
                 }
