@@ -263,14 +263,16 @@ test "stack first publication recovers a remote advance and refuses unrelated hi
     try testing.expectEqualStrings("", layer.pending_push);
 }
 
-test "stack recovers a matching rebase interrupted before marker creation" {
+test "stack recovers a rebase before marker creation with rebase.rebaseMerges enabled" {
     var h: Harness = undefined;
     try h.init(&.{}, .{});
     defer h.deinit();
     try start(&h);
+    try h.git(&.{ "-C", "work", "config", "rebase.rebaseMerges", "true" });
     try put(&h, "work/a", "second");
     try h.expectRun(0, &.{ "stack", "save", "-m", "second", "a" });
     try h.expectRun(1, &reorder);
+    try h.expectErr("--continue");
     const dir = "work/.git/rebase-merge/";
     try h.tmp.dir.deleteFile(testing.io, dir ++ "smith-step");
     for ([_][]const u8{ "onto", "orig-head", "head-name" }) |name| {
