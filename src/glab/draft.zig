@@ -26,8 +26,9 @@ fn run(ctx: *Ctx, inv: *const Tool.Invocation) !u8 {
     const key = try std.fmt.allocPrint(ctx.alloc, "{s}\x00{s}\x00{d}\x00{d}", .{ try m.at.spec(), account, m.number, shape.int(m.value, "id") });
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(key, &digest, .{});
-    const file = try File.open(ctx, try config.dir(ctx), try std.fmt.allocPrint(ctx.alloc, "drafts-{x}.json", .{digest}));
+    var file = try File.open(ctx, try config.dir(ctx), try std.fmt.allocPrint(ctx.alloc, "drafts-{x}.json", .{digest}));
     defer file.close();
+    file.protect = true;
     var pending = try file.read(Pending, .{});
     if (common.eql(op, "list")) {
         const json = try common.wantsJson(ctx, inv);
