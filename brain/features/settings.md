@@ -63,8 +63,10 @@ its default. `config unset mode` works from either mode.
   an existing alias, accepts `--shell` and checks command names in glab mode.
 - `Settings.aliasFor` selects `aliases` or `glab_aliases`. The gt shim uses
   its own `gt_aliases`. The Git credential helper remains available in either
-  command mode. `config edit` validates the edited ZON and checks for
-  concurrent changes before replacing the preferences file.
+  command mode. All preference writers take `config.zon.lock` across the
+  final comparison and rename, including when migrating to v2. They
+  compare the active path and contents with the snapshot they loaded.
+  `config edit` runs the editor and validates its output before locking.
 - `src/glab/common.zig` resolves repositories and validates explicit URLs
   against `-R`. `mr.zig` checks push destinations and supplies the observed
   head to `pr.submitMerge`. `ci.zig` translates pipelines to Actions runs.

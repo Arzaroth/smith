@@ -14,8 +14,9 @@ new order and progress. Git updates the branches together with
 `update-ref --stdin`, checking each old tip. Recovery must run from
 the initiating worktree. A step token in the active rebase directory
 identifies the interrupted operation. If Git paused before Smith wrote the
-token, Smith verifies the detached rebase's original tip and destination
-against the saved step before restoring it. Compare all branch tips with the
+token, Smith checks the detached rebase's original tip and destination.
+The picks in Git's `done` and `git-rebase-todo` must match the saved
+layer's full commit range in order. Compare all branch tips with the
 journal before retrying or adopting a committed ref transaction.
 
 `src/cmd/stack_publish.zig` checks the selected repository, imports

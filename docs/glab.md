@@ -27,6 +27,10 @@ migrate your preferences. Check `smith config path`, then edit the
 `.glab` for glab syntax. Editing `config.zon` directly does not migrate
 it, so an older version can erase the new field on its next save.
 
+If another Smith command changes your preferences while you edit them,
+Smith keeps the newer file. Reopen `smith --mode glab config edit` to
+apply your changes to the current version.
+
 A leading `--mode glab` or `--mode=glab` overrides the file for one
 invocation. smith parses subsequent flags in the chosen mode. For example,
 `-d` supplies a description for `mr create` and marks a draft for `pr create`.
