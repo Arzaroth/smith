@@ -518,6 +518,10 @@ test "glab time reports include the last day and filter the user" {
     try h.expectOut("\"fullPath\":\"o/r\"");
     try h.expectRun(0, &.{ "--mode", "glab", "timelog", "list", "-R", "o/r", "--user", "@me", "--end-date", "2026-03-01" });
     try h.expectOut("Total: 0h 20m 0s");
+    try h.expectRun(0, &.{ "--mode", "glab", "timelog", "list", "-R", "o/r", "--user", "@me", "--end-date", "2026-03-01T12:00:00Z" });
+    try h.expectOut("Total: 0h 0m 0s");
+    try h.expectRun(0, &.{ "--mode", "glab", "timelog", "list", "-R", "o/r", "--start-date", "2026-03-01T20:00:00Z", "--end-date", "2026-03-01" });
+    try h.expectOut("Total: 0h 20m 0s");
 }
 
 test "glab to-dos expose notification IDs and mark only the requested thread" {
@@ -992,4 +996,96 @@ test "glab repo prune requires a merged pull with an exact local tip and source 
     routes[2].body = try std.mem.replaceOwned(u8, h.ctx.alloc, src, "SHA", sha);
     try h.expectRun(0, &.{ "--mode", "glab", "repo", "prune", "--dry-run" });
     try std.testing.expectEqualStrings("merged\n", h.stdout());
+}
+
+test "glab generated help and Fish completion preserve the selected interface" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "config", "set", "mode", "glab" });
+    try h.expectRun(0, &.{ "help", "auth", "git-credential" });
+    try h.expectOut("smith auth git-credential");
+    try h.expectRun(0, &.{ "help", "reference" });
+    try h.expectOut("smith issue close <arg> [flags]");
+    try h.expectOut("smith stack infer <base>..<tip>");
+    try h.expectRun(0, &.{ "help", "man" });
+    try h.expectOut("issue close\\fR <arg>");
+    try h.expectRun(0, &.{ "help", "skill" });
+    try h.expectOut("smith --mode gh pr list --json");
+    try h.expectRun(0, &.{ "completion", "-s", "fish", "--no-desc" });
+    try h.expectOut("-a git-credential");
+    try expect(std.mem.indexOf(u8, h.stdout(), " -d '") == null);
+    try h.expectRun(0, &.{ "completion", "-s", "fish" });
+    try h.expectOut(" -d '");
+}
+
+test "glab fork with remote uses the clone and refuses an explicit target before creation" {
+    var h: Harness = undefined;
+    try h.init(&.{.{ .method = .POST, .path = root ++ "/forks", .status = 202, .body =
+        \\{"id":5,"name":"r","full_name":"me/r","owner":{"login":"me"},"html_url":"https://forge.test/me/r","clone_url":"https://forge.test/me/r.git"}
+    }}, .{});
+    defer h.deinit();
+    try h.clone("work", "o", "r");
+    try h.expectRun(1, &.{ "--mode", "glab", "repo", "fork", "o/r", "--remote" });
+    try equal(0, h.mock.count(.POST, root ++ "/forks"));
+    try h.expectRun(0, &.{ "--mode", "glab", "repo", "fork", "--remote" });
+    try equal(1, h.mock.count(.POST, root ++ "/forks"));
+    try h.git(&.{ "-C", "work", "remote", "get-url", "upstream" });
+    try std.testing.expectEqualStrings("https://forge.test/me/r.git", (try @import("../git.zig").capture(&h.ctx, &.{ "remote", "get-url", "origin" })).?);
+}
+
+test "glab Docker selects the exact active host ahead of port aliases" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try h.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "config/hosts.zon", .data =
+        \\.{ .hosts = .{
+        \\ .{ .name = "git.example:3000", .user = "alias", .token = "first" },
+        \\ .{ .name = "git.example", .user = "inactive", .token = "second", .active = false },
+        \\ .{ .name = "git.example", .user = "exact", .token = "third" },
+        \\} }
+    });
+    h.ctx.stdin_data = "git.example";
+    try h.expectRun(0, &.{ "--mode", "glab", "auth", "docker-helper", "get" });
+    try h.expectOut("\"Username\":\"exact\"");
+    try h.expectOut("\"Secret\":\"third\"");
+}
+
+test "glab nested container tags are verified and deleted using one escaped name" {
+    const path = "/api/v1/packages/o";
+    const tag = path ++ "/container/team%2Fdemo/old";
+    const image =
+        \\{"id":3,"name":"team/demo","version":"old","type":"container","repository":{"full_name":"o/r"}}
+    ;
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = path, .body = "[" ++ image ++ "]" },
+        .{ .path = tag, .body = image },
+        .{ .method = .DELETE, .path = tag, .status = 204 },
+    }, .{});
+    defer h.deinit();
+    try h.expectRun(0, &.{ "--mode", "glab", "cr", "tag", "delete", "3", "old", "-R", "o/r", "-y" });
+    try equal(1, h.mock.count(.DELETE, tag));
+}
+
+test "glab draft publication stops after an uncertain response until drafts are reconciled" {
+    const reviews = pr ++ "/reviews";
+    var h: Harness = undefined;
+    try h.init(&.{
+        sign_in,
+        .{ .path = pr, .body = pull },
+        .{ .method = .POST, .path = reviews, .status = 502 },
+    }, .{});
+    defer h.deinit();
+    const create = draft_cmd ++ [_][]const u8{ "create", "7", "-R", "o/r", "-m", "original" };
+    const publish = draft_cmd ++ [_][]const u8{ "publish", "7", "-R", "o/r", "--yes" };
+    try h.expectRun(0, &create);
+    try h.expectRun(1, &publish);
+    try h.expectRun(1, &publish);
+    try h.expectErr("may have succeeded");
+    try equal(1, h.mock.count(.POST, reviews));
+    try h.expectRun(0, &(draft_cmd ++ [_][]const u8{ "list", "7", "-R", "o/r" }));
+    try h.expectOut("original");
+    try h.expectRun(0, &(draft_cmd ++ [_][]const u8{ "delete", "7", "1", "-R", "o/r", "--yes" }));
+    try h.expectRun(0, &create);
 }
