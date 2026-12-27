@@ -399,7 +399,8 @@ smith help man > ~/.local/share/man/man1/smith.1
 
 ## Building
 
-Toolchain and tasks come from [mise](https://mise.jdx.dev):
+Install Git and jq before running the tests. The compiler and build tools
+come from [mise](https://mise.jdx.dev).
 
 ```sh
 mise install          # Zig 0.17.1, shellcheck, nfpm
