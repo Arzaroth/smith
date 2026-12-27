@@ -118,7 +118,8 @@ fn set(ctx: *Ctx, args: *const cli.Args) !u8 {
         try config.save(ctx, cfg);
         return 0;
     }
-    var s = try settings.load(ctx);
+    var loaded = try settings.loadWithSource(ctx);
+    const s = &loaded.prefs;
     if (std.mem.eql(u8, key.name, "mode")) {
         s.mode = std.meta.stringToEnum(settings.Mode, v).?;
     } else if (std.mem.eql(u8, key.name, "editor")) {
@@ -130,13 +131,14 @@ fn set(ctx: *Ctx, args: *const cli.Args) !u8 {
     } else if (std.mem.eql(u8, key.name, "prompt")) {
         s.prompt = std.meta.stringToEnum(settings.Prompt, v).?;
     } else s.git_protocol = std.meta.stringToEnum(config.Protocol, v).?;
-    try settings.save(ctx, s);
+    try settings.save(ctx, loaded);
     return 0;
 }
 
 fn unset(ctx: *Ctx, args: *const cli.Args) !u8 {
     const key = try findKey(ctx, args.arg(0).?, false);
-    var s = try settings.load(ctx);
+    var loaded = try settings.loadWithSource(ctx);
+    const s = &loaded.prefs;
     if (std.mem.eql(u8, key.name, "mode")) {
         s.mode = null;
     } else if (std.mem.eql(u8, key.name, "editor")) {
@@ -148,7 +150,7 @@ fn unset(ctx: *Ctx, args: *const cli.Args) !u8 {
     } else if (std.mem.eql(u8, key.name, "prompt")) {
         s.prompt = null;
     } else s.git_protocol = null;
-    try settings.save(ctx, s);
+    try settings.save(ctx, loaded);
     return 0;
 }
 
@@ -170,9 +172,10 @@ fn aliasSet(ctx: *Ctx, args: *const cli.Args) !u8 {
     if (args.has("shell") and !std.mem.startsWith(u8, expansion, "!"))
         expansion = try std.fmt.allocPrint(ctx.alloc, "!{s}", .{expansion});
     try checkAlias(ctx, name, expansion);
-    var s = try settings.load(ctx);
+    var loaded = try settings.loadWithSource(ctx);
+    const s = &loaded.prefs;
     const replaced = try putAlias(ctx, &s.aliases, name, expansion, args.has("clobber"));
-    try settings.save(ctx, s);
+    try settings.save(ctx, loaded);
     try ctx.err.print("✓ {s} alias {s} for {s}\n", .{ if (replaced) "Changed" else "Added", name, expansion });
     return 0;
 }
@@ -221,7 +224,8 @@ fn aliasImport(ctx: *Ctx, args: *const cli.Args) !u8 {
         else => |x| return x,
     };
     for (entries) |a| try checkAlias(ctx, a.name, a.expansion);
-    var s = try settings.load(ctx);
+    var loaded = try settings.loadWithSource(ctx);
+    const s = &loaded.prefs;
     const changed = try ctx.alloc.alloc(?bool, entries.len);
     for (entries, changed) |a, *outcome| {
         outcome.* = null;
@@ -231,7 +235,7 @@ fn aliasImport(ctx: *Ctx, args: *const cli.Args) !u8 {
         }
         outcome.* = try putAlias(ctx, &s.aliases, a.name, a.expansion, true);
     }
-    try settings.save(ctx, s);
+    try settings.save(ctx, loaded);
     for (entries, changed) |a, outcome| if (outcome) |replaced|
         try ctx.err.print("✓ {s} alias {s} for {s}\n", .{ if (replaced) "Changed" else "Added", a.name, a.expansion });
     return 0;
@@ -251,18 +255,19 @@ fn aliasList(ctx: *Ctx, args: *const cli.Args) !u8 {
 }
 
 fn aliasDelete(ctx: *Ctx, args: *const cli.Args) !u8 {
-    var s = try settings.load(ctx);
+    var loaded = try settings.loadWithSource(ctx);
+    const s = &loaded.prefs;
     if (args.has("all")) {
         if (args.arg(0) != null) return ctx.fail("give an alias name or --all, not both", .{});
         const n = s.aliases.len;
         s.aliases = &.{};
-        try settings.save(ctx, s);
+        try settings.save(ctx, loaded);
         try ctx.err.print("✓ Deleted {d} aliases\n", .{n});
         return 0;
     }
     const name = args.arg(0) orelse return ctx.fail("give an alias name, or --all", .{});
     try removeAlias(ctx, &s.aliases, name);
-    try settings.save(ctx, s);
+    try settings.save(ctx, loaded);
     try ctx.err.print("✓ Deleted alias {s}\n", .{name});
     return 0;
 }

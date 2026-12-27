@@ -175,7 +175,8 @@ fn earlier(_: void, a: settings.Alias, b: settings.Alias) bool {
 }
 
 fn alias(ctx: *Ctx, inv: *const Invocation) !u8 {
-    var prefs = try settings.load(ctx);
+    var loaded = try settings.loadWithSource(ctx);
+    const prefs = &loaded.prefs;
     var list: std.ArrayList(settings.Alias) = .empty;
     try list.appendSlice(ctx.alloc, prefs.gt_aliases);
     if (eql(u8, inv.path(), "alias list")) {
@@ -211,7 +212,7 @@ fn alias(ctx: *Ctx, inv: *const Invocation) !u8 {
         }
     }
     prefs.gt_aliases = list.items;
-    try settings.save(ctx, prefs);
+    try settings.save(ctx, loaded);
     return 0;
 }
 
@@ -305,9 +306,9 @@ fn setConfig(ctx: *Ctx, inv: *const Invocation) !u8 {
     const v = inv.arg(1).?;
     const per = inv.get("host");
     if (per != null and key != .git_protocol and key != .ssh_host) return common.usage(ctx, "this preference is global", .{});
-    const lock = try config.lockHosts(ctx);
-    defer lock.close(ctx.io);
     if (key == .default_host or per != null) {
+        const lock = try config.lockHosts(ctx);
+        defer lock.close(ctx.io);
         var cfg = try config.load(ctx);
         const which = per orelse v;
         if (key == .default_host and v.len == 0) cfg.default_host = null else {
@@ -331,7 +332,8 @@ fn setConfig(ctx: *Ctx, inv: *const Invocation) !u8 {
         try config.save(ctx, cfg);
         return 0;
     }
-    var s = try settings.load(ctx);
+    var loaded = try settings.loadWithSource(ctx);
+    const s = &loaded.prefs;
     const optional = if (v.len > 0) v else null;
     switch (key) {
         .editor => s.editor = optional,
@@ -343,7 +345,7 @@ fn setConfig(ctx: *Ctx, inv: *const Invocation) !u8 {
         .remote => s.gt_remote = if (optional) |r| try @import("gt_repo_git.zig").remoteName(ctx, r) else null,
         else => return common.usage(ctx, "smith cannot set {s}", .{@tagName(key)}),
     }
-    try settings.save(ctx, s);
+    try settings.save(ctx, loaded);
     return 0;
 }
 

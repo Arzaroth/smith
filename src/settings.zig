@@ -107,18 +107,23 @@ fn parse(ctx: *Ctx, snapshot: Snapshot, lenient: bool) !Settings {
     };
 }
 
-pub fn save(ctx: *Ctx, s: Settings) !void {
+pub fn save(ctx: *Ctx, loaded: Loaded) !void {
+    const s = loaded.prefs;
     var aw: Io.Writer.Allocating = .init(ctx.alloc);
     try std.zon.stringify.serialize(s, .{ .emit_default_optional_fields = false }, &aw.writer);
     try aw.writer.writeByte('\n');
-    return write(ctx, aw.written(), s);
+    return write(ctx, loaded.before, aw.written(), s);
 }
 
-fn write(ctx: *Ctx, bytes: []const u8, s: Settings) !void {
-    const d = try config.dir(ctx);
+fn write(ctx: *Ctx, before: Snapshot, bytes: []const u8, s: Settings) !void {
+    const lock = try config.lockPreferences(ctx);
+    defer lock.close(ctx.io);
+    const current = try Snapshot.read(ctx);
+    if (!std.mem.eql(u8, before.file, current.file) or (before.bytes == null) != (current.bytes == null) or
+        !std.mem.eql(u8, before.bytes orelse "", current.bytes orelse ""))
+        return ctx.fail("preferences changed during editing; no changes saved", .{});
     const cwd = Io.Dir.cwd();
-    cwd.createDirPath(ctx.io, d) catch |e| return ctx.fail("cannot create {s}: {t}", .{ d, e });
-    const p = if (s.mode != null or s.glab_aliases.len != 0) try versioned(ctx) else try path(ctx);
+    const p = if (s.mode != null or s.glab_aliases.len != 0) try versioned(ctx) else current.file;
     const tmp = try std.fmt.allocPrint(ctx.alloc, "{s}.tmp", .{p});
     cwd.writeFile(ctx.io, .{ .sub_path = tmp, .data = bytes }) catch |e| return ctx.fail("cannot write {s}: {t}", .{ tmp, e });
     cwd.rename(tmp, cwd, p, ctx.io) catch |e| return ctx.fail("cannot write {s}: {t}", .{ p, e });
@@ -404,10 +409,5 @@ pub fn edit(ctx: *Ctx) !void {
         error.OutOfMemory => return e,
         error.ParseZon => return ctx.fail("invalid preferences, no changes saved: {f}", .{diag.fmt(p)}),
     };
-    const current = Io.Dir.cwd().readFileAlloc(ctx.io, p, ctx.alloc, .limited(limit)) catch |e| switch (e) {
-        error.FileNotFound => null,
-        else => return ctx.fail("cannot read {s}: {t}", .{ p, e }),
-    };
-    if (!std.mem.eql(u8, p, try path(ctx)) or (before == null) != (current == null) or !std.mem.eql(u8, before orelse "", current orelse "")) return ctx.fail("preferences changed during editing; no changes saved", .{});
-    try write(ctx, edited, parsed);
+    try write(ctx, snapshot, edited, parsed);
 }

@@ -141,7 +141,8 @@ fn preference(ctx: *Ctx, inv: *const Invocation) !u8 {
 
 fn alias(ctx: *Ctx, inv: *const Invocation) !u8 {
     const commands = @import("../cmd/settings.zig");
-    var prefs = try settings.load(ctx);
+    var loaded = try settings.loadWithSource(ctx);
+    const prefs = &loaded.prefs;
     if (eql(inv.path(), "alias list")) {
         for (prefs.glab_aliases) |a| try ctx.out.print("{s}\t{s}\n", .{ a.name, a.expansion });
         return 0;
@@ -161,6 +162,6 @@ fn alias(ctx: *Ctx, inv: *const Invocation) !u8 {
         };
         _ = try commands.putAlias(ctx, &prefs.glab_aliases, name, expansion, true);
     } else try commands.removeAlias(ctx, &prefs.glab_aliases, name);
-    try settings.save(ctx, prefs);
+    try settings.save(ctx, loaded);
     return 0;
 }

@@ -252,6 +252,10 @@ pub fn lockHosts(ctx: *Ctx) !Io.File {
     return lockFile(ctx, "hosts.zon.lock");
 }
 
+pub fn lockPreferences(ctx: *Ctx) !Io.File {
+    return lockFile(ctx, "config.zon.lock");
+}
+
 pub fn lockRefresh(ctx: *Ctx, host: Host) !Io.File {
     const key = try std.fmt.allocPrint(ctx.alloc, "{s}\x00{s}", .{ host.name, host.user orelse "" });
     _ = std.ascii.lowerString(key, key);
