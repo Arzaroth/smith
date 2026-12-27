@@ -95,3 +95,136 @@ test "glab stack refuses an unrelated push destination before writing" {
     try h.expectErr("remote does not match");
     try testing.expectEqual(0, h.mock.requests.items.len);
 }
+
+const stack = @import("../cmd/stack.zig");
+const reorder = [_][]const u8{ "stack", "reorder", "smith/demo/2", "smith/demo/1" };
+const resume_stack = [_][]const u8{ "stack", "reorder", "--continue" };
+const abort_stack = [_][]const u8{ "stack", "reorder", "--abort" };
+
+test "stack rejects merge-only changes before replay" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try start(&h);
+    try put(&h, "work/b", "second");
+    try h.expectRun(0, &.{ "stack", "save", "-m", "second", "b" });
+    try h.git(&.{ "-C", "work", "switch", "-c", "side" });
+    try h.git(&.{ "-C", "work", "commit", "--allow-empty", "-m", "side" });
+    try h.git(&.{ "-C", "work", "switch", "smith/demo/2" });
+    try h.git(&.{ "-C", "work", "merge", "--no-ff", "--no-commit", "side" });
+    try put(&h, "work/b", "only in merge");
+    try h.git(&.{ "-C", "work", "commit", "-am", "merge" });
+    try h.expectRun(1, &reorder);
+    try h.expectErr("merge commits");
+    try branch(&h, "smith/demo/2");
+    try testing.expectEqualStrings("only in merge", try stack.capture(&h.ctx, &.{ "show", "HEAD:b" }));
+}
+
+test "stack recovery rejects unrelated rebase state and detached descendants" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try start(&h);
+    try put(&h, "work/a", "second");
+    try h.expectRun(0, &.{ "stack", "save", "-m", "second", "a" });
+    try h.expectRun(1, &reorder);
+    try put(&h, "work/.git/rebase-merge/smith-step", "another");
+    try h.expectRun(1, &resume_stack);
+    try h.expectErr("another rebase");
+    try h.expectRun(1, &abort_stack);
+    try h.git(&.{ "-C", "work", "rebase", "--abort" });
+    try h.git(&.{ "-C", "work", "switch", "--detach", "main" });
+    try h.git(&.{ "-C", "work", "commit", "--allow-empty", "-m", "unrelated" });
+    try h.expectRun(1, &resume_stack);
+    try h.expectErr("no active rebase");
+    try h.expectRun(0, &abort_stack);
+    try branch(&h, "smith/demo/2");
+}
+
+test "stack recovery adopts a committed ref transaction and refuses a false abort" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try start(&h);
+    try put(&h, "work/b", "second");
+    try h.expectRun(0, &.{ "stack", "save", "-m", "second", "b" });
+    var before = try readState(&h);
+    const old = try h.ctx.alloc.alloc([]const u8, 2);
+    for (reorder[2..], old) |name, *sha| sha.* = try stack.branchTip(&h.ctx, name);
+    try h.expectRun(0, &reorder);
+    const after = try readState(&h);
+    const tips = try h.ctx.alloc.alloc([]const u8, 2);
+    for (reorder[2..], tips) |name, *sha| sha.* = try stack.branchTip(&h.ctx, name);
+    before.replay = .{ .stack = "demo", .original = "smith/demo/2", .worktree = try stack.capture(&h.ctx, &.{ "rev-parse", "--absolute-git-dir" }), .root = before.stacks[0].root, .order = after.stacks[0].layers, .step = 2, .tips = tips, .old = old };
+    {
+        const file = try stack.storage(&h.ctx);
+        defer file.close();
+        try file.write(before);
+    }
+    try h.expectRun(1, &abort_stack);
+    try h.expectErr("already committed");
+    try h.expectRun(0, &resume_stack);
+    const recovered = try readState(&h);
+    try testing.expect(recovered.replay == null);
+    try testing.expectEqualStrings("smith/demo/2", recovered.stacks[0].layers[0].branch);
+    try testing.expectEqualStrings(tips[0], recovered.stacks[0].layers[1].parent);
+}
+
+fn readState(h: *Harness) !stack.State {
+    const file = try stack.storage(&h.ctx);
+    defer file.close();
+    return file.read(stack.State, .{});
+}
+
+test "stack sync reconciles an unacknowledged push and retries missing reviewers" {
+    const pulls = "/api/v1/repos/o/r/pulls";
+    const reviewers = pulls ++ "/7/requested_reviewers";
+    const pr =
+        \\{"number":7,"head":{"ref":"smith/demo/1","repo":{"full_name":"o/r"}},"base":{"ref":"main"},"requested_reviewers":[{"login":"alice"}]}
+    ;
+    var h: Harness = undefined;
+    try h.init(&.{
+        .{ .path = pulls, .body = "[]", .times = 1 },
+        .{ .path = pulls, .body = "[" ++ pr ++ "]" },
+        .{ .path = pulls ++ "/7", .body = pr },
+        .{ .method = .POST, .path = pulls, .body = pr, .status = 201 },
+        .{ .method = .POST, .path = reviewers, .status = 422, .times = 1 },
+        .{ .method = .POST, .path = reviewers, .status = 204 },
+    }, .{});
+    defer h.deinit();
+    const ssh = try h.script("ssh",
+        \\#!/bin/sh
+        \\case "$2" in
+        \\git-upload-pack*) exec git-upload-pack "$HOME/remote" ;;
+        \\git-receive-pack*) exec git-receive-pack "$HOME/remote" ;;
+        \\*) exit 1 ;;
+        \\esac
+        \\
+    );
+    try h.env.put("GIT_SSH", ssh);
+    try h.env.put("GIT_SSH_VARIANT", "simple");
+    try start(&h);
+    try h.git(&.{ "init", "--bare", "remote" });
+    try h.git(&.{ "-C", "work", "remote", "set-url", "origin", "git@127.0.0.1:o/r.git" });
+    try h.git(&.{ "-C", "work", "push", "../remote", "HEAD:refs/heads/smith/demo/1" });
+    const sha = try stack.rev(&h.ctx, "HEAD");
+    const state = try readState(&h);
+    state.stacks[0].layers[0].pending_push = sha;
+    {
+        const file = try stack.storage(&h.ctx);
+        defer file.close();
+        try file.write(state);
+    }
+    try h.expectRun(1, &.{ "stack", "sync", "--reviewer", "alice,bob" });
+    try testing.expectEqual(1, h.mock.count(.POST, reviewers));
+    try h.expectRun(0, &.{ "stack", "sync" });
+    try testing.expectEqual(1, h.mock.count(.POST, pulls));
+    try testing.expectEqual(2, h.mock.count(.POST, reviewers));
+    try testing.expectEqualStrings("{\"reviewers\":[\"bob\"]}", h.mock.lastBody(.POST, reviewers).?);
+    try put(&h, "work/a", "rewritten");
+    try h.expectRun(0, &.{ "stack", "amend", "-a" });
+    try h.git(&.{ "-C", "work", "push", "--force", "../remote", "HEAD:refs/heads/smith/demo/1" });
+    try h.expectRun(0, &.{ "stack", "sync" });
+    try testing.expectEqual(2, h.mock.count(.POST, reviewers));
+    try testing.expectEqualStrings(try stack.rev(&h.ctx, "HEAD"), (try readState(&h)).stacks[0].layers[0].pushed);
+}
