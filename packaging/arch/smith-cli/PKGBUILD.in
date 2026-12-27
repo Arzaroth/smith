@@ -8,8 +8,10 @@ url="https://github.com/Arzaroth/smith"
 license=('MIT')
 options=('!debug')
 depends=('git')
-optdepends=('libsecret: keep tokens in the Secret Service keyring'
+optdepends=('jq: filter JSON output with --jq'
+            'libsecret: keep tokens in the Secret Service keyring'
             'xdg-utils: open pages in the browser')
+checkdepends=('jq')
 makedepends=('zig>=0.17.1' 'zig<0.18.0')
 conflicts=('smith')
 source=("${pkgname}-${pkgver}.tar.gz::${url}/releases/download/v${pkgver}/smith-${pkgver}.tar.gz")

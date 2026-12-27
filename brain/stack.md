@@ -72,8 +72,10 @@
     (`packaging/windows/smith.wxs`, WiX 5) from the zip x86_64 Linux
     cross-built, installing into `%LOCALAPPDATA%\Programs\smith` and
     adding it to the user `PATH`.
-  - **arch**, in an `archlinux` container: `mise run arch` on the Linux
-    archives, keeping `smith-cli-bin` and the PKGBUILD tarball.
+  - **arch** runs `mise run arch` in an `archlinux` container and keeps
+    `smith-cli-bin` and the PKGBUILD tarball. The source package declares
+    jq in `checkdepends` for the CLI tests. The workflow installs it
+    before running makepkg. Both packages list jq as optional for `--jq`.
   - **checksums**: with the `SMITH_GPG_KEY` and `SMITH_GPG_PASSPHRASE`
     secrets and `packaging/smith.asc` committed, `rpmsign` signs the rpms,
     the Arch packages get detached `.sig`s and the public key goes along as

@@ -6,7 +6,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.11.0] - 2026-12-27
+## [0.11.1] - 2026-12-27
 
 ### Added
 
@@ -29,7 +29,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
   on issues and pull requests.
 - Select glab syntax with `smith --mode glab mr list` or save it with
   `smith config set mode glab`. Both modes use smith's Forgejo login and
-  have separate aliases. The default remains `gh`. The [mode guide](https://github.com/Arzaroth/smith/blob/v0.11.0/docs/glab.md)
+  have separate aliases. The default remains `gh`. The [mode guide](https://github.com/Arzaroth/smith/blob/v0.11.1/docs/glab.md)
   covers the 156 translated commands and supported flags.
 - Edit preferences with `smith --mode glab config edit`. Smith validates
   the file before saving it.
@@ -37,7 +37,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
   contributors, notification to-dos, container images and Actions workflow
   dispatch. The upstream check now includes glab, and `mise run check`
   verifies the published glab command inventory.
-- [Native stacks](https://github.com/Arzaroth/smith/blob/v0.11.0/docs/stacks.md) in both command modes, with branch
+- [Native stacks](https://github.com/Arzaroth/smith/blob/v0.11.1/docs/stacks.md) in both command modes, with branch
   navigation, inference, conflict recovery and chained pull request sync.
 - glab mode can stage private reviews, list closing issues, prune merged
   branches, read workflow schedules, generate changelogs, manage personal
@@ -53,6 +53,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Install jq for the Arch source package tests. Both Arch packages list
+  jq as an optional dependency for `--jq`.
 - Preserve quoted arguments when launching the configured editor.
 - Keep nonstandard SSH ports when resolving Git remotes.
 - Retry keyring reads when another process replaces the same account's
@@ -62,6 +64,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 - Drop custom request headers when following redirects to another host
   and redact credentials in diagnostic output.
+
+## [0.11.0] - 2026-12-27
+
+- Tagged but never published. The Arch source package tests needed jq,
+  which was missing from the build environment.
 
 ## [0.10.2] - 2026-12-18
 
