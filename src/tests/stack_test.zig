@@ -294,3 +294,36 @@ test "stack recovers a matching rebase interrupted before marker creation" {
     try h.expectRun(0, &resume_stack);
     try testing.expectEqualStrings("final", try stack.capture(&h.ctx, &.{ "show", "smith/demo/1:a" }));
 }
+
+test "stack refuses a shorter rebase with the same destination and original tip" {
+    var h: Harness = undefined;
+    try h.init(&.{}, .{});
+    defer h.deinit();
+    try start(&h);
+    try put(&h, "work/b", "keep");
+    try h.expectRun(0, &.{ "stack", "save", "-m", "keep", "b" });
+    const first = try stack.rev(&h.ctx, "HEAD");
+    try put(&h, "work/a", "second");
+    try h.git(&.{ "-C", "work", "commit", "-am", "second" });
+    try h.git(&.{ "-C", "work", "commit", "--allow-empty", "-m", "last" });
+    const tip = try stack.rev(&h.ctx, "HEAD");
+    const root = try stack.rev(&h.ctx, "main");
+    try h.expectRun(1, &reorder);
+    const dir = "work/.git/rebase-merge/";
+    try h.tmp.dir.deleteFile(testing.io, dir ++ "smith-step");
+    try h.expectRun(0, &abort_stack);
+    try h.expectRun(1, &reorder);
+    try h.git(&.{ "-C", "work", "rebase", "--abort" });
+    try testing.expect(try git.capture(&h.ctx, &.{ "rebase", "--merge", "--onto", root, first, tip }) == null);
+    try testing.expectEqualStrings(root, try stack.rev(&h.ctx, "HEAD"));
+    try put(&h, "work/a", "resolved");
+    try h.git(&.{ "-C", "work", "add", "a" });
+    try h.expectRun(1, &resume_stack);
+    try h.expectErr("replay range");
+    try h.expectRun(1, &abort_stack);
+    try h.expectErr("replay range");
+    try testing.expectError(error.FileNotFound, h.tmp.dir.access(testing.io, dir ++ "smith-step", .{}));
+    try testing.expectEqualStrings(tip, try stack.rev(&h.ctx, "smith/demo/2"));
+    try h.git(&.{ "-C", "work", "rebase", "--abort" });
+    try h.expectRun(0, &abort_stack);
+}
