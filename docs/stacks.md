@@ -80,7 +80,10 @@ The template can be a local file or a name under
 `--skip-mr-retargeting` to disable those steps individually. Git push and
 the Forgejo requests are separate operations. Rerunning sync discovers
 existing open pull requests. Smith records the intended tips before pushing
-and compares them with the remote on retry. It also retains outstanding
+and compares them with the remote on retry. If someone advanced the remote
+after a successful push, Smith verifies that the remote still contains
+the published commit and checks for local divergence before fast-forwarding.
+It also retains outstanding
 reviewer requests and checks which reviewers are already assigned.
 
 Once the bottom request merges into the base, sync retires its layer and

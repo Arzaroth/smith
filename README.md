@@ -303,8 +303,10 @@ smith --mode glab mr list -R team/site -F json
 smith --mode gh pr list -R team/site
 ```
 
-To make glab syntax the default, run `smith config set mode glab` or set
-`.mode = .glab` in the file shown by `smith config path`.
+To make glab syntax the default, run `smith config set mode glab` first.
+This saves your preferences in `config-v2.zon`, where older Smith versions
+cannot overwrite the mode. Use `smith config path` to find that file for
+later edits.
 
 ```sh
 smith config set mode glab

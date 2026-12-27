@@ -21,9 +21,11 @@ writes the full preferences to `config-v2.zon` in the same directory.
 Older versions keep using `config.zon`. Changes made by those versions
 stay separate, even after `config unset mode`.
 
-You can also edit the active file directly. A minimal file is
-`.{ .mode = .glab }`. In an existing file, add the field to the existing
-settings. Use `.gh` to select the original syntax.
+Before editing the mode by hand, run `smith config set mode glab` to
+migrate your preferences. Check `smith config path`, then edit the
+`.mode` field in `config-v2.zon`. Use `.gh` for the original syntax or
+`.glab` for glab syntax. Editing `config.zon` directly does not migrate
+it, so an older version can erase the new field on its next save.
 
 A leading `--mode glab` or `--mode=glab` overrides the file for one
 invocation. smith parses subsequent flags in the chosen mode. For example,
