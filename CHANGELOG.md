@@ -27,17 +27,37 @@ and versions follow [Semantic Versioning](https://semver.org/).
   on issues and pull requests.
 - Select glab syntax with `smith --mode glab mr list` or save it with
   `smith config set mode glab`. Both modes use smith's Forgejo login and
-  have separate aliases. The default remains `gh`. See the [mode guide](docs/glab.md)
-  for supported commands and flags.
+  have separate aliases. The default remains `gh`. The [mode guide](https://github.com/Arzaroth/smith/blob/v0.11.0/docs/glab.md)
+  covers the 156 translated commands and supported flags.
+- Edit preferences with `smith --mode glab config edit`. Smith validates
+  the file before saving it.
 - Use glab syntax for issue work items, time reports, push mirrors,
   contributors, notification to-dos, container images and Actions workflow
   dispatch. The upstream check now includes glab, and `mise run check`
   verifies the published glab command inventory.
-- [Native stacks](docs/stacks.md) in both command modes, with branch
+- [Native stacks](https://github.com/Arzaroth/smith/blob/v0.11.0/docs/stacks.md) in both command modes, with branch
   navigation, inference, conflict recovery and chained pull request sync.
 - glab mode can stage private reviews, list closing issues, prune merged
   branches, read workflow schedules, generate changelogs, manage personal
   tokens and configure Docker. Forgejo 18 adds replies and thread resolution.
+
+### Changed
+
+- Saving a command mode or glab alias moves preferences to `config-v2.zon`.
+  Older versions keep using `config.zon`. Run `smith config path` to find
+  the active file. Smith refuses to overwrite a concurrent preference edit.
+
+### Fixed
+
+- Preserve quoted arguments when launching the configured editor.
+- Keep nonstandard SSH ports when resolving Git remotes.
+- Retry keyring reads when another process replaces the same account's
+  credentials during a lookup.
+
+### Security
+
+- Drop custom request headers when following redirects to another host
+  and redact credentials in diagnostic output.
 
 ## [0.10.2] - 2026-12-18
 

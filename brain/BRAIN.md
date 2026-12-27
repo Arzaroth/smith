@@ -59,5 +59,6 @@ source of truth: when a doc disagrees with it, fix the doc.
 | time | list, create, delete, reset, start, stop, cancel, status | [features/time.md](features/time.md) |
 | label, milestone | list, create, edit, delete, clone, import, export; list, view, create, edit, close, reopen, delete, issue | [features/planning.md](features/planning.md) |
 | search, status, notification, ssh-key, gpg-key, activity | | [features/account.md](features/account.md) |
-| config, alias | get, set, unset, list, path; set, list, delete | [features/settings.md](features/settings.md) |
+| config | get, set, unset, list, path, edit (glab mode) | [features/settings.md](features/settings.md) |
+| alias | set, list, delete, import (gh mode) | [features/settings.md](features/settings.md) |
 | api, browse, completion, help, doctor | reference, skill; --jq and --template | [features/tools.md](features/tools.md) |
