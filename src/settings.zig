@@ -56,11 +56,25 @@ pub fn path(ctx: *Ctx) ![]const u8 {
     return current;
 }
 
-pub const Loaded = struct { prefs: Settings, source: []const u8 };
+const Snapshot = struct {
+    file: []const u8,
+    bytes: ?[:0]const u8,
+
+    fn read(ctx: *Ctx) !Snapshot {
+        const p = try path(ctx);
+        const bytes = Io.Dir.cwd().readFileAllocOptions(ctx.io, p, ctx.alloc, .limited(1024 * 1024), .of(u8), 0) catch |e| switch (e) {
+            error.FileNotFound => null,
+            else => return ctx.fail("cannot read {s}: {t}", .{ p, e }),
+        };
+        return .{ .file = p, .bytes = bytes };
+    }
+};
+
+pub const Loaded = struct { prefs: Settings, source: []const u8, before: Snapshot };
 
 pub fn loadWithSource(ctx: *Ctx) !Loaded {
-    const p = try path(ctx);
-    return .{ .prefs = try read(ctx, p, false), .source = std.fs.path.basename(p) };
+    const before = try Snapshot.read(ctx);
+    return .{ .prefs = try parse(ctx, before, false), .source = std.fs.path.basename(before.file), .before = before };
 }
 
 pub fn load(ctx: *Ctx) !Settings {
@@ -71,14 +85,12 @@ pub fn load(ctx: *Ctx) !Settings {
 /// a broken `config.zon` never blocks the commands that could repair it.
 pub fn loadLenient(ctx: *Ctx) !Settings {
     if (ctx.getenv("SMITH_CONFIG_DIR") == null and try @import("platform.zig").configRoot(ctx.alloc, ctx.env) == null) return .{};
-    return read(ctx, try path(ctx), true);
+    return parse(ctx, try Snapshot.read(ctx), true);
 }
 
-fn read(ctx: *Ctx, p: []const u8, lenient: bool) !Settings {
-    const bytes = Io.Dir.cwd().readFileAllocOptions(ctx.io, p, ctx.alloc, .limited(1024 * 1024), .of(u8), 0) catch |e| switch (e) {
-        error.FileNotFound => return .{},
-        else => return ctx.fail("cannot read {s}: {t}", .{ p, e }),
-    };
+fn parse(ctx: *Ctx, snapshot: Snapshot, lenient: bool) !Settings {
+    const p = snapshot.file;
+    const bytes = snapshot.bytes orelse return .{};
     var diag: std.zon.parse.Diagnostics = undefined;
     return std.zon.parse.fromSlice(Settings, .{
         .gpa = ctx.alloc,
@@ -375,13 +387,10 @@ test parseAliasFile {
 }
 
 pub fn edit(ctx: *Ctx) !void {
-    const p = try path(ctx);
-    const cwd = Io.Dir.cwd();
+    const snapshot = try Snapshot.read(ctx);
+    const p = snapshot.file;
+    const before = snapshot.bytes;
     const limit = 1024 * 1024;
-    const before = cwd.readFileAlloc(ctx.io, p, ctx.alloc, .limited(limit)) catch |e| switch (e) {
-        error.FileNotFound => null,
-        else => return ctx.fail("cannot read {s}: {t}", .{ p, e }),
-    };
     const edited = try ctx.editText(std.fs.path.basename(p), before orelse ".{}\n");
     if (edited.len == 0 or std.mem.eql(u8, edited, before orelse ".{}\n")) return;
     if (edited.len > limit) return ctx.fail("config.zon exceeds 1 MiB", .{});
@@ -395,7 +404,7 @@ pub fn edit(ctx: *Ctx) !void {
         error.OutOfMemory => return e,
         error.ParseZon => return ctx.fail("invalid preferences, no changes saved: {f}", .{diag.fmt(p)}),
     };
-    const current = cwd.readFileAlloc(ctx.io, p, ctx.alloc, .limited(limit)) catch |e| switch (e) {
+    const current = Io.Dir.cwd().readFileAlloc(ctx.io, p, ctx.alloc, .limited(limit)) catch |e| switch (e) {
         error.FileNotFound => null,
         else => return ctx.fail("cannot read {s}: {t}", .{ p, e }),
     };
