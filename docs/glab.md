@@ -27,9 +27,14 @@ migrate your preferences. Check `smith config path`, then edit the
 `.glab` for glab syntax. Editing `config.zon` directly does not migrate
 it, so an older version can erase the new field on its next save.
 
-If another Smith command changes your preferences while you edit them,
-Smith keeps the newer file. Reopen `smith --mode glab config edit` to
-apply your changes to the current version.
+Smith checks for concurrent changes before saving preferences with
+`config edit`, `config set`, `config unset`, or an alias command. If the
+file changed since Smith read it, Smith refuses the save. Run the command
+again to apply your changes to the current file.
+
+Saving `config-v2.zon` directly in an editor bypasses this check and can
+overwrite a change another Smith command just saved. To edit preferences
+with this protection, run `smith --mode glab config edit`.
 
 A leading `--mode glab` or `--mode=glab` overrides the file for one
 invocation. smith parses subsequent flags in the chosen mode. For example,
